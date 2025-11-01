@@ -1,13 +1,4 @@
 {
-  "_comment": "Example: Automatic SVG path extraction for shapes",
-  "_description": "This demonstrates the automatic extraction feature - no need to run path_extractor.py manually!",
-  "_new_feature": "Just specify svg_path and the system will automatically extract the path and colors",
-  "output": {
-    "path": "shape_auto_extract_output.mp4",
-    "fps": 30,
-    "format": "16:9",
-    "quality": 23
-  },
   "slides": [
     {
       "duration": 8,
@@ -16,7 +7,7 @@
         {
           "_comment": "Automatic extraction from SVG - Method 1: Simple",
           "type": "shape",
-          "svg_path": "../doodle/arrow.svg",
+          "svg_path": "doodle/arrow.svg",
           "z_index": 1,
           "skip_rate": 5,
           "mode": "draw"
@@ -30,7 +21,7 @@
         {
           "_comment": "Automatic extraction with custom parameters",
           "type": "shape",
-          "svg_path": "../doodle/arrow.svg",
+          "svg_path": "doodle/arrow.svg",
           "svg_sampling_rate": 5,
           "svg_num_points": 80,
           "svg_reverse": false,
