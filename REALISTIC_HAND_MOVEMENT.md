@@ -40,23 +40,40 @@ The hand now moves more smoothly and realistically in both **coloriage** and **p
   - Segment size reduced from 5 to 3 pixels
   - Segments per band increased from 10 to 15
 
-### 2. Horizontal Coloriage Pattern
+### 2. Three Coloriage Patterns
 
-A new horizontal pattern option is now available for coloriage mode, in addition to the existing diagonal zigzag pattern.
+Three pattern options are now available for coloriage mode, giving you complete control over coloring style.
 
 #### Pattern Options
-
-- **`diagonal`** (default): Zigzag pattern moving diagonally from top-left to bottom-right
-  - Natural for diagonal strokes and shading
-  - Alternates direction for smooth transitions
 
 - **`horizontal`**: Left-to-right pattern moving from top to bottom
   - Natural for horizontal strokes and filling
   - More predictable and uniform
+  - Best for wide images
+
+- **`vertical`**: Top-to-bottom pattern moving from left to right (NEW!)
+  - Natural for vertical strokes
+  - Great for tall/portrait images
+  - Smooth columnar filling
+
+- **`diagonal`** (default): Zigzag pattern moving diagonally from top-left to bottom-right
+  - Natural for diagonal strokes and shading
+  - Alternates direction for smooth transitions
+  - Classic artistic coloring style
+
+### 3. Autonomous Path Follow with Auto-Coloring (NEW!)
+
+A new mode that combines path following with automatic coloring in one seamless animation.
+
+**How it works:**
+1. **Phase 1:** Automatically extracts and follows contours to draw fine outlines
+2. **Phase 2:** Detects if image has colors and automatically fills them progressively
+
+**Perfect for:** SVG files, colored illustrations, professional animations
 
 ## Usage
 
-### Basic Configuration
+### Basic Coloriage Configuration
 
 ```json
 {
@@ -71,7 +88,7 @@ A new horizontal pattern option is now available for coloriage mode, in addition
 }
 ```
 
-### Pattern Comparison Example
+### All Three Coloriage Patterns
 
 ```json
 {
@@ -85,12 +102,39 @@ A new horizontal pattern option is now available for coloriage mode, in addition
     {
       "image_path": "image2.png",
       "mode": "coloriage",
+      "coloriage_pattern": "vertical",
+      "position": [300, 100]
+    },
+    {
+      "image_path": "image3.png",
+      "mode": "coloriage",
       "coloriage_pattern": "diagonal",
       "position": [500, 100]
     }
   ]
 }
 ```
+
+### Autonomous Path Follow with Auto-Coloring (NEW!)
+
+```json
+{
+  "layers": [
+    {
+      "image_path": "colored_svg.png",
+      "mode": "path_follow_then_color",
+      "coloriage_pattern": "horizontal",
+      "skip_rate": 5,
+      "duration": 12
+    }
+  ]
+}
+```
+
+This mode will:
+1. Draw all outlines with fine continuous lines
+2. Automatically detect colored regions
+3. Fill colors progressively using the specified pattern
 
 ### Path Follow Mode (Improved - Now with Continuous Lines!)
 

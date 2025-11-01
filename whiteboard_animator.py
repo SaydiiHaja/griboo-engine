@@ -3162,18 +3162,19 @@ def draw_coloriage(
     """
     Implémente l'animation de coloriage (coloring with hand).
     Remplit l'image progressivement avec les couleurs, comme si on coloriait avec des crayons/marqueurs.
-    La main se déplace en suivant un pattern de coloriage (diagonal zigzag ou horizontal).
+    La main se déplace en suivant un pattern de coloriage (diagonal zigzag, horizontal ou vertical).
     
     Le pattern diagonal organise les pixels en bandes diagonales (où y+x est constant) et alterne
     la direction de coloriage pour créer un effet zigzag naturel.
     Le pattern horizontal organise les pixels en lignes horizontales de gauche à droite, de haut en bas.
+    Le pattern vertical organise les pixels en colonnes verticales de haut en bas, de gauche à droite.
     
     Args:
         variables: AllVariables object with image data
         object_mask: Optional mask to restrict drawing area
         skip_rate: Frame skip rate for animation speed
         black_pixel_threshold: Threshold for detecting content pixels
-        coloriage_pattern: Pattern to use for coloring ('diagonal' or 'horizontal')
+        coloriage_pattern: Pattern to use for coloring ('diagonal', 'horizontal', or 'vertical')
     """
     # Create a grayscale thresholded copy for finding content
     img_thresh_copy = variables.img_thresh.copy()
@@ -3214,8 +3215,28 @@ def draw_coloriage(
             bands.append(row_pixels)
         
         print(f"  📊 Organisé en {len(bands)} lignes horizontales")
+    elif coloriage_pattern == 'vertical':
+        # Group pixels by vertical columns
+        vertical_bands = {}
+        for y, x in pixel_coords:
+            if x not in vertical_bands:
+                vertical_bands[x] = []
+            vertical_bands[x].append((y, x))
+        
+        # Sort columns by x coordinate (left to right)
+        sorted_columns = sorted(vertical_bands.keys())
+        
+        # Create bands sorted top to bottom
+        bands = []
+        for x_coord in sorted_columns:
+            column_pixels = vertical_bands[x_coord]
+            # Sort pixels top to bottom (by y ascending)
+            column_pixels.sort(key=lambda p: p[0])
+            bands.append(column_pixels)
+        
+        print(f"  📊 Organisé en {len(bands)} colonnes verticales")
     else:
-        # Default: diagonal pattern
+        # Default: diagonal pattern (zigzag)
         # Group pixels by diagonal bands
         # Each diagonal band has pixels where y+x is constant
         diagonal_bands = {}
@@ -3309,6 +3330,135 @@ def draw_coloriage(
             print(f"  Coloriage: {progress:.1f}% ({total_pixels_colored}/{len(pixel_coords)} pixels)")
     
     print(f"  ✅ Coloriage terminé: {total_pixels_colored} pixels coloriés")
+
+
+def draw_eraser_zigzag(
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10
+):
+    """
+    Implémente l'animation d'effacement avec effet zigzag (comme coloriage diagonal).
+    Efface l'image progressivement en suivant un pattern diagonal zigzag.
+    Utilise la main (pas l'eraser) pour un effet plus naturel.
+    
+    Args:
+        variables: AllVariables object with image data
+        object_mask: Optional mask to restrict erasing area
+        skip_rate: Frame skip rate for animation speed
+        black_pixel_threshold: Threshold for detecting content pixels
+    """
+    # Start with full image visible (for eraser mode)
+    if object_mask is not None:
+        object_ind = np.where(object_mask == 255)
+        variables.drawn_frame[object_ind] = variables.img[object_ind]
+    else:
+        variables.drawn_frame[:, :, :] = variables.img
+    
+    # Create a grayscale thresholded copy for finding content
+    img_thresh_copy = variables.img_thresh.copy()
+    if object_mask is not None:
+        object_mask_black_ind = np.where(object_mask == 0)
+        img_thresh_copy[object_mask_black_ind] = 255
+    
+    # Find all content pixels (below threshold = black/dark pixels)
+    content_pixels = np.where(img_thresh_copy < black_pixel_threshold)
+    
+    if len(content_pixels[0]) == 0:
+        # No content to erase
+        return
+    
+    print(f"  🧹 Eraser zigzag mode: {len(content_pixels[0])} pixels à effacer")
+    
+    # Create a list of pixel coordinates organized by diagonal zigzag pattern
+    pixel_coords = list(zip(content_pixels[0], content_pixels[1]))
+    
+    # Group pixels by diagonal bands (same as coloriage diagonal)
+    diagonal_bands = {}
+    for y, x in pixel_coords:
+        diagonal_index = y + x
+        if diagonal_index not in diagonal_bands:
+            diagonal_bands[diagonal_index] = []
+        diagonal_bands[diagonal_index].append((y, x))
+    
+    # Sort diagonal bands by index (top-left to bottom-right)
+    sorted_diagonals = sorted(diagonal_bands.keys())
+    
+    # Create zigzag pattern by alternating sort direction within each diagonal
+    bands = []
+    for i, diag_idx in enumerate(sorted_diagonals):
+        diagonal_pixels = diagonal_bands[diag_idx]
+        
+        # Zigzag: alternate between ascending and descending order
+        if i % 2 == 0:
+            diagonal_pixels.sort(key=lambda p: p[0])
+        else:
+            diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+        
+        bands.append(diagonal_pixels)
+    
+    print(f"  📊 Organisé en {len(bands)} bandes diagonales (zigzag)")
+    
+    counter = 0
+    total_pixels_erased = 0
+    
+    # Process bands in chunks for efficiency (same as coloriage)
+    ERASER_MIN_SEGMENT_SIZE = 3
+    ERASER_SEGMENTS_PER_BAND = 15
+    
+    for band_idx, band in enumerate(bands):
+        # Calculate how many segments to break this band into
+        band_size = len(band)
+        segment_size = max(ERASER_MIN_SEGMENT_SIZE, band_size // ERASER_SEGMENTS_PER_BAND)
+        
+        for segment_start in range(0, band_size, segment_size):
+            segment_end = min(segment_start + segment_size, band_size)
+            segment = band[segment_start:segment_end]
+            
+            # Erase all pixels in this segment (set to white/background)
+            for y, x in segment:
+                variables.drawn_frame[y, x] = 255  # White (erased)
+                total_pixels_erased += 1
+            
+            # Place hand at the middle of the segment (use hand, not eraser)
+            if segment:
+                mid_idx = len(segment) // 2
+                hand_coord_y, hand_coord_x = segment[mid_idx]
+                
+                # Draw the hand at this position
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand.copy(),
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv.copy(),
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+                
+                counter += 1
+                # Reduce skip_rate effect for smoother animation (same as coloriage)
+                adjusted_skip_rate = max(1, skip_rate // 3)
+                if counter % adjusted_skip_rate == 0:
+                    # Apply watermark if specified
+                    if variables.watermark_path:
+                        drawn_frame_with_hand = apply_watermark(
+                            drawn_frame_with_hand,
+                            variables.watermark_path,
+                            variables.watermark_position,
+                            variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(drawn_frame_with_hand)
+                    variables.frames_written += 1
+        
+        # Progress reporting
+        if (band_idx + 1) % 20 == 0:
+            progress = (total_pixels_erased / len(pixel_coords)) * 100
+            print(f"  Eraser: {progress:.1f}% ({total_pixels_erased}/{len(pixel_coords)} pixels)")
+    
+    print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés")
 
 
 def extract_path_points(img_thresh, object_mask=None, sampling_rate=1):
@@ -3576,6 +3726,104 @@ def draw_path_follow(
     print(f"  ✅ Path follow complete: {len(path_points)} points traced")
 
 
+def draw_path_follow_then_color(
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
+    jitter_amount=PATH_FOLLOW_DEFAULT_JITTER, 
+    speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION, 
+    point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
+    coloriage_pattern='diagonal',
+    path_config=None
+):
+    """
+    Autonomous path follow with automatic coloring.
+    
+    Phase 1: Draw outlines by following contours/paths (like path_follow mode)
+    Phase 2: Automatically fill colors using coloriage mode if image has colors
+    
+    This creates a two-phase animation:
+    1. Fine line drawing of outlines (cool effect)
+    2. Progressive coloring of filled regions
+    
+    Args:
+        variables: AllVariables object with image data
+        object_mask: Optional mask to limit drawing to specific region
+        skip_rate: Base frame skip rate for animation speed
+        black_pixel_threshold: Threshold for detecting drawn pixels
+        jitter_amount: Amount of random offset for natural hand movement (pixels)
+        speed_variation: Variation in drawing speed (0-1, where 0.2 = 20% variation)
+        point_sampling: Sample every Nth point (1=all points, 2=every other point, etc.)
+        coloriage_pattern: Pattern for coloring phase ('diagonal' or 'horizontal')
+        path_config: Optional dict with predefined path points
+    """
+    print(f"  🎨 Autonomous path follow with auto-coloring...")
+    
+    # Phase 1: Draw outlines using path_follow
+    print(f"  📝 Phase 1: Drawing outlines...")
+    
+    # Save the current drawn_frame state before path follow
+    frame_before_path = variables.drawn_frame.copy()
+    
+    # Execute path follow to draw outlines
+    draw_path_follow(
+        variables=variables,
+        object_mask=object_mask,
+        skip_rate=skip_rate,
+        black_pixel_threshold=black_pixel_threshold,
+        eraser=None,
+        eraser_mask_inv=None,
+        eraser_ht=0,
+        eraser_wd=0,
+        jitter_amount=jitter_amount,
+        speed_variation=speed_variation,
+        point_sampling=point_sampling,
+        path_config=path_config
+    )
+    
+    print(f"  ✅ Phase 1 complete: Outlines drawn")
+    
+    # Phase 2: Check if image has colors and fill them
+    print(f"  🎨 Phase 2: Checking for colors to fill...")
+    
+    # Check if the image has color (not just grayscale outlines)
+    # Look for pixels that differ between color channels
+    img_to_check = variables.img
+    if object_mask is not None:
+        # Apply mask
+        img_to_check = variables.img.copy()
+        object_mask_black_ind = np.where(object_mask == 0)
+        img_to_check[object_mask_black_ind] = 255
+    
+    # Check if there are colored pixels (channels differ)
+    b_channel = img_to_check[:, :, 0]
+    g_channel = img_to_check[:, :, 1]
+    r_channel = img_to_check[:, :, 2]
+    
+    # Find pixels where channels differ significantly (colored, not grayscale)
+    color_diff_rg = np.abs(r_channel.astype(int) - g_channel.astype(int))
+    color_diff_rb = np.abs(r_channel.astype(int) - b_channel.astype(int))
+    color_diff_gb = np.abs(g_channel.astype(int) - b_channel.astype(int))
+    
+    has_color = np.any((color_diff_rg > 10) | (color_diff_rb > 10) | (color_diff_gb > 10))
+    
+    if has_color:
+        print(f"  🎨 Colors detected! Starting progressive coloring...")
+        
+        # Use coloriage to fill in the colors
+        draw_coloriage(
+            variables=variables,
+            object_mask=object_mask,
+            skip_rate=skip_rate,
+            black_pixel_threshold=black_pixel_threshold,
+            coloriage_pattern=coloriage_pattern
+        )
+        
+        print(f"  ✅ Phase 2 complete: Colors filled")
+    else:
+        print(f"  ℹ️  No colors detected, skipping coloring phase")
+    
+    print(f"  ✅ Autonomous path follow with auto-coloring complete")
+
+
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal'
@@ -3586,7 +3834,7 @@ def draw_masked_object(
     et enregistre la trame.
     
     Args:
-        mode: 'draw' for normal drawing with hand, 'eraser' for eraser mode, 'flood_fill' for flood fill mode, 'coloriage' for coloring mode, 'path_follow' for point-by-point path animation, 'static' for no animation
+        mode: 'draw' for normal drawing with hand, 'eraser' for eraser mode, 'flood_fill' for flood fill mode, 'coloriage' for coloring mode, 'path_follow' for point-by-point path animation, 'path_follow_then_color' for autonomous path follow with auto-coloring, 'static' for no animation
         eraser: Eraser image (for eraser mode)
         eraser_mask_inv: Inverted eraser mask (for eraser mode)
         eraser_ht, eraser_wd: Eraser dimensions
@@ -3612,8 +3860,26 @@ def draw_masked_object(
                         path_config=path_config)
         return
     
-    # For eraser mode, start with the full image visible
-    if mode == 'eraser':
+    # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
+    if mode == 'path_follow_then_color':
+        draw_path_follow_then_color(
+            variables=variables,
+            object_mask=object_mask,
+            skip_rate=skip_rate,
+            black_pixel_threshold=black_pixel_threshold,
+            coloriage_pattern=coloriage_pattern,
+            path_config=path_config
+        )
+        return
+    
+    # For eraser mode with zigzag, use the dedicated zigzag eraser function
+    if mode == 'eraser_zigzag' or mode == 'eraser':
+        # Use zigzag eraser (with hand, not eraser image)
+        draw_eraser_zigzag(variables, object_mask, skip_rate, black_pixel_threshold)
+        return
+    
+    # Old eraser mode code (kept for backward compatibility if needed)
+    if mode == 'eraser_old':
         if object_mask is not None:
             object_ind = np.where(object_mask == 255)
             variables.drawn_frame[object_ind] = variables.img[object_ind]
@@ -4384,6 +4650,38 @@ def draw_layered_whiteboard_animations(
                         skip_rate=layer_skip_rate,
                         mode='coloriage',
                         coloriage_pattern=coloriage_pattern
+                    )
+            elif layer_mode == 'path_follow_then_color':
+                # Mode path follow with autonomous coloring
+                coloriage_pattern = layer.get('coloriage_pattern', 'diagonal')  # 'diagonal', 'horizontal', or 'vertical'
+                path_config = layer.get('path_config', None)
+                print(f"    ✍️  Mode path follow then color (pattern: {coloriage_pattern})")
+                # Only for images (text doesn't support this mode)
+                if layer_type == 'text':
+                    print(f"    ⚠️  Path follow then color not supported for text layers, using handwriting instead")
+                    text_config = layer.get('text_config', {})
+                    text_animation_type = text_config.get('animation_type', 'handwriting')
+                    
+                    if text_animation_type == 'svg_path' or text_config.get('use_svg_paths', False):
+                        draw_svg_path_handwriting(
+                            variables=layer_vars,
+                            skip_rate=layer_skip_rate,
+                            mode='draw',
+                            text_config=text_config
+                        )
+                    else:
+                        draw_text_handwriting(
+                            variables=layer_vars,
+                            skip_rate=layer_skip_rate,
+                            mode='draw'
+                        )
+                else:
+                    draw_masked_object(
+                        variables=layer_vars,
+                        skip_rate=layer_skip_rate,
+                        mode='path_follow_then_color',
+                        coloriage_pattern=coloriage_pattern,
+                        path_config=path_config
                     )
             else:
                 # Mode normal: dessiner avec la main
