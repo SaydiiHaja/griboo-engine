@@ -87,7 +87,17 @@ def test_path_follow_constants():
     """Verify PATH_FOLLOW constants are appropriate."""
     print("\n🧪 Testing PATH_FOLLOW constants...")
     
-    PATH_FOLLOW_DRAW_RADIUS = 2
+    # Import the actual constant from the module to avoid duplication
+    import sys
+    import os
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    
+    # Parse the constant from whiteboard_animator.py
+    with open('whiteboard_animator.py', 'r') as f:
+        for line in f:
+            if 'PATH_FOLLOW_DRAW_RADIUS = ' in line and not line.strip().startswith('#'):
+                PATH_FOLLOW_DRAW_RADIUS = int(line.split('=')[1].split('#')[0].strip())
+                break
     
     # When using cv2.line with thickness, the line width should be diameter (2 * radius)
     line_thickness = PATH_FOLLOW_DRAW_RADIUS * 2

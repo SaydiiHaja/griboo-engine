@@ -3436,6 +3436,9 @@ def draw_path_follow(
     drawn_points = set()  # Track which points we've already drawn
     prev_point = None  # Track previous point for line drawing
     
+    # Reuse a single line mask buffer for efficiency (avoid repeated allocation)
+    line_mask = np.zeros_like(variables.img_thresh)
+    
     for idx, (px, py) in enumerate(path_points):
         # Skip if already drawn
         if (px, py) in drawn_points:
@@ -3447,31 +3450,53 @@ def draw_path_follow(
             # This creates smooth continuous lines instead of dotted points
             prev_px, prev_py = prev_point
             
-            # Use cv2.line to draw on a temporary mask
-            line_mask = np.zeros_like(variables.img_thresh)
+            # Clear and reuse the line mask buffer
+            line_mask.fill(0)
             cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
             
-            # Find all pixels along the line
-            line_pixels = np.where(line_mask > 0)
+            # Find all pixels along the line and filter by content using vectorized operations
+            line_pixels_y, line_pixels_x = np.where(line_mask > 0)
             
-            # Draw all pixels along the line that are part of the original drawing
-            for ly, lx in zip(line_pixels[0], line_pixels[1]):
-                if (0 <= lx < variables.resize_wd and 0 <= ly < variables.resize_ht):
-                    if variables.img_thresh[ly, lx] < PATH_FOLLOW_PIXEL_THRESHOLD:
-                        variables.drawn_frame[ly, lx] = variables.img[ly, lx]
-                        drawn_points.add((lx, ly))
+            # Create masks for bounds checking and content detection (vectorized)
+            in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) & 
+                        (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
+            
+            # Get valid coordinates
+            valid_y = line_pixels_y[in_bounds]
+            valid_x = line_pixels_x[in_bounds]
+            
+            # Check which pixels are part of the drawing (vectorized)
+            is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+            
+            # Draw all valid content pixels (vectorized copy)
+            content_y = valid_y[is_content]
+            content_x = valid_x[is_content]
+            variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
+            
+            # Update drawn points set
+            for ly, lx in zip(content_y, content_x):
+                drawn_points.add((lx, ly))
         else:
-            # For the first point, draw a small circle around it
-            for dy in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
-                for dx in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
-                    draw_x = px + dx
-                    draw_y = py + dy
-                    
-                    if (0 <= draw_x < variables.resize_wd and 
-                        0 <= draw_y < variables.resize_ht):
-                        if variables.img_thresh[draw_y, draw_x] < PATH_FOLLOW_PIXEL_THRESHOLD:
-                            variables.drawn_frame[draw_y, draw_x] = variables.img[draw_y, draw_x]
-                            drawn_points.add((draw_x, draw_y))
+            # For the first point, draw a small circle around it (vectorized)
+            y_range = np.arange(max(0, py - PATH_FOLLOW_DRAW_RADIUS), 
+                               min(variables.resize_ht, py + PATH_FOLLOW_DRAW_RADIUS + 1))
+            x_range = np.arange(max(0, px - PATH_FOLLOW_DRAW_RADIUS), 
+                               min(variables.resize_wd, px + PATH_FOLLOW_DRAW_RADIUS + 1))
+            
+            # Create coordinate grids
+            yy, xx = np.meshgrid(y_range, x_range, indexing='ij')
+            
+            # Check which pixels are content
+            is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
+            
+            # Draw content pixels
+            content_y = yy[is_content]
+            content_x = xx[is_content]
+            variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
+            
+            # Update drawn points
+            for ly, lx in zip(content_y, content_x):
+                drawn_points.add((lx, ly))
         
         # Update previous point for next iteration
         prev_point = (px, py)
