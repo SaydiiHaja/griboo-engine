@@ -4088,9 +4088,21 @@ def draw_masked_object(
 
 
 def draw_whiteboard_animations(
-    img, mask_path, hand_path, hand_mask_path, save_video_path, variables
+    img, mask_path, hand_path, hand_mask_path, save_video_path, variables,
+    mode='draw', coloriage_pattern='diagonal'
 ):
-    """Fonction principale pour orchestrer l'animation de dessin."""
+    """Fonction principale pour orchestrer l'animation de dessin.
+    
+    Args:
+        img: Image to animate
+        mask_path: Path to mask (optional)
+        hand_path: Path to hand image
+        hand_mask_path: Path to hand mask
+        save_video_path: Output video path
+        variables: AllVariables object
+        mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
+        coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+    """
     object_mask_exists = (mask_path is not None)
 
     # 1. Pré-traitement de l'image source et de la main
@@ -4124,6 +4136,8 @@ def draw_whiteboard_animations(
     draw_masked_object(
         variables=variables,
         skip_rate=variables.object_skip_rate,
+        mode=mode,
+        coloriage_pattern=coloriage_pattern
     )
 
 
@@ -7045,8 +7059,13 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
             return False
 
 
-def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path=save_path, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1):
-    """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock)."""
+def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path=save_path, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
+    """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock).
+    
+    Args:
+        mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
+        coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+    """
     global platform
     platform = which_platform
     final_result = {"status": False, "message": "Initial load"}
@@ -7097,7 +7116,8 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
         )
 
         draw_whiteboard_animations(
-            image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables
+            image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
+            mode=mode, coloriage_pattern=coloriage_pattern
         )
         
         # Export JSON if requested
@@ -7384,6 +7404,8 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             # Utiliser les paramètres de la slide ou les valeurs par défaut
             slide_skip_rate = slide_config.get('skip_rate', object_skip_rate)
             slide_duration = slide_config.get('duration', main_img_duration)
+            slide_mode = slide_config.get('mode', 'draw')
+            slide_coloriage_pattern = slide_config.get('coloriage_pattern', 'diagonal')
             
             # Pour les slides intermédiaires (pas la dernière), vérifier si une durée est spécifiée
             is_last_image = (idx == num_items)
@@ -7393,6 +7415,10 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             
             print(f"  Vitesse de dessin (skip-rate): {slide_skip_rate}")
             print(f"  Durée de la slide: {slide_duration}s")
+            if slide_mode != 'draw':
+                print(f"  Mode d'animation: {slide_mode}")
+                if slide_mode == 'coloriage':
+                    print(f"  Pattern de coloriage: {slide_coloriage_pattern}")
             
             # Stocker la config de transition pour plus tard
             transition_config = {}
@@ -7422,7 +7448,8 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             else:
                 # Animation simple d'une seule image
                 draw_whiteboard_animations(
-                    image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables
+                    image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
+                    mode=slide_mode, coloriage_pattern=slide_coloriage_pattern
                 )
             
             # Export JSON si demandé
@@ -7692,6 +7719,22 @@ def main():
         type=int, 
         default=DEFAULT_MAIN_IMG_DURATION,
         help=f"Durée en secondes de l'image finale. Par défaut: {DEFAULT_MAIN_IMG_DURATION}."
+    )
+    
+    parser.add_argument(
+        '--mode',
+        type=str,
+        default='draw',
+        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'path_follow', 'path_follow_then_color'],
+        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, path_follow, path_follow_then_color."
+    )
+    
+    parser.add_argument(
+        '--coloriage-pattern',
+        type=str,
+        default='diagonal',
+        choices=['diagonal', 'horizontal', 'vertical'],
+        help="Pattern de coloriage (par défaut: diagonal). Choix: diagonal, horizontal, vertical. Utilisé uniquement avec --mode coloriage ou path_follow_then_color."
     )
     
     parser.add_argument(
@@ -8150,6 +8193,9 @@ def main():
         for i, img in enumerate(valid_images, 1):
             print(f"  {i}. {os.path.basename(img)}")
     print(f"Paramètres: Split={args.split_len}, FPS={args.frame_rate}, Skip={args.skip_rate}")
+    print(f"Mode d'animation: {args.mode}")
+    if args.mode == 'coloriage' or args.mode == 'path_follow_then_color':
+        print(f"Pattern de coloriage: {args.coloriage_pattern}")
     print(f"Ratio d'aspect: {args.aspect_ratio}, Qualité (CRF): {args.quality}")
     if args.watermark:
         print(f"Filigrane: {args.watermark} ({args.watermark_position}, opacité: {args.watermark_opacity})")
@@ -8237,7 +8283,9 @@ def main():
             watermark_path=args.watermark,
             watermark_position=args.watermark_position,
             watermark_opacity=args.watermark_opacity,
-            watermark_scale=args.watermark_scale
+            watermark_scale=args.watermark_scale,
+            mode=args.mode,
+            coloriage_pattern=args.coloriage_pattern
         )
     else:
         # Plusieurs images - utiliser la nouvelle méthode
