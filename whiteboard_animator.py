@@ -3434,29 +3434,47 @@ def draw_path_follow(
     # For each path point, draw progressively and move hand
     counter = 0
     drawn_points = set()  # Track which points we've already drawn
+    prev_point = None  # Track previous point for line drawing
     
     for idx, (px, py) in enumerate(path_points):
         # Skip if already drawn
         if (px, py) in drawn_points:
             continue
         
-        # Draw a small region around this point
-        # This simulates drawing as the hand moves
-        # Using PATH_FOLLOW_DRAW_RADIUS for consistent stroke appearance
-        for dy in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
-            for dx in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
-                draw_x = px + dx
-                draw_y = py + dy
-                
-                # Check bounds
-                if (0 <= draw_x < variables.resize_wd and 
-                    0 <= draw_y < variables.resize_ht):
+        # Draw continuous line from previous point to current point (not dotted)
+        if prev_point is not None:
+            # Draw a line between previous point and current point using cv2.line
+            # This creates smooth continuous lines instead of dotted points
+            prev_px, prev_py = prev_point
+            
+            # Use cv2.line to draw on a temporary mask
+            line_mask = np.zeros_like(variables.img_thresh)
+            cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
+            
+            # Find all pixels along the line
+            line_pixels = np.where(line_mask > 0)
+            
+            # Draw all pixels along the line that are part of the original drawing
+            for ly, lx in zip(line_pixels[0], line_pixels[1]):
+                if (0 <= lx < variables.resize_wd and 0 <= ly < variables.resize_ht):
+                    if variables.img_thresh[ly, lx] < PATH_FOLLOW_PIXEL_THRESHOLD:
+                        variables.drawn_frame[ly, lx] = variables.img[ly, lx]
+                        drawn_points.add((lx, ly))
+        else:
+            # For the first point, draw a small circle around it
+            for dy in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
+                for dx in range(-PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_DRAW_RADIUS + 1):
+                    draw_x = px + dx
+                    draw_y = py + dy
                     
-                    # Check if this pixel should be drawn (is part of the drawing)
-                    if variables.img_thresh[draw_y, draw_x] < PATH_FOLLOW_PIXEL_THRESHOLD:
-                        # Copy from original image
-                        variables.drawn_frame[draw_y, draw_x] = variables.img[draw_y, draw_x]
-                        drawn_points.add((draw_x, draw_y))
+                    if (0 <= draw_x < variables.resize_wd and 
+                        0 <= draw_y < variables.resize_ht):
+                        if variables.img_thresh[draw_y, draw_x] < PATH_FOLLOW_PIXEL_THRESHOLD:
+                            variables.drawn_frame[draw_y, draw_x] = variables.img[draw_y, draw_x]
+                            drawn_points.add((draw_x, draw_y))
+        
+        # Update previous point for next iteration
+        prev_point = (px, py)
         
         # Add natural hand jitter
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
