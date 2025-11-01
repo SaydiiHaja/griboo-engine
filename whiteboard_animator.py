@@ -3157,21 +3157,23 @@ def draw_flood_fill(
 
 
 def draw_coloriage(
-    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, coloriage_pattern='diagonal'
 ):
     """
     Implémente l'animation de coloriage (coloring with hand).
     Remplit l'image progressivement avec les couleurs, comme si on coloriait avec des crayons/marqueurs.
-    La main se déplace en suivant un pattern de coloriage diagonal en zigzag.
+    La main se déplace en suivant un pattern de coloriage (diagonal zigzag ou horizontal).
     
     Le pattern diagonal organise les pixels en bandes diagonales (où y+x est constant) et alterne
     la direction de coloriage pour créer un effet zigzag naturel.
+    Le pattern horizontal organise les pixels en lignes horizontales de gauche à droite, de haut en bas.
     
     Args:
         variables: AllVariables object with image data
         object_mask: Optional mask to restrict drawing area
         skip_rate: Frame skip rate for animation speed
         black_pixel_threshold: Threshold for detecting content pixels
+        coloriage_pattern: Pattern to use for coloring ('diagonal' or 'horizontal')
     """
     # Create a grayscale thresholded copy for finding content
     img_thresh_copy = variables.img_thresh.copy()
@@ -3187,46 +3189,69 @@ def draw_coloriage(
         return
     
     print(f"  🎨 Coloriage mode: {len(content_pixels[0])} pixels à colorier")
+    print(f"  🎨 Pattern: {coloriage_pattern}")
     
-    # Create a list of pixel coordinates organized by diagonal bands where each band
-    # contains pixels with the same y+x sum, then sorted in zigzag pattern
+    # Create a list of pixel coordinates organized by pattern
     pixel_coords = list(zip(content_pixels[0], content_pixels[1]))
     
-    # Group pixels by diagonal bands
-    # Each diagonal band has pixels where y+x is constant
-    diagonal_bands = {}
-    for y, x in pixel_coords:
-        diagonal_index = y + x
-        if diagonal_index not in diagonal_bands:
-            diagonal_bands[diagonal_index] = []
-        diagonal_bands[diagonal_index].append((y, x))
-    
-    # Sort diagonal bands by index (top-left to bottom-right)
-    sorted_diagonals = sorted(diagonal_bands.keys())
-    
-    # Create zigzag pattern by alternating sort direction within each diagonal
-    bands = []
-    for i, diag_idx in enumerate(sorted_diagonals):
-        diagonal_pixels = diagonal_bands[diag_idx]
+    if coloriage_pattern == 'horizontal':
+        # Group pixels by horizontal rows
+        horizontal_bands = {}
+        for y, x in pixel_coords:
+            if y not in horizontal_bands:
+                horizontal_bands[y] = []
+            horizontal_bands[y].append((y, x))
         
-        # Zigzag: alternate between ascending and descending order
-        if i % 2 == 0:
-            # Even diagonals: sort top-left to bottom-right (by y ascending)
-            diagonal_pixels.sort(key=lambda p: p[0])
-        else:
-            # Odd diagonals: sort bottom-right to top-left (by y descending)
-            diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+        # Sort rows by y coordinate (top to bottom)
+        sorted_rows = sorted(horizontal_bands.keys())
         
-        bands.append(diagonal_pixels)
-    
-    print(f"  📊 Organisé en {len(bands)} bandes diagonales (zigzag)")
+        # Create bands sorted left to right
+        bands = []
+        for y_coord in sorted_rows:
+            row_pixels = horizontal_bands[y_coord]
+            # Sort pixels left to right (by x ascending)
+            row_pixels.sort(key=lambda p: p[1])
+            bands.append(row_pixels)
+        
+        print(f"  📊 Organisé en {len(bands)} lignes horizontales")
+    else:
+        # Default: diagonal pattern
+        # Group pixels by diagonal bands
+        # Each diagonal band has pixels where y+x is constant
+        diagonal_bands = {}
+        for y, x in pixel_coords:
+            diagonal_index = y + x
+            if diagonal_index not in diagonal_bands:
+                diagonal_bands[diagonal_index] = []
+            diagonal_bands[diagonal_index].append((y, x))
+        
+        # Sort diagonal bands by index (top-left to bottom-right)
+        sorted_diagonals = sorted(diagonal_bands.keys())
+        
+        # Create zigzag pattern by alternating sort direction within each diagonal
+        bands = []
+        for i, diag_idx in enumerate(sorted_diagonals):
+            diagonal_pixels = diagonal_bands[diag_idx]
+            
+            # Zigzag: alternate between ascending and descending order
+            if i % 2 == 0:
+                # Even diagonals: sort top-left to bottom-right (by y ascending)
+                diagonal_pixels.sort(key=lambda p: p[0])
+            else:
+                # Odd diagonals: sort bottom-right to top-left (by y descending)
+                diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+            
+            bands.append(diagonal_pixels)
+        
+        print(f"  📊 Organisé en {len(bands)} bandes diagonales (zigzag)")
     
     counter = 0
     total_pixels_colored = 0
     
     # Process bands in chunks for efficiency
-    COLORIAGE_MIN_SEGMENT_SIZE = 5  # Minimum pixels per segment
-    COLORIAGE_SEGMENTS_PER_BAND = 10  # Target number of segments per band
+    # Reduced segment size and increased segments per band for smoother, more realistic hand animation
+    COLORIAGE_MIN_SEGMENT_SIZE = 3  # Minimum pixels per segment (reduced from 5 for smoother movement)
+    COLORIAGE_SEGMENTS_PER_BAND = 15  # Target number of segments per band (increased from 10 for more frames)
     
     for band_idx, band in enumerate(bands):
         # Calculate how many segments to break this band into (for animation smoothness)
@@ -3261,7 +3286,10 @@ def draw_coloriage(
                 )
                 
                 counter += 1
-                if counter % skip_rate == 0:
+                # Reduce skip_rate effect for more realistic hand movement
+                # Write frames more frequently (every 1-2 segments instead of every skip_rate segments)
+                adjusted_skip_rate = max(1, skip_rate // 3)  # Divide by 3 for smoother animation
+                if counter % adjusted_skip_rate == 0:
                     # Apply watermark if specified
                     if variables.watermark_path:
                         drawn_frame_with_hand = apply_watermark(
@@ -3455,9 +3483,11 @@ def draw_path_follow(
         
         counter += 1
         
-        # Vary speed naturally
+        # Vary speed naturally but with reduced skip rate for more realistic hand movement
         speed_factor = 1.0 + (np.random.random() - 0.5) * 2 * speed_variation
-        adjusted_skip_rate = max(1, int(skip_rate * speed_factor))
+        # Reduce skip_rate effect by dividing by 2 for smoother animation (more frames)
+        base_skip_rate = max(1, skip_rate // 2)
+        adjusted_skip_rate = max(1, int(base_skip_rate * speed_factor))
         
         # Write frame based on adjusted skip rate
         if counter % adjusted_skip_rate == 0 or idx == len(path_points) - 1:
@@ -3505,7 +3535,7 @@ def draw_path_follow(
 
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
-    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal'
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -3518,6 +3548,7 @@ def draw_masked_object(
         eraser_mask_inv: Inverted eraser mask (for eraser mode)
         eraser_ht, eraser_wd: Eraser dimensions
         path_config: Optional dict with predefined path points for path_follow mode
+        coloriage_pattern: Pattern for coloriage mode ('diagonal' or 'horizontal')
     """
     # print("Skip Rate: ", skip_rate)
     
@@ -3528,7 +3559,7 @@ def draw_masked_object(
     
     # For coloriage mode, use the dedicated coloriage function
     if mode == 'coloriage':
-        draw_coloriage(variables, object_mask, skip_rate, black_pixel_threshold)
+        draw_coloriage(variables, object_mask, skip_rate, black_pixel_threshold, coloriage_pattern)
         return
     
     # For path_follow mode, use the dedicated path follow function
@@ -4283,7 +4314,8 @@ def draw_layered_whiteboard_animations(
                     )
             elif layer_mode == 'coloriage':
                 # Mode coloriage: colorier progressivement
-                print(f"    🖍️  Mode coloriage")
+                coloriage_pattern = layer.get('coloriage_pattern', 'diagonal')  # 'diagonal' or 'horizontal'
+                print(f"    🖍️  Mode coloriage ({coloriage_pattern})")
                 # Only tile-based for images (text doesn't support coloriage yet)
                 if layer_type == 'text':
                     print(f"    ⚠️  Coloriage not supported for text layers, using handwriting instead")
@@ -4307,7 +4339,8 @@ def draw_layered_whiteboard_animations(
                     draw_masked_object(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
-                        mode='coloriage'
+                        mode='coloriage',
+                        coloriage_pattern=coloriage_pattern
                     )
             else:
                 # Mode normal: dessiner avec la main
