@@ -14,13 +14,27 @@ The hand now moves more smoothly and realistically in both **coloriage** and **p
 
 **After:** The hand moves more smoothly with 2-3x more intermediate frames, creating a realistic drawing animation.
 
+### 1.1 Continuous Line Drawing (Path Follow)
+
+**NEW:** Path follow mode now draws smooth continuous lines instead of dotted/broken lines.
+
+**Before:** Drawing appeared as a series of dots or broken segments with visible gaps.
+
+**After:** Drawing appears as smooth, continuous fine lines that look natural and professional - giving a cool effect to the animation.
+
 #### Technical Details
 
-- **Path Follow Mode**: Frame skip rate reduced by 50% (divided by 2)
+- **Path Follow Mode**: 
+  - Frame skip rate reduced by 50% (divided by 2)
   - Example: With `skip_rate=6`, hand now updates every 3 frames instead of every 6
   - Results in 2x smoother hand movement
+  - **NEW:** Continuous line drawing between points
+    - Uses `cv2.line()` to connect consecutive path points
+    - ~3.5x more pixels drawn for complete line coverage
+    - No more gaps or dotted appearance
 
-- **Coloriage Mode**: Frame skip rate reduced by 66% (divided by 3)
+- **Coloriage Mode**: 
+  - Frame skip rate reduced by 66% (divided by 3)
   - Example: With `skip_rate=6`, hand now updates every 2 frames instead of every 6
   - Results in 3x smoother hand movement
   - Segment size reduced from 5 to 3 pixels
@@ -78,7 +92,9 @@ A new horizontal pattern option is now available for coloriage mode, in addition
 }
 ```
 
-### Path Follow Mode (Improved)
+### Path Follow Mode (Improved - Now with Continuous Lines!)
+
+The path follow mode now draws smooth continuous lines for a professional look:
 
 ```json
 {
@@ -91,6 +107,11 @@ A new horizontal pattern option is now available for coloriage mode, in addition
   ]
 }
 ```
+
+**What's improved:**
+- ✅ Smooth continuous lines (no more dotted/broken appearance)
+- ✅ More realistic hand movement (2x more frames)
+- ✅ Natural fine line drawing effect
 
 ## Parameters
 
