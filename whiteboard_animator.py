@@ -3176,6 +3176,13 @@ def draw_coloriage(
         black_pixel_threshold: Threshold for detecting content pixels
         coloriage_pattern: Pattern to use for coloring ('diagonal', 'horizontal', or 'vertical')
     """
+    # Validate coloriage_pattern parameter
+    valid_patterns = ['diagonal', 'horizontal', 'vertical']
+    if coloriage_pattern not in valid_patterns:
+        print(f"  ⚠️ Invalid coloriage_pattern '{coloriage_pattern}', using 'diagonal' instead")
+        print(f"     Valid patterns: {', '.join(valid_patterns)}")
+        coloriage_pattern = 'diagonal'
+    
     # Create a grayscale thresholded copy for finding content
     img_thresh_copy = variables.img_thresh.copy()
     if object_mask is not None:
@@ -3587,6 +3594,8 @@ def draw_path_follow(
     prev_point = None  # Track previous point for line drawing
     
     # Reuse a single line mask buffer for efficiency (avoid repeated allocation)
+    # Note: We use full image size rather than bounding boxes for simplicity and
+    # because line_mask.fill(0) is very fast (O(n) memset) and the mask is reused
     line_mask = np.zeros_like(variables.img_thresh)
     
     for idx, (px, py) in enumerate(path_points):
@@ -3834,12 +3843,20 @@ def draw_masked_object(
     et enregistre la trame.
     
     Args:
-        mode: 'draw' for normal drawing with hand, 'eraser' for eraser mode, 'flood_fill' for flood fill mode, 'coloriage' for coloring mode, 'path_follow' for point-by-point path animation, 'path_follow_then_color' for autonomous path follow with auto-coloring, 'static' for no animation
-        eraser: Eraser image (for eraser mode)
-        eraser_mask_inv: Inverted eraser mask (for eraser mode)
-        eraser_ht, eraser_wd: Eraser dimensions
+        mode: Animation mode
+            - 'draw': normal drawing with hand
+            - 'eraser': zigzag eraser with hand (improved in v2.0)
+            - 'eraser_zigzag': explicit zigzag eraser with hand
+            - 'flood_fill': region-based filling
+            - 'coloriage': progressive coloring with patterns
+            - 'path_follow': point-by-point path animation
+            - 'path_follow_then_color': autonomous path follow with auto-coloring
+            - 'static': no animation
+        eraser: Eraser image (deprecated, not used in zigzag mode)
+        eraser_mask_inv: Inverted eraser mask (deprecated, not used in zigzag mode)
+        eraser_ht, eraser_wd: Eraser dimensions (deprecated, not used in zigzag mode)
         path_config: Optional dict with predefined path points for path_follow mode
-        coloriage_pattern: Pattern for coloriage mode ('diagonal' or 'horizontal')
+        coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', or 'vertical')
     """
     # print("Skip Rate: ", skip_rate)
     
@@ -3873,13 +3890,13 @@ def draw_masked_object(
         return
     
     # For eraser mode with zigzag, use the dedicated zigzag eraser function
+    # BEHAVIORAL CHANGE (v2.0): 'eraser' mode now uses zigzag pattern with hand image
+    # for more natural and realistic erasing animation (consistent with coloriage improvements)
+    # Old tile-based behavior removed as zigzag provides better visual quality
     if mode == 'eraser_zigzag' or mode == 'eraser':
         # Use zigzag eraser (with hand, not eraser image)
         draw_eraser_zigzag(variables, object_mask, skip_rate, black_pixel_threshold)
         return
-    
-    # Old eraser mode code (kept for backward compatibility if needed)
-    if mode == 'eraser_old':
         if object_mask is not None:
             object_ind = np.where(object_mask == 255)
             variables.drawn_frame[object_ind] = variables.img[object_ind]
