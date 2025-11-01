@@ -1,0 +1,15 @@
+{
+  "output_video": "path_follow_then_color_demo.mp4",
+  "background_color": [255, 255, 255],
+  "fps": 30,
+  "layers": [
+    {
+      "image_path": "demo/1.png",
+      "mode": "path_follow_then_color",
+      "coloriage_pattern": "horizontal",
+      "duration": 12,
+      "skip_rate": 5,
+      "z_index": 1
+    }
+  ]
+}

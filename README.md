@@ -21,7 +21,9 @@ Ce guide de 2800+ lignes couvre :
 - ✅ Génération de vidéos d'animation de dessin à partir d'images
 - ✅ **🆕 Modes d'Animation Multiples** - Draw, Erase, Flood Fill, Coloriage (NOUVEAU!)
 - ✅ **🆕 Mode Flood Fill** - Remplissage progressif par régions connectées (NOUVEAU!)
-- ✅ **🆕 Mode Coloriage** - Coloriage progressif ligne par ligne pour un effet artistique (NOUVEAU!)
+- ✅ **🆕 Mode Coloriage 3 Patterns** - Coloriage horizontal, vertical ou diagonal zigzag (NOUVEAU!)
+- ✅ **🆕 Path Follow Auto-Color** - Animation autonome: contours puis remplissage automatique (NOUVEAU!)
+- ✅ **🆕 Animation Main Réaliste** - Mouvement de main plus fluide et naturel (AMÉLIORÉ!)
 - ✅ **🆕 Configuration de Polices Simplifiée** - Système de configuration centralisé pour les polices (NOUVEAU!)
 - ✅ **🆕 Effets de Particules** - Confettis, étincelles, explosions, fumée, magie (NOUVEAU!)
 - ✅ **🆕 Support Audio Complet** - Musique de fond, effets sonores, voix off, sons auto-générés (NOUVEAU!)
@@ -55,8 +57,9 @@ Choisissez parmi **six styles d'animation** pour créer vos vidéos :
 | **`draw`** | Dessin tile par tile classique | Moyenne | Dessins détaillés, illustrations |
 | **`erase`** | Effacement tile par tile | Moyenne | Effets de révélation inverse |
 | **`flood_fill`** | Remplissage par régions connectées | Rapide | Logos, icônes, formes simples |
-| **`coloriage`** | Coloriage progressif ligne par ligne | Lente | Dessins à colorier, art coloré |
+| **`coloriage`** | Coloriage progressif (horizontal, vertical, diagonal) | Lente | Dessins à colorier, art coloré |
 | **`path_follow`** | Animation point par point avec main naturelle | Variable | Signatures, calligraphie, dessins réalistes |
+| **`path_follow_then_color`** | Contours puis remplissage automatique | Variable | SVG, dessins colorés, fine animation |
 | **`static`** | Affichage instantané | Instantanée | Watermarks, logos statiques |
 
 **Exemple de configuration :**
@@ -71,6 +74,7 @@ Choisissez parmi **six styles d'animation** pour créer vos vidéos :
     {
       "image_path": "colors.png",
       "mode": "coloriage",
+      "coloriage_pattern": "horizontal",
       "skip_rate": 3
     },
     {
