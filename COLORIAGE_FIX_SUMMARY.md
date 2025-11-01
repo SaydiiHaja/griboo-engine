@@ -200,6 +200,16 @@ All changes are backward compatible:
 4. `verify_coloriage_flow.py` - New verification script
 5. `COLORIAGE_FIX_SUMMARY.md` - This file
 
+## Future Improvements
+
+While this fix resolves the immediate issue, potential future improvements include:
+
+- **Refactor function signatures**: Consider using configuration objects or dataclasses to group related parameters and reduce function signature length
+- **Parameter validation**: Add validation for mode and pattern values at entry points
+- **Testing infrastructure**: Set up integration tests that actually render videos to verify visual output
+
 ## Conclusion
 
 The coloriage functionality has been fully restored. All three patterns (diagonal, horizontal, vertical) now work correctly across all animation modes (single image, multi-image, and layered).
+
+**Note**: The original issue text contains spelling errors ("horizantal", "less ssysstemes") which are preserved in this document as direct quotes.
