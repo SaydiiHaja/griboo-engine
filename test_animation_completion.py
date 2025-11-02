@@ -52,7 +52,8 @@ def test_flood_fill_completion():
         config_path = f.name
     
     # Create output path
-    output_path = tempfile.mktemp(suffix='.mp4')
+    with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as f:
+        output_path = f.name
     
     try:
         # Run the animator
@@ -144,7 +145,8 @@ def test_coloriage_completion():
         config_path = f.name
     
     # Create output path
-    output_path = tempfile.mktemp(suffix='.mp4')
+    with tempfile.NamedTemporaryFile(suffix='.mp4', delete=False) as f:
+        output_path = f.name
     
     try:
         # Run the animator
