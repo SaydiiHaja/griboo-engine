@@ -30,6 +30,14 @@ except ImportError:
     CACHE_AVAILABLE = False
     print("⚠️ Warning: intelligent_cache module not available. Caching disabled.")
 
+# Import multithreading engine for parallel processing
+try:
+    from multithread_engine import get_engine, shutdown_engine, batch_process_with_threads
+    MULTITHREAD_AVAILABLE = True
+except ImportError:
+    MULTITHREAD_AVAILABLE = False
+    print("⚠️ Warning: multithread_engine module not available. Single-threaded mode.")
+
 # Import performance optimizer module
 try:
     from performance_optimizer import (
@@ -5320,6 +5328,11 @@ def draw_layered_whiteboard_animations(
     if CACHE_AVAILABLE:
         cache = get_cache()
         cache.print_stats()
+    
+    # Display multithreading statistics if available
+    if MULTITHREAD_AVAILABLE:
+        engine = get_engine()
+        engine.print_stats()
     
     # Fermer l'objet vidéo
     variables.video_object.release()
