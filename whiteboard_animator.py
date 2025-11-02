@@ -4335,14 +4335,21 @@ def draw_layered_whiteboard_animations(
                             print(f"    📥 SVG téléchargé depuis URL: {svg_path}")
                             with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
                                 svg_temp_file = tmp_file.name
+                                # Add timeout and size limit for security
+                                import socket
+                                socket.setdefaulttimeout(30)  # 30 second timeout
                                 urllib.request.urlretrieve(svg_path, svg_temp_file)
+                                # Validate file size (max 10MB for SVG files)
+                                file_size = os.path.getsize(svg_temp_file)
+                                if file_size > 10 * 1024 * 1024:
+                                    raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
                             svg_path = svg_temp_file
                         except Exception as e:
                             print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
                             if svg_temp_file and os.path.exists(svg_temp_file):
                                 try:
                                     os.unlink(svg_temp_file)
-                                except:
+                                except OSError:
                                     pass
                             continue
                     else:
@@ -4424,7 +4431,7 @@ def draw_layered_whiteboard_animations(
                         if svg_temp_file and os.path.exists(svg_temp_file):
                             try:
                                 os.unlink(svg_temp_file)
-                            except:
+                            except OSError:
                                 pass
                         continue
                     except Exception as e:
@@ -4432,7 +4439,7 @@ def draw_layered_whiteboard_animations(
                         if svg_temp_file and os.path.exists(svg_temp_file):
                             try:
                                 os.unlink(svg_temp_file)
-                            except:
+                            except OSError:
                                 pass
                         continue
                     finally:
@@ -4440,7 +4447,7 @@ def draw_layered_whiteboard_animations(
                         if svg_temp_file and os.path.exists(svg_temp_file):
                             try:
                                 os.unlink(svg_temp_file)
-                            except:
+                            except OSError:
                                 pass
                 
                 # If no SVG extraction, check that shape_config is valid
