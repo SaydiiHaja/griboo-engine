@@ -3721,13 +3721,19 @@ def draw_path_follow(
     line_mask = np.zeros_like(variables.img_thresh)
     
     for idx, (px, py) in enumerate(path_points):
+        # Check if this is a pen_up marker point (should not be drawn, just marks a break)
+        if idx in pen_up_markers:
+            # Don't draw this point, just reset prev_point to signal a break
+            prev_point = None
+            continue
+        
         # Skip if already drawn
         if (px, py) in drawn_points:
             continue
         
-        # Check if we should lift the pen at this point (path break)
-        # If the previous point was marked as pen_up, don't draw a connecting line
-        should_lift_pen = (idx - 1) in pen_up_markers if pen_up_markers else False
+        # Check if we should lift the pen before this point (path break)
+        # If prev_point is None, it means we're starting a new segment after a break
+        should_lift_pen = (prev_point is None)
         
         # Draw continuous line from previous point to current point (not dotted)
         # But only if pen was not lifted (no path break)
