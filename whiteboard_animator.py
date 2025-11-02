@@ -4574,8 +4574,8 @@ def draw_layered_whiteboard_animations(
                             offset_x = layer_position.get('x', 0)
                             offset_y = layer_position.get('y', 0)
                             print(f"    📍 Applying position offset: x={offset_x}, y={offset_y}")
-                            # Apply offset to all points (preserve pen_up markers)
-                            points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y, **{k: v for k, v in p.items() if k not in ['x', 'y']}} for p in points]
+                            # Apply offset to all points (preserve pen_up markers and other attributes)
+                            points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
                         # Create shape_config from extracted data
                         # Keep points as list of dicts to preserve pen_up markers for path breaks
