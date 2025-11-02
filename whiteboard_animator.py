@@ -7468,8 +7468,8 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     platform = which_platform
     
     # Use custom save_path if provided, otherwise use global
-    if save_path_param is not None:
-        save_path = save_path_param
+    if save_path_param is None:
+        save_path_param = save_path
     
     # Check if we have slides with layers configuration
     has_slides_config = False
@@ -7633,13 +7633,13 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             
             # Noms de fichiers pour cette slide
             video_save_name = f"vid_{series_id}_img{idx}.mp4"
-            save_video_path = os.path.join(save_path, video_save_name)
+            save_video_path = os.path.join(save_path_param, video_save_name)
             ffmpeg_file_name = f"vid_{series_id}_img{idx}_h264.mp4"
-            ffmpeg_video_path = os.path.join(save_path, ffmpeg_file_name)
+            ffmpeg_video_path = os.path.join(save_path_param, ffmpeg_file_name)
             json_file_name = f"animation_{series_id}_img{idx}.json"
-            json_export_path = os.path.join(save_path, json_file_name)
+            json_export_path = os.path.join(save_path_param, json_file_name)
             
-            os.makedirs(save_path, exist_ok=True)
+            os.makedirs(save_path_param, exist_ok=True)
             
             # Calculer la résolution basée sur le ratio d'aspect
             if image_bgr is not None:
@@ -7784,7 +7784,7 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         print("="*60)
         
         combined_video_name = f"vid_{series_id}_combined.mp4"
-        combined_video_path = os.path.join(save_path, combined_video_name)
+        combined_video_path = os.path.join(save_path_param, combined_video_name)
         
         concat_success = concatenate_videos(
             generated_videos, 
@@ -7815,11 +7815,11 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                     print(f"⚠️ Could not determine video duration: {e}")
                 
                 # Export mixed audio
-                temp_audio_path = os.path.join(save_path, f"audio_{series_id}.wav")
+                temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
                 if audio_manager.export_audio(temp_audio_path, format="wav"):
                     # Create final video with audio
                     final_video_name = f"vid_{series_id}_combined_with_audio.mp4"
-                    final_video_path = os.path.join(save_path, final_video_name)
+                    final_video_path = os.path.join(save_path_param, final_video_name)
                     
                     if add_audio_to_video(combined_video_path, temp_audio_path, final_video_path):
                         # Remove temporary audio file
@@ -7903,12 +7903,12 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 print(f"⚠️ Could not determine video duration: {e}")
             
             # Export mixed audio
-            temp_audio_path = os.path.join(save_path, f"audio_{series_id}.wav")
+            temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
             if audio_manager.export_audio(temp_audio_path, format="wav"):
                 # Create final video with audio
                 base_name = os.path.splitext(os.path.basename(single_video_path))[0]
                 final_video_name = f"{base_name}_with_audio.mp4"
-                final_video_path = os.path.join(save_path, final_video_name)
+                final_video_path = os.path.join(save_path_param, final_video_name)
                 
                 if add_audio_to_video(single_video_path, temp_audio_path, final_video_path):
                     # Remove temporary audio file
