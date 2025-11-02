@@ -3214,7 +3214,6 @@ def draw_flood_fill(
                     
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
-                    last_frame_written = counter
                 
                 current_pos = (y, x)
             
