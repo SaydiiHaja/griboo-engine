@@ -7065,7 +7065,6 @@ def export_additional_formats(video_path, export_formats_list, fps=30):
         
         elif format_lower == 'hls':
             # HLS export doesn't need frames extraction, works directly from video
-            from export_formats import export_hls
             result = export_hls(video_path, output_dir=base_path, playlist_name=base_name)
             if result and result['success']:
                 exported_files['hls'] = result['playlist']
@@ -8203,7 +8202,7 @@ def main():
         choices=['gif', 'webm', 'png', 'png-sequence', 'webm-alpha', 'transparent', 'lossless', 'hls'],
         default=None,
         metavar='FORMAT',
-        help="Formats d'export supplémentaires (gif, webm, png, webm-alpha, transparent, lossless, hls). Peut spécifier plusieurs formats."
+        help="Formats d'export supplémentaires. Choix: gif (animé), webm (vidéo web), png/png-sequence (séquence d'images), webm-alpha (avec transparence), lossless (sans perte), hls (streaming adaptatif). Peut spécifier plusieurs formats."
     )
     
     parser.add_argument(
