@@ -3737,6 +3737,24 @@ def draw_path_follow(
     content_mask = np.any(variables.img < PATH_FOLLOW_PIXEL_THRESHOLD, axis=2)
     variables.drawn_frame[content_mask] = variables.img[content_mask]
     
+    # Write final frame WITHOUT hand to show completed drawing
+    # This ensures the hand disappears after drawing is complete
+    final_frame_without_hand = variables.drawn_frame.copy()
+    
+    # Apply watermark if specified
+    if variables.watermark_path:
+        final_frame_without_hand = apply_watermark(
+            final_frame_without_hand,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    # Write the final frame without hand
+    variables.video_object.write(final_frame_without_hand)
+    variables.frames_written += 1
+    
     print(f"  ✅ Path follow complete: {len(path_points)} points traced")
 
 
@@ -4165,7 +4183,9 @@ def draw_whiteboard_animations(
         print(f"  ⚠️ Warning: Animation duration ({animation_duration:.2f}s) exceeds specified duration ({variables.end_gray_img_duration_in_sec}s)")
     
     for i in range(remaining_frames):
-        final_frame = variables.img.copy()
+        # Use drawn_frame for final hold frames to show the completed drawing
+        # (not the original image). This ensures the final result matches what was drawn.
+        final_frame = variables.drawn_frame.copy()
         # Apply watermark if specified
         if variables.watermark_path:
             final_frame = apply_watermark(
