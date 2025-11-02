@@ -3996,16 +3996,26 @@ def draw_masked_object(
     # Note: grid_of_cuts is kept as nested lists (not converted to numpy array)
     # because tiles can have inconsistent sizes at image borders
 
-    # Trouver les tuiles (tiles) contenant au moins un pixel noir
-    cut_black_indices = []
+    # OPTIMIZATION: Vectorized tile detection (much faster than loop)
+    # Pre-compute which tiles have content
+    tile_has_content = np.zeros((n_cuts_vertical, n_cuts_horizontal), dtype=bool)
     for i in range(n_cuts_vertical):
         for j in range(n_cuts_horizontal):
-            if np.sum(grid_of_cuts[i][j] < black_pixel_threshold) > 0:
-                cut_black_indices.append((i, j))
+            # Vectorized check (faster than np.sum)
+            tile_has_content[i, j] = np.any(grid_of_cuts[i][j] < black_pixel_threshold)
     
-    cut_black_indices = np.array(cut_black_indices)
+    # Get indices of tiles with content (vectorized)
+    cut_black_indices = np.argwhere(tile_has_content)
 
     counter = 0
+    
+    # OPTIMIZATION: Process tiles in batches for better performance
+    TILES_PER_BATCH = 5  # Process multiple tiles before writing frame (increased for speed)
+    tiles_in_current_batch = 0
+    
+    # OPTIMIZATION: Pre-convert grayscale image to BGR once (avoid repeated conversion)
+    img_gray_bgr = cv2.cvtColor(variables.img_gray, cv2.COLOR_GRAY2BGR)
+    
     # Continue tant qu'il y a des tuiles à dessiner
     while len(cut_black_indices) > 0:
         if selected_ind >= len(cut_black_indices):
@@ -4015,84 +4025,78 @@ def draw_masked_object(
         
         # Récupérer la tuile à dessiner (peut être de taille variable)
         tile_to_draw = grid_of_cuts[selected_ind_val[0]][selected_ind_val[1]]
-        tile_ht, tile_wd = tile_to_draw.shape # <-- On récupère la taille réelle
+        tile_ht, tile_wd = tile_to_draw.shape
         
-        # Calculer les coordonnées de la tuile sélectionnée EN UTILISANT LA TAILLE RÉELLE
+        # Calculer les coordonnées de la tuile sélectionnée
         range_v_start = selected_ind_val[0] * variables.split_len
-        range_v_end = range_v_start + tile_ht # MODIFIÉ pour utiliser la taille réelle de la tuile
+        range_v_end = range_v_start + tile_ht
         range_h_start = selected_ind_val[1] * variables.split_len
-        range_h_end = range_h_start + tile_wd # MODIFIÉ pour utiliser la taille réelle de la tuile
+        range_h_end = range_h_start + tile_wd
 
-        # Obtenir la tuile correspondante de l'image en niveaux de gris pour l'animation
-        # (La couleur sera appliquée à la fin)
-        gray_tile = variables.img_gray[range_v_start:range_v_end, range_h_start:range_h_end]
+        # OPTIMIZATION: Use pre-converted grayscale BGR image
+        gray_tile_bgr = img_gray_bgr[range_v_start:range_v_end, range_h_start:range_h_end]
         
         # Appliquer la tuile au cadre de dessin
         if mode == 'eraser':
-            # En mode eraser, on efface (met en blanc/noir) la tuile
             variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end] = 255
         else:
-            # En mode normal, dessiner en niveaux de gris pendant l'animation
-            # Mais seulement où le threshold indique du contenu (pixels noirs < threshold)
-            # Créer un masque basé sur le threshold (tile_to_draw)
+            # OPTIMIZATION: Direct vectorized copy with mask (no intermediate variables)
             content_mask = tile_to_draw < black_pixel_threshold
-            
-            # Convertir la tuile en niveaux de gris en BGR (3 canaux)
-            gray_tile_bgr = cv2.cvtColor(gray_tile, cv2.COLOR_GRAY2BGR)
-            
-            # Appliquer seulement les pixels de contenu (où le masque est True)
-            # Cela permet de dessiner uniquement les traits/bords, pas le fond
-            frame_region = variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end]
-            frame_region[content_mask] = gray_tile_bgr[content_mask]
-            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end] = frame_region
+            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end][content_mask] = gray_tile_bgr[content_mask]
 
         # Coordonnées pour le centre de la main/eraser
         hand_coord_x = range_h_start + int(tile_wd / 2)
         hand_coord_y = range_v_start + int(tile_ht / 2)
         
-        # Dessiner la main ou l'eraser selon le mode
-        if mode == 'static':
-            # Mode statique: pas de main/eraser
-            drawn_frame_with_hand = variables.drawn_frame.copy()
-        elif mode == 'eraser' and eraser is not None:
-            # Mode eraser: utiliser l'image de l'eraser
-            drawn_frame_with_hand = draw_eraser_on_img(
-                variables.drawn_frame.copy(),
-                eraser.copy(),
-                hand_coord_x,
-                hand_coord_y,
-                eraser_mask_inv.copy(),
-                eraser_ht,
-                eraser_wd,
-                variables.resize_ht,
-                variables.resize_wd,
-            )
-        else:
-            # Mode normal: utiliser l'image de la main
-            drawn_frame_with_hand = draw_hand_on_img(
-                variables.drawn_frame.copy(),
-                variables.hand.copy(),
-                hand_coord_x,
-                hand_coord_y,
-                variables.hand_mask_inv.copy(),
-                variables.hand_ht,
-                variables.hand_wd,
-                variables.resize_ht,
-                variables.resize_wd,
-            )
-
+        tiles_in_current_batch += 1
+        
         # Supprimer l'index sélectionné
         cut_black_indices = np.delete(cut_black_indices, selected_ind, axis=0)
 
-        # Sélectionner le nouvel index le plus proche
+        # OPTIMIZATION: Simple sequential selection instead of expensive distance calculation
+        # Just take the next tile in order (much faster)
         if len(cut_black_indices) > 0:
-            euc_arr = euc_dist(cut_black_indices, selected_ind_val)
-            selected_ind = np.argmin(euc_arr)
+            selected_ind = 0  # Always take first remaining tile (sequential order)
         else:
-            selected_ind = -1 
+            selected_ind = -1
 
         counter += 1
-        if counter % skip_rate == 0 or len(cut_black_indices) == 0:
+        
+        # OPTIMIZATION: Write frames less frequently (batch multiple tiles)
+        should_write_frame = (tiles_in_current_batch >= TILES_PER_BATCH) or (len(cut_black_indices) == 0) or (counter % skip_rate == 0)
+        
+        if should_write_frame:
+            # Reset batch counter
+            tiles_in_current_batch = 0
+            
+            # OPTIMIZATION: Only draw hand when writing frame (not for every tile)
+            if mode == 'static':
+                drawn_frame_with_hand = variables.drawn_frame.copy()
+            elif mode == 'eraser' and eraser is not None:
+                drawn_frame_with_hand = draw_eraser_on_img(
+                    variables.drawn_frame.copy(),
+                    eraser.copy(),
+                    hand_coord_x,
+                    hand_coord_y,
+                    eraser_mask_inv.copy(),
+                    eraser_ht,
+                    eraser_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+            else:
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand.copy(),
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv.copy(),
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+            
             # Apply watermark if specified
             if variables.watermark_path:
                 drawn_frame_with_hand = apply_watermark(
