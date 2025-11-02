@@ -17,6 +17,11 @@ import urllib.error
 import tempfile
 import numpy as np
 
+# Add docs directory to Python path for module imports
+docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docs')
+if os.path.exists(docs_dir) and docs_dir not in sys.path:
+    sys.path.insert(0, docs_dir)
+
 # Import performance optimizer module
 try:
     from performance_optimizer import (
@@ -7316,10 +7321,15 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         
         if has_slides_config:
             # Get slide config from configuration
+            # First try to find by explicit index field
             for slide_cfg in per_slide_config['slides']:
                 if slide_cfg.get('index') == idx - 1:
                     slide_config = slide_cfg
                     break
+            
+            # If no slide matched by index, use array position (fallback for slides without 'index' field)
+            if not slide_config and idx - 1 < len(per_slide_config['slides']):
+                slide_config = per_slide_config['slides'][idx - 1]
             
             # Map sceneCameras to cameras if present (for compatibility)
             # Only map if cameras doesn't exist or is empty
