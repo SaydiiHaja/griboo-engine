@@ -4439,12 +4439,31 @@ def draw_layered_whiteboard_animations(
                             with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
                                 svg_temp_file = tmp_file.name
                                 # Add timeout and size limit for security
+                                # Use urllib with timeout context
                                 import socket
-                                socket.setdefaulttimeout(30)  # 30 second timeout
-                                urllib.request.urlretrieve(svg_path, svg_temp_file)
-                                # Validate file size (max 10MB for SVG files)
+                                import urllib.request
+                                
+                                # Create a request with timeout
+                                req = urllib.request.Request(svg_path, headers={'User-Agent': 'Mozilla/5.0'})
+                                with urllib.request.urlopen(req, timeout=30) as response:
+                                    # Read in chunks to avoid memory issues
+                                    chunk_size = 8192
+                                    bytes_read = 0
+                                    max_size = 10 * 1024 * 1024  # 10MB max
+                                    
+                                    with open(svg_temp_file, 'wb') as f:
+                                        while True:
+                                            chunk = response.read(chunk_size)
+                                            if not chunk:
+                                                break
+                                            bytes_read += len(chunk)
+                                            if bytes_read > max_size:
+                                                raise ValueError(f"SVG file too large: >{max_size} bytes (max 10MB)")
+                                            f.write(chunk)
+                                
+                                # Validate final file size
                                 file_size = os.path.getsize(svg_temp_file)
-                                if file_size > 10 * 1024 * 1024:
+                                if file_size > max_size:
                                     raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
                             svg_path = svg_temp_file
                         except Exception as e:
@@ -4607,12 +4626,31 @@ def draw_layered_whiteboard_animations(
                             with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
                                 svg_temp_file = tmp_file.name
                                 # Add timeout and size limit for security
+                                # Use urllib with timeout context
                                 import socket
-                                socket.setdefaulttimeout(30)  # 30 second timeout
-                                urllib.request.urlretrieve(svg_path, svg_temp_file)
-                                # Validate file size (max 10MB for SVG files)
+                                import urllib.request
+                                
+                                # Create a request with timeout
+                                req = urllib.request.Request(svg_path, headers={'User-Agent': 'Mozilla/5.0'})
+                                with urllib.request.urlopen(req, timeout=30) as response:
+                                    # Read in chunks to avoid memory issues
+                                    chunk_size = 8192
+                                    bytes_read = 0
+                                    max_size = 10 * 1024 * 1024  # 10MB max
+                                    
+                                    with open(svg_temp_file, 'wb') as f:
+                                        while True:
+                                            chunk = response.read(chunk_size)
+                                            if not chunk:
+                                                break
+                                            bytes_read += len(chunk)
+                                            if bytes_read > max_size:
+                                                raise ValueError(f"SVG file too large: >{max_size} bytes (max 10MB)")
+                                            f.write(chunk)
+                                
+                                # Validate final file size
                                 file_size = os.path.getsize(svg_temp_file)
-                                if file_size > 10 * 1024 * 1024:
+                                if file_size > max_size:
                                     raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
                             svg_path = svg_temp_file
                         except Exception as e:
