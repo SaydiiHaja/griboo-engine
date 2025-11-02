@@ -3125,7 +3125,6 @@ def draw_flood_fill(
     
     counter = 0
     current_pos = None
-    last_frame_written = -1  # Track the counter value of the last written frame
     
     for region_idx, region in enumerate(regions):
         region_pixels = region['pixels']
@@ -3165,7 +3164,6 @@ def draw_flood_fill(
                     )
                 variables.video_object.write(drawn_frame_with_hand)
                 variables.frames_written += 1
-                last_frame_written = counter
         else:
             # Large region: animate with fewer samples for performance
             FLOOD_FILL_SAMPLES_PER_REGION = 5  # Reduced from 20 for performance
@@ -3348,7 +3346,6 @@ def draw_coloriage(
     
     counter = 0
     total_pixels_colored = 0
-    last_frame_written = -1  # Track the counter value of the last written frame
     
     # OPTIMIZATION: Use larger batches for much faster processing
     # Process multiple pixels per segment using vectorized operations
@@ -3410,7 +3407,6 @@ def draw_coloriage(
                     
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
-                    last_frame_written = counter
         
         # Progress reporting (less frequent for performance)
         if (band_idx + 1) % 50 == 0:
@@ -3487,7 +3483,6 @@ def draw_eraser_zigzag(
     
     counter = 0
     total_pixels_erased = 0
-    last_frame_written = -1  # Track the counter value of the last written frame
     
     # Process bands in chunks for efficiency (same as coloriage)
     ERASER_MIN_SEGMENT_SIZE = 3
@@ -3543,7 +3538,6 @@ def draw_eraser_zigzag(
                     
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
-                    last_frame_written = counter
         
         # Progress reporting
         if (band_idx + 1) % 20 == 0:
