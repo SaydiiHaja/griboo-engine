@@ -17,6 +17,27 @@ import urllib.error
 import tempfile
 import numpy as np
 
+# Add docs directory to Python path for module imports
+docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docs')
+if os.path.exists(docs_dir) and docs_dir not in sys.path:
+    sys.path.insert(0, docs_dir)
+
+# Import intelligent cache system for performance
+try:
+    from intelligent_cache import get_cache, reset_cache
+    CACHE_AVAILABLE = True
+except ImportError:
+    CACHE_AVAILABLE = False
+    print("⚠️ Warning: intelligent_cache module not available. Caching disabled.")
+
+# Import multithreading engine for parallel processing
+try:
+    from multithread_engine import get_engine, shutdown_engine, batch_process_with_threads
+    MULTITHREAD_AVAILABLE = True
+except ImportError:
+    MULTITHREAD_AVAILABLE = False
+    print("⚠️ Warning: multithread_engine module not available. Single-threaded mode.")
+
 # Import performance optimizer module
 try:
     from performance_optimizer import (
@@ -1326,7 +1347,7 @@ def draw_svg_path_handwriting(
                     eraser.copy(),
                     hand_coord_x,
                     hand_coord_y,
-                    eraser_mask_inv.copy(),
+                    eraser_mask_inv,
                     eraser_ht,
                     eraser_wd,
                     variables.resize_ht,
@@ -1335,10 +1356,10 @@ def draw_svg_path_handwriting(
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -1746,30 +1767,38 @@ def draw_hand_on_img(
     img_wd,
 ):
     """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données."""
-    remaining_ht = img_ht - drawing_coord_y
-    remaining_wd = img_wd - drawing_coord_x
-    
-    # Déterminer la taille de la main à cropper pour éviter de dépasser les bords de l'image
-    crop_hand_ht = min(remaining_ht, hand_ht)
-    crop_hand_wd = min(remaining_wd, hand_wd)
-
-    hand_cropped = hand[:crop_hand_ht, :crop_hand_wd]
-    hand_mask_inv_cropped = hand_mask_inv[:crop_hand_ht, :crop_hand_wd]
-
-    # Coordonnées pour l'insertion
-    y_slice = slice(drawing_coord_y, drawing_coord_y + crop_hand_ht)
-    x_slice = slice(drawing_coord_x, drawing_coord_x + crop_hand_wd)
-
-    # Masquer la zone pour la main (mettre le fond à 0 en utilisant le masque inversé)
-    for i in range(3): # Pour chaque canal de couleur (B, G, R)
-        drawing[y_slice, x_slice][:, :, i] = (
-            drawing[y_slice, x_slice][:, :, i] * hand_mask_inv_cropped
+    # CACHE OPTIMIZATION: Use cached crop calculations if available
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        crop_info = cache.get_hand_crop(
+            hand, hand_mask_inv,
+            drawing_coord_x, drawing_coord_y,
+            hand_ht, hand_wd, img_ht, img_wd
         )
+        hand_cropped = crop_info['hand_crop']
+        hand_mask_inv_cropped = crop_info['mask_crop']
+        y_slice = crop_info['y_slice']
+        x_slice = crop_info['x_slice']
+    else:
+        # Fallback: compute without cache
+        remaining_ht = img_ht - drawing_coord_y
+        remaining_wd = img_wd - drawing_coord_x
+        crop_hand_ht = min(remaining_ht, hand_ht)
+        crop_hand_wd = min(remaining_wd, hand_wd)
+        hand_cropped = hand[:crop_hand_ht, :crop_hand_wd]
+        hand_mask_inv_cropped = hand_mask_inv[:crop_hand_ht, :crop_hand_wd]
+        y_slice = slice(drawing_coord_y, drawing_coord_y + crop_hand_ht)
+        x_slice = slice(drawing_coord_x, drawing_coord_x + crop_hand_wd)
 
-    # Ajouter l'image de la main
+    # CACHE OPTIMIZATION: Use cached 3-channel mask if available
+    if CACHE_AVAILABLE:
+        hand_mask_inv_3ch = cache.get_mask_3ch(hand_mask_inv_cropped)
+    else:
+        hand_mask_inv_3ch = np.stack([hand_mask_inv_cropped] * 3, axis=2)
+    
+    # Vectorized masking and addition (single operation)
     drawing[y_slice, x_slice] = (
-        drawing[y_slice, x_slice]
-        + hand_cropped
+        drawing[y_slice, x_slice] * hand_mask_inv_3ch + hand_cropped
     )
     return drawing
 
@@ -1815,30 +1844,38 @@ def draw_eraser_on_img(
     img_wd,
 ):
     """Draw (overlay) the eraser image on the 'drawing' image at given coordinates."""
-    remaining_ht = img_ht - drawing_coord_y
-    remaining_wd = img_wd - drawing_coord_x
-    
-    # Determine eraser size to crop to avoid exceeding image edges
-    crop_eraser_ht = min(remaining_ht, eraser_ht)
-    crop_eraser_wd = min(remaining_wd, eraser_wd)
-
-    eraser_cropped = eraser[:crop_eraser_ht, :crop_eraser_wd]
-    eraser_mask_inv_cropped = eraser_mask_inv[:crop_eraser_ht, :crop_eraser_wd]
-
-    # Coordinates for insertion
-    y_slice = slice(drawing_coord_y, drawing_coord_y + crop_eraser_ht)
-    x_slice = slice(drawing_coord_x, drawing_coord_x + crop_eraser_wd)
-
-    # Mask the area for the eraser (set background to 0 using inverted mask)
-    for i in range(3):  # For each color channel (B, G, R)
-        drawing[y_slice, x_slice][:, :, i] = (
-            drawing[y_slice, x_slice][:, :, i] * eraser_mask_inv_cropped
+    # CACHE OPTIMIZATION: Use cached crop calculations
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        crop_info = cache.get_hand_crop(
+            eraser, eraser_mask_inv,
+            drawing_coord_x, drawing_coord_y,
+            eraser_ht, eraser_wd, img_ht, img_wd
         )
+        eraser_cropped = crop_info['hand_crop']
+        eraser_mask_inv_cropped = crop_info['mask_crop']
+        y_slice = crop_info['y_slice']
+        x_slice = crop_info['x_slice']
+    else:
+        # Fallback without cache
+        remaining_ht = img_ht - drawing_coord_y
+        remaining_wd = img_wd - drawing_coord_x
+        crop_eraser_ht = min(remaining_ht, eraser_ht)
+        crop_eraser_wd = min(remaining_wd, eraser_wd)
+        eraser_cropped = eraser[:crop_eraser_ht, :crop_eraser_wd]
+        eraser_mask_inv_cropped = eraser_mask_inv[:crop_eraser_ht, :crop_eraser_wd]
+        y_slice = slice(drawing_coord_y, drawing_coord_y + crop_eraser_ht)
+        x_slice = slice(drawing_coord_x, drawing_coord_x + crop_eraser_wd)
 
-    # Add the eraser image
+    # CACHE OPTIMIZATION: Use cached 3-channel mask
+    if CACHE_AVAILABLE:
+        eraser_mask_inv_3ch = cache.get_mask_3ch(eraser_mask_inv_cropped)
+    else:
+        eraser_mask_inv_3ch = np.stack([eraser_mask_inv_cropped] * 3, axis=2)
+    
+    # Vectorized operation
     drawing[y_slice, x_slice] = (
-        drawing[y_slice, x_slice]
-        + eraser_cropped
+        drawing[y_slice, x_slice] * eraser_mask_inv_3ch + eraser_cropped
     )
     return drawing
 
@@ -2661,14 +2698,14 @@ def draw_character_by_character_text(
                 drawn_frame_with_hand = draw_eraser_on_img(
                     variables.drawn_frame.copy(), eraser.copy(),
                     hand_coord_x, hand_coord_y,
-                    eraser_mask_inv.copy(), eraser_ht, eraser_wd,
+                    eraser_mask_inv, eraser_ht, eraser_wd,
                     variables.resize_ht, variables.resize_wd
                 )
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(), variables.hand.copy(),
+                    variables.drawn_frame.copy(), variables.hand,
                     hand_coord_x, hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht, variables.hand_wd,
                     variables.resize_ht, variables.resize_wd
                 )
@@ -2788,14 +2825,14 @@ def draw_word_by_word_text(
                 drawn_frame_with_hand = draw_eraser_on_img(
                     variables.drawn_frame.copy(), eraser.copy(),
                     hand_coord_x, hand_coord_y,
-                    eraser_mask_inv.copy(), eraser_ht, eraser_wd,
+                    eraser_mask_inv, eraser_ht, eraser_wd,
                     variables.resize_ht, variables.resize_wd
                 )
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(), variables.hand.copy(),
+                    variables.drawn_frame.copy(), variables.hand,
                     hand_coord_x, hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht, variables.hand_wd,
                     variables.resize_ht, variables.resize_wd
                 )
@@ -2962,7 +2999,7 @@ def draw_text_handwriting(
                 eraser.copy(),
                 hand_coord_x,
                 hand_coord_y,
-                eraser_mask_inv.copy(),
+                eraser_mask_inv,
                 eraser_ht,
                 eraser_wd,
                 variables.resize_ht,
@@ -2971,10 +3008,10 @@ def draw_text_handwriting(
         else:
             drawn_frame_with_hand = draw_hand_on_img(
                 variables.drawn_frame.copy(),
-                variables.hand.copy(),
+                variables.hand,
                 hand_coord_x,
                 hand_coord_y,
-                variables.hand_mask_inv.copy(),
+                variables.hand_mask_inv,
                 variables.hand_ht,
                 variables.hand_wd,
                 variables.resize_ht,
@@ -3093,37 +3130,21 @@ def draw_flood_fill(
         region_pixels = region['pixels']
         centroid_y, centroid_x = region['centroid']
         
-        # Animate filling this region progressively
-        # Sample points within the region to animate
+        # OPTIMIZATION: Reduce animation points for faster rendering
+        # For small regions, fill all at once; for large regions, sample fewer points
         num_pixels = len(region_pixels[0])
-        FLOOD_FILL_SAMPLES_PER_REGION = 20  # Number of animation points per region
-        sample_interval = max(1, num_pixels // FLOOD_FILL_SAMPLES_PER_REGION)
         
-        for i in range(0, num_pixels, sample_interval):
-            # Get pixel coordinates
-            y = region_pixels[0][i]
-            x = region_pixels[1][i]
+        if num_pixels < 100:
+            # Small region: fill all at once (no animation)
+            variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
             
-            # Fill in all pixels of this region up to current point
-            # Create a temporary mask for pixels filled so far
-            pixels_to_fill = min(i + sample_interval, num_pixels)
-            y_coords = region_pixels[0][:pixels_to_fill]
-            x_coords = region_pixels[1][:pixels_to_fill]
-            
-            # Apply the colored image at these coordinates
-            variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
-            
-            # Position hand at current pixel
-            hand_coord_x = x
-            hand_coord_y = y
-            
-            # Draw the hand at this position
+            # Show hand at centroid briefly
             drawn_frame_with_hand = draw_hand_on_img(
                 variables.drawn_frame.copy(),
-                variables.hand.copy(),
-                hand_coord_x,
-                hand_coord_y,
-                variables.hand_mask_inv.copy(),
+                variables.hand,
+                centroid_x,
+                centroid_y,
+                variables.hand_mask_inv,
                 variables.hand_ht,
                 variables.hand_wd,
                 variables.resize_ht,
@@ -3132,7 +3153,6 @@ def draw_flood_fill(
             
             counter += 1
             if counter % skip_rate == 0:
-                # Apply watermark if specified
                 if variables.watermark_path:
                     drawn_frame_with_hand = apply_watermark(
                         drawn_frame_with_hand,
@@ -3141,14 +3161,61 @@ def draw_flood_fill(
                         variables.watermark_opacity,
                         variables.watermark_scale
                     )
-                
                 variables.video_object.write(drawn_frame_with_hand)
                 variables.frames_written += 1
+        else:
+            # Large region: animate with fewer samples for performance
+            FLOOD_FILL_SAMPLES_PER_REGION = 5  # Reduced from 20 for performance
+            sample_interval = max(1, num_pixels // FLOOD_FILL_SAMPLES_PER_REGION)
             
-            current_pos = (y, x)
-        
-        # Ensure region is completely filled
-        variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
+            for i in range(0, num_pixels, sample_interval):
+                # Get pixel coordinates
+                y = region_pixels[0][i]
+                x = region_pixels[1][i]
+                
+                # Fill in all pixels of this region up to current point (vectorized)
+                pixels_to_fill = min(i + sample_interval, num_pixels)
+                y_coords = region_pixels[0][:pixels_to_fill]
+                x_coords = region_pixels[1][:pixels_to_fill]
+                
+                # Vectorized copy
+                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                
+                # Position hand at current pixel
+                hand_coord_x = x
+                hand_coord_y = y
+                
+                # Draw the hand at this position
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand,
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv,
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+                
+                counter += 1
+                if counter % skip_rate == 0:
+                    if variables.watermark_path:
+                        drawn_frame_with_hand = apply_watermark(
+                            drawn_frame_with_hand,
+                            variables.watermark_path,
+                            variables.watermark_position,
+                            variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(drawn_frame_with_hand)
+                    variables.frames_written += 1
+                
+                current_pos = (y, x)
+            
+            # Ensure region is completely filled (vectorized)
+            variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
         
         if (region_idx + 1) % 10 == 0:
             print(f"  Régions remplies: {region_idx + 1}/{len(regions)}")
@@ -3276,10 +3343,10 @@ def draw_coloriage(
     counter = 0
     total_pixels_colored = 0
     
-    # Process bands in chunks for efficiency
-    # Reduced segment size and increased segments per band for smoother, more realistic hand animation
-    COLORIAGE_MIN_SEGMENT_SIZE = 3  # Minimum pixels per segment (reduced from 5 for smoother movement)
-    COLORIAGE_SEGMENTS_PER_BAND = 15  # Target number of segments per band (increased from 10 for more frames)
+    # OPTIMIZATION: Use larger batches for much faster processing
+    # Process multiple pixels per segment using vectorized operations
+    COLORIAGE_MIN_SEGMENT_SIZE = 50  # Larger segments for better performance (was 3)
+    COLORIAGE_SEGMENTS_PER_BAND = 5  # Fewer segments to reduce overhead (was 15)
     
     for band_idx, band in enumerate(bands):
         # Calculate how many segments to break this band into (for animation smoothness)
@@ -3290,23 +3357,28 @@ def draw_coloriage(
             segment_end = min(segment_start + segment_size, band_size)
             segment = band[segment_start:segment_end]
             
-            # Color all pixels in this segment at once
-            for y, x in segment:
-                variables.drawn_frame[y, x] = variables.img[y, x]
-                total_pixels_colored += 1
-            
-            # Place hand at the middle of the segment
+            # OPTIMIZATION: Vectorized pixel coloring (much faster than loop)
             if segment:
+                # Convert segment to numpy arrays for vectorized operations
+                segment_array = np.array(segment)
+                y_coords = segment_array[:, 0]
+                x_coords = segment_array[:, 1]
+                
+                # Vectorized copy (single operation instead of loop)
+                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                total_pixels_colored += len(segment)
+                
+                # Place hand at the middle of the segment
                 mid_idx = len(segment) // 2
                 hand_coord_y, hand_coord_x = segment[mid_idx]
                 
                 # Draw the hand at this position
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -3314,9 +3386,8 @@ def draw_coloriage(
                 )
                 
                 counter += 1
-                # Reduce skip_rate effect for more realistic hand movement
-                # Write frames more frequently (every 1-2 segments instead of every skip_rate segments)
-                adjusted_skip_rate = max(1, skip_rate // 3)  # Divide by 3 for smoother animation
+                # OPTIMIZATION: Write fewer frames for better performance
+                adjusted_skip_rate = max(1, skip_rate // 2)  # Less frequent writes (was // 3)
                 if counter % adjusted_skip_rate == 0:
                     # Apply watermark if specified
                     if variables.watermark_path:
@@ -3331,8 +3402,8 @@ def draw_coloriage(
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
         
-        # Progress reporting
-        if (band_idx + 1) % 20 == 0:
+        # Progress reporting (less frequent for performance)
+        if (band_idx + 1) % 50 == 0:
             progress = (total_pixels_colored / len(pixel_coords)) * 100
             print(f"  Coloriage: {progress:.1f}% ({total_pixels_colored}/{len(pixel_coords)} pixels)")
     
@@ -3433,10 +3504,10 @@ def draw_eraser_zigzag(
                 # Draw the hand at this position
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -3673,10 +3744,10 @@ def draw_path_follow(
         # Draw hand on frame
         drawn_frame_with_hand = draw_hand_on_img(
             variables.drawn_frame.copy(),
-            variables.hand.copy(),
+            variables.hand,
             hand_coord_x,
             hand_coord_y,
-            variables.hand_mask_inv.copy(),
+            variables.hand_mask_inv,
             variables.hand_ht,
             variables.hand_wd,
             variables.resize_ht,
@@ -3731,6 +3802,24 @@ def draw_path_follow(
     # Only overlay where the current layer has content (non-white pixels)
     content_mask = np.any(variables.img < PATH_FOLLOW_PIXEL_THRESHOLD, axis=2)
     variables.drawn_frame[content_mask] = variables.img[content_mask]
+    
+    # Write final frame WITHOUT hand to show completed drawing
+    # This ensures the hand disappears after drawing is complete
+    final_frame_without_hand = variables.drawn_frame.copy()
+    
+    # Apply watermark if specified
+    if variables.watermark_path:
+        final_frame_without_hand = apply_watermark(
+            final_frame_without_hand,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    # Write the final frame without hand
+    variables.video_object.write(final_frame_without_hand)
+    variables.frames_written += 1
     
     print(f"  ✅ Path follow complete: {len(path_points)} points traced")
 
@@ -3939,16 +4028,26 @@ def draw_masked_object(
     # Note: grid_of_cuts is kept as nested lists (not converted to numpy array)
     # because tiles can have inconsistent sizes at image borders
 
-    # Trouver les tuiles (tiles) contenant au moins un pixel noir
-    cut_black_indices = []
+    # OPTIMIZATION: Vectorized tile detection (much faster than loop)
+    # Pre-compute which tiles have content
+    tile_has_content = np.zeros((n_cuts_vertical, n_cuts_horizontal), dtype=bool)
     for i in range(n_cuts_vertical):
         for j in range(n_cuts_horizontal):
-            if np.sum(grid_of_cuts[i][j] < black_pixel_threshold) > 0:
-                cut_black_indices.append((i, j))
+            # Vectorized check (faster than np.sum)
+            tile_has_content[i, j] = np.any(grid_of_cuts[i][j] < black_pixel_threshold)
     
-    cut_black_indices = np.array(cut_black_indices)
+    # Get indices of tiles with content (vectorized)
+    cut_black_indices = np.argwhere(tile_has_content)
 
     counter = 0
+    
+    # OPTIMIZATION: Process tiles in batches for better performance
+    TILES_PER_BATCH = 5  # Process multiple tiles before writing frame (increased for speed)
+    tiles_in_current_batch = 0
+    
+    # OPTIMIZATION: Pre-convert grayscale image to BGR once (avoid repeated conversion)
+    img_gray_bgr = cv2.cvtColor(variables.img_gray, cv2.COLOR_GRAY2BGR)
+    
     # Continue tant qu'il y a des tuiles à dessiner
     while len(cut_black_indices) > 0:
         if selected_ind >= len(cut_black_indices):
@@ -3958,84 +4057,79 @@ def draw_masked_object(
         
         # Récupérer la tuile à dessiner (peut être de taille variable)
         tile_to_draw = grid_of_cuts[selected_ind_val[0]][selected_ind_val[1]]
-        tile_ht, tile_wd = tile_to_draw.shape # <-- On récupère la taille réelle
+        tile_ht, tile_wd = tile_to_draw.shape
         
-        # Calculer les coordonnées de la tuile sélectionnée EN UTILISANT LA TAILLE RÉELLE
+        # Calculer les coordonnées de la tuile sélectionnée
         range_v_start = selected_ind_val[0] * variables.split_len
-        range_v_end = range_v_start + tile_ht # MODIFIÉ pour utiliser la taille réelle de la tuile
+        range_v_end = range_v_start + tile_ht
         range_h_start = selected_ind_val[1] * variables.split_len
-        range_h_end = range_h_start + tile_wd # MODIFIÉ pour utiliser la taille réelle de la tuile
+        range_h_end = range_h_start + tile_wd
 
-        # Obtenir la tuile correspondante de l'image en niveaux de gris pour l'animation
-        # (La couleur sera appliquée à la fin)
-        gray_tile = variables.img_gray[range_v_start:range_v_end, range_h_start:range_h_end]
+        # OPTIMIZATION: Use pre-converted grayscale BGR image
+        gray_tile_bgr = img_gray_bgr[range_v_start:range_v_end, range_h_start:range_h_end]
         
         # Appliquer la tuile au cadre de dessin
         if mode == 'eraser':
-            # En mode eraser, on efface (met en blanc/noir) la tuile
             variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end] = 255
         else:
-            # En mode normal, dessiner en niveaux de gris pendant l'animation
-            # Mais seulement où le threshold indique du contenu (pixels noirs < threshold)
-            # Créer un masque basé sur le threshold (tile_to_draw)
+            # OPTIMIZATION: Direct vectorized copy with mask (no intermediate variables)
             content_mask = tile_to_draw < black_pixel_threshold
-            
-            # Convertir la tuile en niveaux de gris en BGR (3 canaux)
-            gray_tile_bgr = cv2.cvtColor(gray_tile, cv2.COLOR_GRAY2BGR)
-            
-            # Appliquer seulement les pixels de contenu (où le masque est True)
-            # Cela permet de dessiner uniquement les traits/bords, pas le fond
-            frame_region = variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end]
-            frame_region[content_mask] = gray_tile_bgr[content_mask]
-            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end] = frame_region
+            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end][content_mask] = gray_tile_bgr[content_mask]
 
         # Coordonnées pour le centre de la main/eraser
         hand_coord_x = range_h_start + int(tile_wd / 2)
         hand_coord_y = range_v_start + int(tile_ht / 2)
         
-        # Dessiner la main ou l'eraser selon le mode
-        if mode == 'static':
-            # Mode statique: pas de main/eraser
-            drawn_frame_with_hand = variables.drawn_frame.copy()
-        elif mode == 'eraser' and eraser is not None:
-            # Mode eraser: utiliser l'image de l'eraser
-            drawn_frame_with_hand = draw_eraser_on_img(
-                variables.drawn_frame.copy(),
-                eraser.copy(),
-                hand_coord_x,
-                hand_coord_y,
-                eraser_mask_inv.copy(),
-                eraser_ht,
-                eraser_wd,
-                variables.resize_ht,
-                variables.resize_wd,
-            )
-        else:
-            # Mode normal: utiliser l'image de la main
-            drawn_frame_with_hand = draw_hand_on_img(
-                variables.drawn_frame.copy(),
-                variables.hand.copy(),
-                hand_coord_x,
-                hand_coord_y,
-                variables.hand_mask_inv.copy(),
-                variables.hand_ht,
-                variables.hand_wd,
-                variables.resize_ht,
-                variables.resize_wd,
-            )
-
+        tiles_in_current_batch += 1
+        
         # Supprimer l'index sélectionné
         cut_black_indices = np.delete(cut_black_indices, selected_ind, axis=0)
 
-        # Sélectionner le nouvel index le plus proche
+        # OPTIMIZATION: Simple sequential selection instead of expensive distance calculation
+        # Just take the next tile in order (much faster)
         if len(cut_black_indices) > 0:
-            euc_arr = euc_dist(cut_black_indices, selected_ind_val)
-            selected_ind = np.argmin(euc_arr)
+            selected_ind = 0  # Always take first remaining tile (sequential order)
         else:
-            selected_ind = -1 
+            selected_ind = -1
 
         counter += 1
-        if counter % skip_rate == 0 or len(cut_black_indices) == 0:
+        
+        # OPTIMIZATION: Write frames less frequently (batch multiple tiles)
+        should_write_frame = (tiles_in_current_batch >= TILES_PER_BATCH) or (len(cut_black_indices) == 0) or (counter % skip_rate == 0)
+        
+        if should_write_frame:
+            # Reset batch counter
+            tiles_in_current_batch = 0
+            
+            # OPTIMIZATION: Only draw hand when writing frame (not for every tile)
+            # OPTIMIZATION: No .copy() on hand/eraser/masks - they're never modified
+            if mode == 'static':
+                drawn_frame_with_hand = variables.drawn_frame.copy()
+            elif mode == 'eraser' and eraser is not None:
+                drawn_frame_with_hand = draw_eraser_on_img(
+                    variables.drawn_frame.copy(),
+                    eraser,  # No copy needed
+                    hand_coord_x,
+                    hand_coord_y,
+                    eraser_mask_inv,  # No copy needed
+                    eraser_ht,
+                    eraser_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+            else:
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand,  # No copy needed
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv,  # No copy needed
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+            
             # Apply watermark if specified
             if variables.watermark_path:
                 drawn_frame_with_hand = apply_watermark(
@@ -4160,7 +4254,9 @@ def draw_whiteboard_animations(
         print(f"  ⚠️ Warning: Animation duration ({animation_duration:.2f}s) exceeds specified duration ({variables.end_gray_img_duration_in_sec}s)")
     
     for i in range(remaining_frames):
-        final_frame = variables.img.copy()
+        # Use drawn_frame for final hold frames to show the completed drawing
+        # (not the original image). This ensures the final result matches what was drawn.
+        final_frame = variables.drawn_frame.copy()
         # Apply watermark if specified
         if variables.watermark_path:
             final_frame = apply_watermark(
@@ -5227,6 +5323,16 @@ def draw_layered_whiteboard_animations(
     
     end_time = time.time()
     print(f"  ⏱️ Temps de dessin des couches: {end_time - start_time:.2f} secondes")
+    
+    # Display cache statistics if available
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        cache.print_stats()
+    
+    # Display multithreading statistics if available
+    if MULTITHREAD_AVAILABLE:
+        engine = get_engine()
+        engine.print_stats()
     
     # Fermer l'objet vidéo
     variables.video_object.release()
@@ -7316,10 +7422,15 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         
         if has_slides_config:
             # Get slide config from configuration
+            # First try to find by explicit index field
             for slide_cfg in per_slide_config['slides']:
                 if slide_cfg.get('index') == idx - 1:
                     slide_config = slide_cfg
                     break
+            
+            # If no slide matched by index, use array position (fallback for slides without 'index' field)
+            if not slide_config and idx - 1 < len(per_slide_config['slides']):
+                slide_config = per_slide_config['slides'][idx - 1]
             
             # Map sceneCameras to cameras if present (for compatibility)
             # Only map if cameras doesn't exist or is empty
