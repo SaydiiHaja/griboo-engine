@@ -9,15 +9,44 @@ def parse_svg_path(path_data, sampling_rate=5):
     """
     Parse un path SVG et extrait les points.
     Supporte les commandes M, L, C, Q, A, H, V, Z
+    
+    Detects path breaks (Move commands after initial point) and marks them
+    with a "pen_up" flag to prevent drawing spurious connecting lines.
     """
     from svg.path import parse_path
-    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc
+    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move
     
     points = []
     path = parse_path(path_data)
     
+    # Track if this is the first segment (initial Move is not a break)
+    is_first_segment = True
+    prev_end_point = None
+    
     # Pour chaque segment du path
     for segment in path:
+        # Check for path breaks (Move commands that create discontinuities)
+        # A Move is a break if:
+        # 1. It's not the first segment, AND
+        # 2. The segment's start is different from the previous segment's end (discontinuity)
+        if isinstance(segment, Move):
+            # Move segments indicate "pen up" - mark the next point as a break
+            if not is_first_segment:
+                # Mark that the next point should not connect to previous
+                if prev_end_point is not None:
+                    # Add a marker point to indicate "lift pen here"
+                    points.append({"x": int(prev_end_point.real), "y": int(prev_end_point.imag), "pen_up": True})
+            prev_end_point = segment.end
+            is_first_segment = False
+            continue
+        
+        # Check for implicit discontinuity (segment start != previous segment end)
+        if prev_end_point is not None and not is_first_segment:
+            # Allow small tolerance for floating point errors
+            distance = abs(segment.start - prev_end_point)
+            if distance > 1.0:  # Discontinuity detected
+                points.append({"x": int(prev_end_point.real), "y": int(prev_end_point.imag), "pen_up": True})
+        
         if isinstance(segment, Line):
             # Ligne droite: interpoler
             start = segment.start
@@ -43,6 +72,10 @@ def parse_svg_path(path_data, sampling_rate=5):
                 t = i / (num_points - 1)
                 point = segment.point(t)
                 points.append({"x": int(point.real), "y": int(point.imag)})
+        
+        # Update tracking
+        prev_end_point = segment.end
+        is_first_segment = False
     
     return points
 
