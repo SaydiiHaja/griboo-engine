@@ -7345,15 +7345,20 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
             return False
 
 
-def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path=save_path, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
+def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
     """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock).
     
     Args:
         mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+        save_path_param: Custom save path (uses global save_path if None)
     """
-    global platform
+    global platform, save_path
     platform = which_platform
+    
+    # Use custom save_path if provided, otherwise use global
+    if save_path_param is None:
+        save_path_param = save_path
     final_result = {"status": False, "message": "Initial load"}
     try:
         if not (os.path.exists(hand_path) and os.path.exists(hand_mask_path)):
@@ -7370,11 +7375,11 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
         current_date = str(now.strftime("%Y%m%d"))
         
         video_save_name = f"vid_{current_date}_{current_time}.mp4" 
-        save_video_path = os.path.join(save_path, video_save_name)
+        save_video_path = os.path.join(save_path_param, video_save_name)
         ffmpeg_file_name = f"vid_{current_date}_{current_time}_h264.mp4"
-        ffmpeg_video_path = os.path.join(save_path, ffmpeg_file_name)
+        ffmpeg_video_path = os.path.join(save_path_param, ffmpeg_file_name)
         json_file_name = f"animation_{current_date}_{current_time}.json"
-        json_export_path = os.path.join(save_path, json_file_name)
+        json_export_path = os.path.join(save_path_param, json_file_name)
         os.makedirs(os.path.dirname(save_video_path), exist_ok=True)
         print(f"Chemin de sauvegarde brut: {save_video_path}")
 
@@ -7429,7 +7434,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path=save_path):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -7457,9 +7462,14 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         music_fade_out: Music fade-out duration in seconds
         enable_typewriter_sound: Enable typewriter sounds for text animations
         enable_drawing_sound: Enable drawing sounds for animations
+        save_path_param: Custom save path (uses global save_path if None)
     """
-    global platform
+    global platform, save_path
     platform = which_platform
+    
+    # Use custom save_path if provided, otherwise use global
+    if save_path_param is not None:
+        save_path = save_path_param
     
     # Check if we have slides with layers configuration
     has_slides_config = False
@@ -8598,7 +8608,7 @@ def main():
             args.bg_skip_rate,
             args.duration,
             final_callback_cli,
-            save_path=save_path,
+            save_path_param=save_path,
             export_json=args.export_json,
             aspect_ratio=args.aspect_ratio,
             crf=args.quality,
@@ -8635,7 +8645,7 @@ def main():
             music_fade_out=args.music_fade_out,
             enable_typewriter_sound=args.enable_typewriter_sound,
             enable_drawing_sound=args.enable_drawing_sound,
-            save_path=save_path
+            save_path_param=save_path
         )
         
         print("\n" + "="*60)
