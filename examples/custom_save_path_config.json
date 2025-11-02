@@ -1,0 +1,19 @@
+{
+  "save_path": "my_custom_videos",
+  "slides": [
+    {
+      "index": 0,
+      "duration": 3,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "image_path": "examples/layer1.png",
+          "position": {"x": 0, "y": 0},
+          "z_index": 1,
+          "skip_rate": 8,
+          "mode": "draw"
+        }
+      ]
+    }
+  ]
+}

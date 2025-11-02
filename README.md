@@ -339,9 +339,16 @@ python whiteboard_animator.py image.png --export-formats webm-alpha
 # Export sans perte pour archivage
 python whiteboard_animator.py image.png --export-formats lossless
 
+# Export HLS pour streaming adaptatif (NOUVEAU!)
+python whiteboard_animator.py image.png --export-formats hls
+
 # Tous les formats à la fois
-python whiteboard_animator.py image.png --export-formats gif webm png lossless
+python whiteboard_animator.py image.png --export-formats gif webm png lossless hls
 ```
+
+**Formats disponibles**: `gif`, `webm`, `png` (séquence), `webm-alpha` (transparent), `lossless`, `hls` (streaming)
+
+📖 Voir [HLS_EXPORT_GUIDE.md](HLS_EXPORT_GUIDE.md) pour le guide complet du streaming HLS.
 
 ### Presets médias sociaux (NOUVEAU)
 
@@ -391,6 +398,26 @@ Cela génère :
 python whiteboard_animator.py image.png --get-split-lens
 ```
 
+### Chemin de sauvegarde personnalisé (NOUVEAU)
+
+```bash
+# Spécifier un répertoire de sortie personnalisé via CLI
+python whiteboard_animator.py image.png --output-dir my_videos
+
+# Ou via configuration JSON
+python whiteboard_animator.py --config config_with_save_path.json
+```
+
+**config_with_save_path.json** :
+```json
+{
+  "save_path": "my_custom_videos",
+  "slides": [...]
+}
+```
+
+📖 Voir [CUSTOM_SAVE_PATH.md](CUSTOM_SAVE_PATH.md) pour plus de détails et exemples.
+
 ## Paramètres
 
 ### Paramètres de base
@@ -425,6 +452,7 @@ python whiteboard_animator.py image.png --get-split-lens
 
 ### Autres paramètres
 - `--config` : Fichier JSON pour une configuration personnalisée par slide (durée, vitesse, transitions, pauses, etc.)
+- `--output-dir` : Répertoire personnalisé pour sauvegarder les vidéos exportées (par défaut: save_videos) - 🆕 **NOUVEAU!**
 - `--export-json` : Exporter les données d'animation au format JSON
 - `--get-split-lens` : Afficher les valeurs recommandées pour split-len
 

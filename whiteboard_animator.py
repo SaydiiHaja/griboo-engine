@@ -69,7 +69,7 @@ except ImportError:
 try:
     from export_formats import (
         export_gif, export_webm, export_png_sequence,
-        export_with_transparency, export_lossless,
+        export_with_transparency, export_lossless, export_hls,
         get_social_media_preset, list_social_media_presets,
         print_social_media_presets
     )
@@ -7062,6 +7062,13 @@ def export_additional_formats(video_path, export_formats_list, fps=30):
             output_path = os.path.join(base_path, f"{base_name}_lossless.mkv")
             if export_lossless(frames, output_path, fps=fps):
                 exported_files['lossless'] = output_path
+        
+        elif format_lower == 'hls':
+            # HLS export doesn't need frames extraction, works directly from video
+            result = export_hls(video_path, output_dir=base_path, playlist_name=base_name)
+            if result and result['success']:
+                exported_files['hls'] = result['playlist']
+                print(f"  ✅ HLS: {result['segment_count']} segments created")
     
     return exported_files
 
@@ -7345,15 +7352,20 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
             return False
 
 
-def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path=save_path, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
+def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
     """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock).
     
     Args:
         mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+        save_path_param: Custom save path (uses global save_path if None)
     """
-    global platform
+    global platform, save_path
     platform = which_platform
+    
+    # Use custom save_path if provided, otherwise use global
+    if save_path_param is None:
+        save_path_param = save_path
     final_result = {"status": False, "message": "Initial load"}
     try:
         if not (os.path.exists(hand_path) and os.path.exists(hand_mask_path)):
@@ -7370,11 +7382,11 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
         current_date = str(now.strftime("%Y%m%d"))
         
         video_save_name = f"vid_{current_date}_{current_time}.mp4" 
-        save_video_path = os.path.join(save_path, video_save_name)
+        save_video_path = os.path.join(save_path_param, video_save_name)
         ffmpeg_file_name = f"vid_{current_date}_{current_time}_h264.mp4"
-        ffmpeg_video_path = os.path.join(save_path, ffmpeg_file_name)
+        ffmpeg_video_path = os.path.join(save_path_param, ffmpeg_file_name)
         json_file_name = f"animation_{current_date}_{current_time}.json"
-        json_export_path = os.path.join(save_path, json_file_name)
+        json_export_path = os.path.join(save_path_param, json_file_name)
         os.makedirs(os.path.dirname(save_video_path), exist_ok=True)
         print(f"Chemin de sauvegarde brut: {save_video_path}")
 
@@ -7429,7 +7441,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -7457,9 +7469,14 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         music_fade_out: Music fade-out duration in seconds
         enable_typewriter_sound: Enable typewriter sounds for text animations
         enable_drawing_sound: Enable drawing sounds for animations
+        save_path_param: Custom save path (uses global save_path if None)
     """
-    global platform
+    global platform, save_path
     platform = which_platform
+    
+    # Use custom save_path if provided, otherwise use global
+    if save_path_param is None:
+        save_path_param = save_path
     
     # Check if we have slides with layers configuration
     has_slides_config = False
@@ -7623,13 +7640,13 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             
             # Noms de fichiers pour cette slide
             video_save_name = f"vid_{series_id}_img{idx}.mp4"
-            save_video_path = os.path.join(save_path, video_save_name)
+            save_video_path = os.path.join(save_path_param, video_save_name)
             ffmpeg_file_name = f"vid_{series_id}_img{idx}_h264.mp4"
-            ffmpeg_video_path = os.path.join(save_path, ffmpeg_file_name)
+            ffmpeg_video_path = os.path.join(save_path_param, ffmpeg_file_name)
             json_file_name = f"animation_{series_id}_img{idx}.json"
-            json_export_path = os.path.join(save_path, json_file_name)
+            json_export_path = os.path.join(save_path_param, json_file_name)
             
-            os.makedirs(save_path, exist_ok=True)
+            os.makedirs(save_path_param, exist_ok=True)
             
             # Calculer la résolution basée sur le ratio d'aspect
             if image_bgr is not None:
@@ -7774,7 +7791,7 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         print("="*60)
         
         combined_video_name = f"vid_{series_id}_combined.mp4"
-        combined_video_path = os.path.join(save_path, combined_video_name)
+        combined_video_path = os.path.join(save_path_param, combined_video_name)
         
         concat_success = concatenate_videos(
             generated_videos, 
@@ -7805,11 +7822,11 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                     print(f"⚠️ Could not determine video duration: {e}")
                 
                 # Export mixed audio
-                temp_audio_path = os.path.join(save_path, f"audio_{series_id}.wav")
+                temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
                 if audio_manager.export_audio(temp_audio_path, format="wav"):
                     # Create final video with audio
                     final_video_name = f"vid_{series_id}_combined_with_audio.mp4"
-                    final_video_path = os.path.join(save_path, final_video_name)
+                    final_video_path = os.path.join(save_path_param, final_video_name)
                     
                     if add_audio_to_video(combined_video_path, temp_audio_path, final_video_path):
                         # Remove temporary audio file
@@ -7893,12 +7910,12 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 print(f"⚠️ Could not determine video duration: {e}")
             
             # Export mixed audio
-            temp_audio_path = os.path.join(save_path, f"audio_{series_id}.wav")
+            temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
             if audio_manager.export_audio(temp_audio_path, format="wav"):
                 # Create final video with audio
                 base_name = os.path.splitext(os.path.basename(single_video_path))[0]
                 final_video_name = f"{base_name}_with_audio.mp4"
-                final_video_path = os.path.join(save_path, final_video_name)
+                final_video_path = os.path.join(save_path_param, final_video_name)
                 
                 if add_audio_to_video(single_video_path, temp_audio_path, final_video_path):
                     # Remove temporary audio file
@@ -8182,10 +8199,10 @@ def main():
         '--export-formats',
         type=str,
         nargs='+',
-        choices=['gif', 'webm', 'png', 'png-sequence', 'webm-alpha', 'transparent', 'lossless'],
+        choices=['gif', 'webm', 'png', 'png-sequence', 'webm-alpha', 'transparent', 'lossless', 'hls'],
         default=None,
         metavar='FORMAT',
-        help="Formats d'export supplémentaires (gif, webm, png, webm-alpha, transparent, lossless). Peut spécifier plusieurs formats."
+        help="Formats d'export supplémentaires. Choix: gif (animé), webm (vidéo web), png/png-sequence (séquence d'images), webm-alpha (avec transparence), lossless (sans perte), hls (streaming adaptatif). Peut spécifier plusieurs formats."
     )
     
     parser.add_argument(
@@ -8256,6 +8273,13 @@ def main():
         type=str,
         default=None,
         help="Chemin pour exporter l'audio mixé séparément (wav, mp3, etc.)."
+    )
+    
+    parser.add_argument(
+        '--output-dir',
+        type=str,
+        default=None,
+        help="Répertoire personnalisé pour sauvegarder les vidéos exportées (par défaut: save_videos)."
     )
 
     args = parser.parse_args()
@@ -8444,6 +8468,29 @@ def main():
             print(f"❌ Erreur lors de la lecture du fichier de configuration: {e}")
             return
     
+    # Configure custom save_path if specified
+    global save_path
+    custom_save_path = None
+    
+    # Priority 1: CLI argument
+    if args.output_dir:
+        custom_save_path = args.output_dir
+    # Priority 2: Configuration file
+    elif per_slide_config and 'save_path' in per_slide_config:
+        custom_save_path = per_slide_config['save_path']
+    
+    # Apply custom save_path if provided
+    if custom_save_path:
+        # Handle both absolute and relative paths
+        if os.path.isabs(custom_save_path):
+            save_path = custom_save_path
+        else:
+            save_path = os.path.join(base_path, custom_save_path)
+        
+        # Create directory if it doesn't exist
+        os.makedirs(save_path, exist_ok=True)
+        print(f"📁 Répertoire de sauvegarde personnalisé: {save_path}")
+    
     # Check if we should use the new whiteboard export with camera positioning
     use_whiteboard_export = False
     if has_layers_config and per_slide_config:
@@ -8568,6 +8615,7 @@ def main():
             args.bg_skip_rate,
             args.duration,
             final_callback_cli,
+            save_path_param=save_path,
             export_json=args.export_json,
             aspect_ratio=args.aspect_ratio,
             crf=args.quality,
@@ -8603,7 +8651,8 @@ def main():
             music_fade_in=args.music_fade_in,
             music_fade_out=args.music_fade_out,
             enable_typewriter_sound=args.enable_typewriter_sound,
-            enable_drawing_sound=args.enable_drawing_sound
+            enable_drawing_sound=args.enable_drawing_sound,
+            save_path_param=save_path
         )
         
         print("\n" + "="*60)

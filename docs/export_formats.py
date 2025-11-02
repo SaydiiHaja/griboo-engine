@@ -435,3 +435,149 @@ def print_social_media_presets():
         print(f"  {name:20s} - {preset['description']}")
         print(f"  {' '*20}   Resolution: {res[0]}x{res[1]}, FPS: {preset['fps']}, Format: {preset['format'].upper()}")
         print("-" * 80)
+
+
+def export_hls(video_path, output_dir=None, segment_duration=6, playlist_name="stream"):
+    """
+    Export video to HLS (HTTP Live Streaming) format.
+    Creates a playlist (.m3u8) and video segments (.ts) for adaptive streaming.
+    
+    Args:
+        video_path (str): Path to source video file
+        output_dir (str, optional): Directory for HLS output (defaults to video directory)
+        segment_duration (int): Duration of each segment in seconds (default: 6 seconds)
+        playlist_name (str): Name for the playlist file (default: "stream")
+    
+    Returns:
+        dict: {'success': bool, 'playlist': str, 'segments': list} or None on failure
+    """
+    import subprocess
+    
+    if not os.path.exists(video_path):
+        print(f"❌ Source video not found: {video_path}")
+        return None
+    
+    # Determine output directory
+    if output_dir is None:
+        output_dir = os.path.dirname(video_path)
+        if not output_dir:
+            output_dir = "."
+    
+    # Create HLS subdirectory
+    hls_dir = os.path.join(output_dir, f"{playlist_name}_hls")
+    os.makedirs(hls_dir, exist_ok=True)
+    
+    # Output paths
+    playlist_path = os.path.join(hls_dir, f"{playlist_name}.m3u8")
+    segment_pattern = os.path.join(hls_dir, f"{playlist_name}_%03d.ts")
+    
+    print(f"📺 Exporting HLS stream...")
+    print(f"   Source: {video_path}")
+    print(f"   Output dir: {hls_dir}")
+    print(f"   Segment duration: {segment_duration}s")
+    
+    try:
+        # Check if ffmpeg is available
+        result = subprocess.run(['ffmpeg', '-version'], 
+                              capture_output=True, 
+                              text=True,
+                              timeout=5)
+        if result.returncode != 0:
+            print("❌ ffmpeg not found. Please install ffmpeg for HLS export.")
+            return None
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        print("❌ ffmpeg not found. Please install ffmpeg for HLS export.")
+        return None
+    
+    # Detect video frame rate using ffprobe
+    try:
+        probe_result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-select_streams', 'v:0',
+             '-show_entries', 'stream=r_frame_rate', '-of', 'default=noprint_wrappers=1:nokey=1',
+             video_path],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        if probe_result.returncode == 0 and probe_result.stdout.strip():
+            # Parse frame rate (e.g., "30/1" or "30000/1001")
+            fps_parts = probe_result.stdout.strip().split('/')
+            if len(fps_parts) == 2:
+                fps = int(fps_parts[0]) / int(fps_parts[1])
+            else:
+                fps = 30  # fallback
+        else:
+            fps = 30  # fallback if detection fails
+    except:
+        fps = 30  # fallback on any error
+    
+    # FFmpeg command for HLS conversion
+    cmd = [
+        'ffmpeg',
+        '-i', video_path,
+        '-c:v', 'libx264',          # H.264 video codec
+        '-c:a', 'aac',              # AAC audio codec  
+        '-preset', 'fast',          # Encoding speed preset
+        '-crf', '23',               # Quality (lower = better, 18-28 recommended)
+        '-sc_threshold', '0',       # Disable scene change detection
+        '-g', str(int(segment_duration * fps)),  # Keyframe interval based on actual fps
+        '-hls_time', str(segment_duration),     # Segment duration
+        '-hls_playlist_type', 'vod',            # Video on demand playlist
+        '-hls_segment_filename', segment_pattern,  # Segment filename pattern
+        '-f', 'hls',                # HLS format
+        playlist_path
+    ]
+    
+    # Calculate timeout based on video duration (with generous buffer)
+    # Estimate: processing time = video_duration * 2 + 60 seconds buffer, min 120s, max 600s
+    try:
+        duration_result = subprocess.run(
+            ['ffprobe', '-v', 'error', '-show_entries', 'format=duration',
+             '-of', 'default=noprint_wrappers=1:nokey=1', video_path],
+            capture_output=True,
+            text=True,
+            timeout=10
+        )
+        if duration_result.returncode == 0 and duration_result.stdout.strip():
+            video_duration = float(duration_result.stdout.strip())
+            timeout = max(120, min(600, int(video_duration * 2 + 60)))
+        else:
+            timeout = 300  # default 5 minutes
+    except:
+        timeout = 300  # default 5 minutes
+    
+    try:
+        # Run ffmpeg
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=timeout
+        )
+        
+        if result.returncode != 0:
+            print(f"❌ FFmpeg error: {result.stderr}")
+            return None
+        
+        # List generated segments
+        segments = sorted([f for f in os.listdir(hls_dir) if f.endswith('.ts')])
+        
+        print(f"✅ HLS export successful!")
+        print(f"   Playlist: {playlist_path}")
+        print(f"   Segments: {len(segments)} files")
+        print(f"   Total size: {sum(os.path.getsize(os.path.join(hls_dir, s)) for s in segments) / 1024 / 1024:.2f} MB")
+        
+        return {
+            'success': True,
+            'playlist': playlist_path,
+            'segments': [os.path.join(hls_dir, s) for s in segments],
+            'segment_count': len(segments),
+            'directory': hls_dir
+        }
+        
+    except subprocess.TimeoutExpired:
+        print("❌ HLS export timed out (>5 minutes)")
+        return None
+    except Exception as e:
+        print(f"❌ Error during HLS export: {e}")
+        return None
