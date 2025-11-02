@@ -4327,13 +4327,39 @@ def draw_layered_whiteboard_animations(
                 svg_path = layer.get('svg_path', None)
                 if svg_path:
                     print(f"    📄 Auto-extraction depuis SVG: {svg_path}")
-                    # Resolve path
-                    if not os.path.isabs(svg_path):
-                        svg_path = os.path.join(base_path, svg_path)
                     
-                    if not os.path.exists(svg_path):
-                        print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
-                        continue
+                    # Handle URLs by downloading to temporary file
+                    svg_temp_file = None
+                    if isinstance(svg_path, str) and (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                        try:
+                            print(f"    📥 SVG téléchargé depuis URL: {svg_path}")
+                            with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
+                                svg_temp_file = tmp_file.name
+                                # Add timeout and size limit for security
+                                import socket
+                                socket.setdefaulttimeout(30)  # 30 second timeout
+                                urllib.request.urlretrieve(svg_path, svg_temp_file)
+                                # Validate file size (max 10MB for SVG files)
+                                file_size = os.path.getsize(svg_temp_file)
+                                if file_size > 10 * 1024 * 1024:
+                                    raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
+                            svg_path = svg_temp_file
+                        except Exception as e:
+                            print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
+                            if svg_temp_file and os.path.exists(svg_temp_file):
+                                try:
+                                    os.unlink(svg_temp_file)
+                                except OSError:
+                                    pass
+                            continue
+                    else:
+                        # Resolve local path
+                        if not os.path.isabs(svg_path):
+                            svg_path = os.path.join(base_path, svg_path)
+                        
+                        if not os.path.exists(svg_path):
+                            print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                            continue
                     
                     # Import path_extractor functions
                     try:
@@ -4402,10 +4428,27 @@ def draw_layered_whiteboard_animations(
                     
                     except ImportError:
                         print(f"    ⚠️ path_extractor module non disponible")
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
                         continue
                     except Exception as e:
                         print(f"    ⚠️ Erreur lors de l'extraction SVG: {e}")
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
                         continue
+                    finally:
+                        # Clean up temporary SVG file if it was created
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
                 
                 # If no SVG extraction, check that shape_config is valid
                 if not shape_config or 'shape' not in shape_config:
