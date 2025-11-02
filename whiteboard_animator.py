@@ -873,13 +873,14 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 segments = []
                 current_segment = []
                 for p in points:
+                    # Add point to current segment
+                    current_segment.append([p['x'], p['y']])
+                    
                     if p.get('pen_up', False):
-                        # End current segment and start new one
+                        # End current segment (this point is the last in this segment)
                         if current_segment:
                             segments.append(current_segment)
                         current_segment = []
-                    else:
-                        current_segment.append([p['x'], p['y']])
                 # Add final segment
                 if current_segment:
                     segments.append(current_segment)
