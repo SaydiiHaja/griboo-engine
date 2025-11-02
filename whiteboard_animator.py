@@ -3721,18 +3721,13 @@ def draw_path_follow(
     line_mask = np.zeros_like(variables.img_thresh)
     
     for idx, (px, py) in enumerate(path_points):
-        # Check if this is a pen_up marker point (should not be drawn, just marks a break)
-        if idx in pen_up_markers:
-            # Don't draw this point, just reset prev_point to signal a break
-            prev_point = None
-            continue
-        
         # Skip if already drawn
         if (px, py) in drawn_points:
             continue
         
         # Check if we should lift the pen before this point (path break)
         # If prev_point is None, it means we're starting a new segment after a break
+        # or this is the first point
         should_lift_pen = (prev_point is None)
         
         # Draw continuous line from previous point to current point (not dotted)
@@ -3791,7 +3786,12 @@ def draw_path_follow(
                 drawn_points.add((lx, ly))
         
         # Update previous point for next iteration
-        prev_point = (px, py)
+        # But if this point has pen_up marker, reset prev_point to None
+        # to signal that the next point should not be connected
+        if idx in pen_up_markers:
+            prev_point = None
+        else:
+            prev_point = (px, py)
         
         # Add natural hand jitter
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
