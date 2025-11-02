@@ -1,41 +1,78 @@
 {
-  "_comment": "This example demonstrates path_follow mode with predefined path points. Replace '../doodle/1.jpg' with your own image path.",
-  "output": {
-    "path": "path_follow_predefined.mp4",
-    "fps": 30,
-    "format": "16:9",
-    "quality": 23
-  },
   "slides": [
     {
-      "duration": 8,
-      "background": "#ffffff",
+      "index": 0,
+      "skip_rate": 10,
       "layers": [
         {
-          "image_path": "../doodle/1.jpg",
-          "mode": "path_follow",
-          "skip_rate": 2,
-          "position": "center",
-          "z_index": 1,
-          "path_config": {
-            "_comment": "Define custom path points instead of extracting from image contours",
-            "points": [
-              {"x": 100, "y": 100},
-              {"x": 150, "y": 120},
-              {"x": 200, "y": 140},
-              {"x": 250, "y": 160},
-              {"x": 300, "y": 180},
-              {"x": 350, "y": 200},
-              {"x": 400, "y": 220},
-              {"x": 450, "y": 240},
-              {"x": 500, "y": 260},
-              {"x": 550, "y": 280},
-              {"x": 600, "y": 300}
-            ]
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "width": 233.2452368496008,
+          "height": 233.2452368496008,
+          "scale": 0.26605758693057474,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "http://localhost:9000/general/e6c7d2b1-4268-4c3d-9ad5-35fd16e7e30b.bin?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251102%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251102T035932Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=9a4d2fcdb7d7d1240739fc25c5dcf799fba109cf3f27d949764074d290594b2a",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "shape_config": {
+            "color": "#222222",
+            "fill_color": "#222222",
+            "stroke_width": 5,
+            "width": 233.2452368496008,
+            "height": 233.2452368496008
+          },
+          "position": {
+            "x": 194.22957076554593,
+            "y": 132.22676315039607
+          }
+        },
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "width": 330.50166284863025,
+          "height": 330.50166284863025,
+          "scale": 0.4128500561730956,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "http://localhost:9000/general/2b2c3122-4d88-415b-b732-1b093e31d350.bin?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251101%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251101T185601Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=8c1feacb24e5675aaf093ad454a278f3e0b4f4e27cdad8a0b7e83140317b23ee",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "shape_config": {
+            "color": "#d99191",
+            "fill_color": "#eac2c2",
+            "stroke_width": 2,
+            "width": 330.50166284863025,
+            "height": 330.50166284863025
+          },
+          "position": {
+            "x": 1519.9792257273289,
+            "y": 623.6351371513684
+          }
+        },
+        {
+          "type": "image",
+          "z_index": 0,
+          "mode": "static",
+          "width": 666.4878958132824,
+          "height": 971.1383692505551,
+          "scale": 0.4332344616570999,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "image_path": "http://localhost:9000/assets/8d9cd7af-da74-4943-a563-ab9106369f18.mp3?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251030%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251030T151054Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=b9861c1f8c5d0ee891918f6bb888446ceb69f419422a4edd3b3ba7baf7c31a42",
+          "position": {
+            "x": 272.02138722914526,
+            "y": 13.359012812267395
           }
         }
       ]
     }
-  ],
-  "description": "Demo of path_follow animation mode with predefined path points from config"
+  ]
 }
