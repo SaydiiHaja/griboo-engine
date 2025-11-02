@@ -3098,36 +3098,20 @@ def draw_flood_fill(
         region_pixels = region['pixels']
         centroid_y, centroid_x = region['centroid']
         
-        # Animate filling this region progressively
-        # Sample points within the region to animate
+        # OPTIMIZATION: Reduce animation points for faster rendering
+        # For small regions, fill all at once; for large regions, sample fewer points
         num_pixels = len(region_pixels[0])
-        FLOOD_FILL_SAMPLES_PER_REGION = 20  # Number of animation points per region
-        sample_interval = max(1, num_pixels // FLOOD_FILL_SAMPLES_PER_REGION)
         
-        for i in range(0, num_pixels, sample_interval):
-            # Get pixel coordinates
-            y = region_pixels[0][i]
-            x = region_pixels[1][i]
+        if num_pixels < 100:
+            # Small region: fill all at once (no animation)
+            variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
             
-            # Fill in all pixels of this region up to current point
-            # Create a temporary mask for pixels filled so far
-            pixels_to_fill = min(i + sample_interval, num_pixels)
-            y_coords = region_pixels[0][:pixels_to_fill]
-            x_coords = region_pixels[1][:pixels_to_fill]
-            
-            # Apply the colored image at these coordinates
-            variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
-            
-            # Position hand at current pixel
-            hand_coord_x = x
-            hand_coord_y = y
-            
-            # Draw the hand at this position
+            # Show hand at centroid briefly
             drawn_frame_with_hand = draw_hand_on_img(
                 variables.drawn_frame.copy(),
                 variables.hand.copy(),
-                hand_coord_x,
-                hand_coord_y,
+                centroid_x,
+                centroid_y,
                 variables.hand_mask_inv.copy(),
                 variables.hand_ht,
                 variables.hand_wd,
@@ -3137,7 +3121,6 @@ def draw_flood_fill(
             
             counter += 1
             if counter % skip_rate == 0:
-                # Apply watermark if specified
                 if variables.watermark_path:
                     drawn_frame_with_hand = apply_watermark(
                         drawn_frame_with_hand,
@@ -3146,14 +3129,61 @@ def draw_flood_fill(
                         variables.watermark_opacity,
                         variables.watermark_scale
                     )
-                
                 variables.video_object.write(drawn_frame_with_hand)
                 variables.frames_written += 1
+        else:
+            # Large region: animate with fewer samples for performance
+            FLOOD_FILL_SAMPLES_PER_REGION = 5  # Reduced from 20 for performance
+            sample_interval = max(1, num_pixels // FLOOD_FILL_SAMPLES_PER_REGION)
             
-            current_pos = (y, x)
-        
-        # Ensure region is completely filled
-        variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
+            for i in range(0, num_pixels, sample_interval):
+                # Get pixel coordinates
+                y = region_pixels[0][i]
+                x = region_pixels[1][i]
+                
+                # Fill in all pixels of this region up to current point (vectorized)
+                pixels_to_fill = min(i + sample_interval, num_pixels)
+                y_coords = region_pixels[0][:pixels_to_fill]
+                x_coords = region_pixels[1][:pixels_to_fill]
+                
+                # Vectorized copy
+                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                
+                # Position hand at current pixel
+                hand_coord_x = x
+                hand_coord_y = y
+                
+                # Draw the hand at this position
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand.copy(),
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv.copy(),
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+                
+                counter += 1
+                if counter % skip_rate == 0:
+                    if variables.watermark_path:
+                        drawn_frame_with_hand = apply_watermark(
+                            drawn_frame_with_hand,
+                            variables.watermark_path,
+                            variables.watermark_position,
+                            variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(drawn_frame_with_hand)
+                    variables.frames_written += 1
+                
+                current_pos = (y, x)
+            
+            # Ensure region is completely filled (vectorized)
+            variables.drawn_frame[region_pixels[0], region_pixels[1]] = variables.img[region_pixels[0], region_pixels[1]]
         
         if (region_idx + 1) % 10 == 0:
             print(f"  Régions remplies: {region_idx + 1}/{len(regions)}")
@@ -3281,10 +3311,10 @@ def draw_coloriage(
     counter = 0
     total_pixels_colored = 0
     
-    # Process bands in chunks for efficiency
-    # Reduced segment size and increased segments per band for smoother, more realistic hand animation
-    COLORIAGE_MIN_SEGMENT_SIZE = 3  # Minimum pixels per segment (reduced from 5 for smoother movement)
-    COLORIAGE_SEGMENTS_PER_BAND = 15  # Target number of segments per band (increased from 10 for more frames)
+    # OPTIMIZATION: Use larger batches for much faster processing
+    # Process multiple pixels per segment using vectorized operations
+    COLORIAGE_MIN_SEGMENT_SIZE = 50  # Larger segments for better performance (was 3)
+    COLORIAGE_SEGMENTS_PER_BAND = 5  # Fewer segments to reduce overhead (was 15)
     
     for band_idx, band in enumerate(bands):
         # Calculate how many segments to break this band into (for animation smoothness)
@@ -3295,13 +3325,18 @@ def draw_coloriage(
             segment_end = min(segment_start + segment_size, band_size)
             segment = band[segment_start:segment_end]
             
-            # Color all pixels in this segment at once
-            for y, x in segment:
-                variables.drawn_frame[y, x] = variables.img[y, x]
-                total_pixels_colored += 1
-            
-            # Place hand at the middle of the segment
+            # OPTIMIZATION: Vectorized pixel coloring (much faster than loop)
             if segment:
+                # Convert segment to numpy arrays for vectorized operations
+                segment_array = np.array(segment)
+                y_coords = segment_array[:, 0]
+                x_coords = segment_array[:, 1]
+                
+                # Vectorized copy (single operation instead of loop)
+                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                total_pixels_colored += len(segment)
+                
+                # Place hand at the middle of the segment
                 mid_idx = len(segment) // 2
                 hand_coord_y, hand_coord_x = segment[mid_idx]
                 
@@ -3319,9 +3354,8 @@ def draw_coloriage(
                 )
                 
                 counter += 1
-                # Reduce skip_rate effect for more realistic hand movement
-                # Write frames more frequently (every 1-2 segments instead of every skip_rate segments)
-                adjusted_skip_rate = max(1, skip_rate // 3)  # Divide by 3 for smoother animation
+                # OPTIMIZATION: Write fewer frames for better performance
+                adjusted_skip_rate = max(1, skip_rate // 2)  # Less frequent writes (was // 3)
                 if counter % adjusted_skip_rate == 0:
                     # Apply watermark if specified
                     if variables.watermark_path:
@@ -3336,8 +3370,8 @@ def draw_coloriage(
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
         
-        # Progress reporting
-        if (band_idx + 1) % 20 == 0:
+        # Progress reporting (less frequent for performance)
+        if (band_idx + 1) % 50 == 0:
             progress = (total_pixels_colored / len(pixel_coords)) * 100
             print(f"  Coloriage: {progress:.1f}% ({total_pixels_colored}/{len(pixel_coords)} pixels)")
     
