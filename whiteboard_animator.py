@@ -22,6 +22,14 @@ docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docs')
 if os.path.exists(docs_dir) and docs_dir not in sys.path:
     sys.path.insert(0, docs_dir)
 
+# Import intelligent cache system for performance
+try:
+    from intelligent_cache import get_cache, reset_cache
+    CACHE_AVAILABLE = True
+except ImportError:
+    CACHE_AVAILABLE = False
+    print("⚠️ Warning: intelligent_cache module not available. Caching disabled.")
+
 # Import performance optimizer module
 try:
     from performance_optimizer import (
@@ -1331,7 +1339,7 @@ def draw_svg_path_handwriting(
                     eraser.copy(),
                     hand_coord_x,
                     hand_coord_y,
-                    eraser_mask_inv.copy(),
+                    eraser_mask_inv,
                     eraser_ht,
                     eraser_wd,
                     variables.resize_ht,
@@ -1340,10 +1348,10 @@ def draw_svg_path_handwriting(
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -1751,30 +1759,38 @@ def draw_hand_on_img(
     img_wd,
 ):
     """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données."""
-    remaining_ht = img_ht - drawing_coord_y
-    remaining_wd = img_wd - drawing_coord_x
-    
-    # Déterminer la taille de la main à cropper pour éviter de dépasser les bords de l'image
-    crop_hand_ht = min(remaining_ht, hand_ht)
-    crop_hand_wd = min(remaining_wd, hand_wd)
-
-    hand_cropped = hand[:crop_hand_ht, :crop_hand_wd]
-    hand_mask_inv_cropped = hand_mask_inv[:crop_hand_ht, :crop_hand_wd]
-
-    # Coordonnées pour l'insertion
-    y_slice = slice(drawing_coord_y, drawing_coord_y + crop_hand_ht)
-    x_slice = slice(drawing_coord_x, drawing_coord_x + crop_hand_wd)
-
-    # Masquer la zone pour la main (mettre le fond à 0 en utilisant le masque inversé)
-    for i in range(3): # Pour chaque canal de couleur (B, G, R)
-        drawing[y_slice, x_slice][:, :, i] = (
-            drawing[y_slice, x_slice][:, :, i] * hand_mask_inv_cropped
+    # CACHE OPTIMIZATION: Use cached crop calculations if available
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        crop_info = cache.get_hand_crop(
+            hand, hand_mask_inv,
+            drawing_coord_x, drawing_coord_y,
+            hand_ht, hand_wd, img_ht, img_wd
         )
+        hand_cropped = crop_info['hand_crop']
+        hand_mask_inv_cropped = crop_info['mask_crop']
+        y_slice = crop_info['y_slice']
+        x_slice = crop_info['x_slice']
+    else:
+        # Fallback: compute without cache
+        remaining_ht = img_ht - drawing_coord_y
+        remaining_wd = img_wd - drawing_coord_x
+        crop_hand_ht = min(remaining_ht, hand_ht)
+        crop_hand_wd = min(remaining_wd, hand_wd)
+        hand_cropped = hand[:crop_hand_ht, :crop_hand_wd]
+        hand_mask_inv_cropped = hand_mask_inv[:crop_hand_ht, :crop_hand_wd]
+        y_slice = slice(drawing_coord_y, drawing_coord_y + crop_hand_ht)
+        x_slice = slice(drawing_coord_x, drawing_coord_x + crop_hand_wd)
 
-    # Ajouter l'image de la main
+    # CACHE OPTIMIZATION: Use cached 3-channel mask if available
+    if CACHE_AVAILABLE:
+        hand_mask_inv_3ch = cache.get_mask_3ch(hand_mask_inv_cropped)
+    else:
+        hand_mask_inv_3ch = np.stack([hand_mask_inv_cropped] * 3, axis=2)
+    
+    # Vectorized masking and addition (single operation)
     drawing[y_slice, x_slice] = (
-        drawing[y_slice, x_slice]
-        + hand_cropped
+        drawing[y_slice, x_slice] * hand_mask_inv_3ch + hand_cropped
     )
     return drawing
 
@@ -1820,30 +1836,38 @@ def draw_eraser_on_img(
     img_wd,
 ):
     """Draw (overlay) the eraser image on the 'drawing' image at given coordinates."""
-    remaining_ht = img_ht - drawing_coord_y
-    remaining_wd = img_wd - drawing_coord_x
-    
-    # Determine eraser size to crop to avoid exceeding image edges
-    crop_eraser_ht = min(remaining_ht, eraser_ht)
-    crop_eraser_wd = min(remaining_wd, eraser_wd)
-
-    eraser_cropped = eraser[:crop_eraser_ht, :crop_eraser_wd]
-    eraser_mask_inv_cropped = eraser_mask_inv[:crop_eraser_ht, :crop_eraser_wd]
-
-    # Coordinates for insertion
-    y_slice = slice(drawing_coord_y, drawing_coord_y + crop_eraser_ht)
-    x_slice = slice(drawing_coord_x, drawing_coord_x + crop_eraser_wd)
-
-    # Mask the area for the eraser (set background to 0 using inverted mask)
-    for i in range(3):  # For each color channel (B, G, R)
-        drawing[y_slice, x_slice][:, :, i] = (
-            drawing[y_slice, x_slice][:, :, i] * eraser_mask_inv_cropped
+    # CACHE OPTIMIZATION: Use cached crop calculations
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        crop_info = cache.get_hand_crop(
+            eraser, eraser_mask_inv,
+            drawing_coord_x, drawing_coord_y,
+            eraser_ht, eraser_wd, img_ht, img_wd
         )
+        eraser_cropped = crop_info['hand_crop']
+        eraser_mask_inv_cropped = crop_info['mask_crop']
+        y_slice = crop_info['y_slice']
+        x_slice = crop_info['x_slice']
+    else:
+        # Fallback without cache
+        remaining_ht = img_ht - drawing_coord_y
+        remaining_wd = img_wd - drawing_coord_x
+        crop_eraser_ht = min(remaining_ht, eraser_ht)
+        crop_eraser_wd = min(remaining_wd, eraser_wd)
+        eraser_cropped = eraser[:crop_eraser_ht, :crop_eraser_wd]
+        eraser_mask_inv_cropped = eraser_mask_inv[:crop_eraser_ht, :crop_eraser_wd]
+        y_slice = slice(drawing_coord_y, drawing_coord_y + crop_eraser_ht)
+        x_slice = slice(drawing_coord_x, drawing_coord_x + crop_eraser_wd)
 
-    # Add the eraser image
+    # CACHE OPTIMIZATION: Use cached 3-channel mask
+    if CACHE_AVAILABLE:
+        eraser_mask_inv_3ch = cache.get_mask_3ch(eraser_mask_inv_cropped)
+    else:
+        eraser_mask_inv_3ch = np.stack([eraser_mask_inv_cropped] * 3, axis=2)
+    
+    # Vectorized operation
     drawing[y_slice, x_slice] = (
-        drawing[y_slice, x_slice]
-        + eraser_cropped
+        drawing[y_slice, x_slice] * eraser_mask_inv_3ch + eraser_cropped
     )
     return drawing
 
@@ -2666,14 +2690,14 @@ def draw_character_by_character_text(
                 drawn_frame_with_hand = draw_eraser_on_img(
                     variables.drawn_frame.copy(), eraser.copy(),
                     hand_coord_x, hand_coord_y,
-                    eraser_mask_inv.copy(), eraser_ht, eraser_wd,
+                    eraser_mask_inv, eraser_ht, eraser_wd,
                     variables.resize_ht, variables.resize_wd
                 )
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(), variables.hand.copy(),
+                    variables.drawn_frame.copy(), variables.hand,
                     hand_coord_x, hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht, variables.hand_wd,
                     variables.resize_ht, variables.resize_wd
                 )
@@ -2793,14 +2817,14 @@ def draw_word_by_word_text(
                 drawn_frame_with_hand = draw_eraser_on_img(
                     variables.drawn_frame.copy(), eraser.copy(),
                     hand_coord_x, hand_coord_y,
-                    eraser_mask_inv.copy(), eraser_ht, eraser_wd,
+                    eraser_mask_inv, eraser_ht, eraser_wd,
                     variables.resize_ht, variables.resize_wd
                 )
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(), variables.hand.copy(),
+                    variables.drawn_frame.copy(), variables.hand,
                     hand_coord_x, hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht, variables.hand_wd,
                     variables.resize_ht, variables.resize_wd
                 )
@@ -2967,7 +2991,7 @@ def draw_text_handwriting(
                 eraser.copy(),
                 hand_coord_x,
                 hand_coord_y,
-                eraser_mask_inv.copy(),
+                eraser_mask_inv,
                 eraser_ht,
                 eraser_wd,
                 variables.resize_ht,
@@ -2976,10 +3000,10 @@ def draw_text_handwriting(
         else:
             drawn_frame_with_hand = draw_hand_on_img(
                 variables.drawn_frame.copy(),
-                variables.hand.copy(),
+                variables.hand,
                 hand_coord_x,
                 hand_coord_y,
-                variables.hand_mask_inv.copy(),
+                variables.hand_mask_inv,
                 variables.hand_ht,
                 variables.hand_wd,
                 variables.resize_ht,
@@ -3109,10 +3133,10 @@ def draw_flood_fill(
             # Show hand at centroid briefly
             drawn_frame_with_hand = draw_hand_on_img(
                 variables.drawn_frame.copy(),
-                variables.hand.copy(),
+                variables.hand,
                 centroid_x,
                 centroid_y,
-                variables.hand_mask_inv.copy(),
+                variables.hand_mask_inv,
                 variables.hand_ht,
                 variables.hand_wd,
                 variables.resize_ht,
@@ -3156,10 +3180,10 @@ def draw_flood_fill(
                 # Draw the hand at this position
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -3343,10 +3367,10 @@ def draw_coloriage(
                 # Draw the hand at this position
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -3472,10 +3496,10 @@ def draw_eraser_zigzag(
                 # Draw the hand at this position
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -3712,10 +3736,10 @@ def draw_path_follow(
         # Draw hand on frame
         drawn_frame_with_hand = draw_hand_on_img(
             variables.drawn_frame.copy(),
-            variables.hand.copy(),
+            variables.hand,
             hand_coord_x,
             hand_coord_y,
-            variables.hand_mask_inv.copy(),
+            variables.hand_mask_inv,
             variables.hand_ht,
             variables.hand_wd,
             variables.resize_ht,
@@ -4070,15 +4094,16 @@ def draw_masked_object(
             tiles_in_current_batch = 0
             
             # OPTIMIZATION: Only draw hand when writing frame (not for every tile)
+            # OPTIMIZATION: No .copy() on hand/eraser/masks - they're never modified
             if mode == 'static':
                 drawn_frame_with_hand = variables.drawn_frame.copy()
             elif mode == 'eraser' and eraser is not None:
                 drawn_frame_with_hand = draw_eraser_on_img(
                     variables.drawn_frame.copy(),
-                    eraser.copy(),
+                    eraser,  # No copy needed
                     hand_coord_x,
                     hand_coord_y,
-                    eraser_mask_inv.copy(),
+                    eraser_mask_inv,  # No copy needed
                     eraser_ht,
                     eraser_wd,
                     variables.resize_ht,
@@ -4087,10 +4112,10 @@ def draw_masked_object(
             else:
                 drawn_frame_with_hand = draw_hand_on_img(
                     variables.drawn_frame.copy(),
-                    variables.hand.copy(),
+                    variables.hand,  # No copy needed
                     hand_coord_x,
                     hand_coord_y,
-                    variables.hand_mask_inv.copy(),
+                    variables.hand_mask_inv,  # No copy needed
                     variables.hand_ht,
                     variables.hand_wd,
                     variables.resize_ht,
@@ -5290,6 +5315,11 @@ def draw_layered_whiteboard_animations(
     
     end_time = time.time()
     print(f"  ⏱️ Temps de dessin des couches: {end_time - start_time:.2f} secondes")
+    
+    # Display cache statistics if available
+    if CACHE_AVAILABLE:
+        cache = get_cache()
+        cache.print_stats()
     
     # Fermer l'objet vidéo
     variables.video_object.release()
