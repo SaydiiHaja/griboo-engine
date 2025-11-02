@@ -69,7 +69,7 @@ except ImportError:
 try:
     from export_formats import (
         export_gif, export_webm, export_png_sequence,
-        export_with_transparency, export_lossless,
+        export_with_transparency, export_lossless, export_hls,
         get_social_media_preset, list_social_media_presets,
         print_social_media_presets
     )
@@ -7062,6 +7062,14 @@ def export_additional_formats(video_path, export_formats_list, fps=30):
             output_path = os.path.join(base_path, f"{base_name}_lossless.mkv")
             if export_lossless(frames, output_path, fps=fps):
                 exported_files['lossless'] = output_path
+        
+        elif format_lower == 'hls':
+            # HLS export doesn't need frames extraction, works directly from video
+            from export_formats import export_hls
+            result = export_hls(video_path, output_dir=base_path, playlist_name=base_name)
+            if result and result['success']:
+                exported_files['hls'] = result['playlist']
+                print(f"  ✅ HLS: {result['segment_count']} segments created")
     
     return exported_files
 
@@ -8192,10 +8200,10 @@ def main():
         '--export-formats',
         type=str,
         nargs='+',
-        choices=['gif', 'webm', 'png', 'png-sequence', 'webm-alpha', 'transparent', 'lossless'],
+        choices=['gif', 'webm', 'png', 'png-sequence', 'webm-alpha', 'transparent', 'lossless', 'hls'],
         default=None,
         metavar='FORMAT',
-        help="Formats d'export supplémentaires (gif, webm, png, webm-alpha, transparent, lossless). Peut spécifier plusieurs formats."
+        help="Formats d'export supplémentaires (gif, webm, png, webm-alpha, transparent, lossless, hls). Peut spécifier plusieurs formats."
     )
     
     parser.add_argument(

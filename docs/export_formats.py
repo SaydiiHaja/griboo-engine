@@ -435,3 +435,109 @@ def print_social_media_presets():
         print(f"  {name:20s} - {preset['description']}")
         print(f"  {' '*20}   Resolution: {res[0]}x{res[1]}, FPS: {preset['fps']}, Format: {preset['format'].upper()}")
         print("-" * 80)
+
+
+def export_hls(video_path, output_dir=None, segment_duration=6, playlist_name="stream"):
+    """
+    Export video to HLS (HTTP Live Streaming) format.
+    Creates a playlist (.m3u8) and video segments (.ts) for adaptive streaming.
+    
+    Args:
+        video_path: Path to source video file
+        output_dir: Directory for HLS output (defaults to video directory)
+        segment_duration: Duration of each segment in seconds (default: 6)
+        playlist_name: Name for the playlist file (default: "stream")
+    
+    Returns:
+        dict: {'success': bool, 'playlist': str, 'segments': list} or None on failure
+    """
+    import subprocess
+    
+    if not os.path.exists(video_path):
+        print(f"❌ Source video not found: {video_path}")
+        return None
+    
+    # Determine output directory
+    if output_dir is None:
+        output_dir = os.path.dirname(video_path)
+        if not output_dir:
+            output_dir = "."
+    
+    # Create HLS subdirectory
+    hls_dir = os.path.join(output_dir, f"{playlist_name}_hls")
+    os.makedirs(hls_dir, exist_ok=True)
+    
+    # Output paths
+    playlist_path = os.path.join(hls_dir, f"{playlist_name}.m3u8")
+    segment_pattern = os.path.join(hls_dir, f"{playlist_name}_%03d.ts")
+    
+    print(f"📺 Exporting HLS stream...")
+    print(f"   Source: {video_path}")
+    print(f"   Output dir: {hls_dir}")
+    print(f"   Segment duration: {segment_duration}s")
+    
+    try:
+        # Check if ffmpeg is available
+        result = subprocess.run(['ffmpeg', '-version'], 
+                              capture_output=True, 
+                              text=True,
+                              timeout=5)
+        if result.returncode != 0:
+            print("❌ ffmpeg not found. Please install ffmpeg for HLS export.")
+            return None
+    except (subprocess.TimeoutExpired, FileNotFoundError):
+        print("❌ ffmpeg not found. Please install ffmpeg for HLS export.")
+        return None
+    
+    # FFmpeg command for HLS conversion
+    cmd = [
+        'ffmpeg',
+        '-i', video_path,
+        '-c:v', 'libx264',          # H.264 video codec
+        '-c:a', 'aac',              # AAC audio codec  
+        '-preset', 'fast',          # Encoding speed preset
+        '-crf', '23',               # Quality (lower = better, 18-28 recommended)
+        '-sc_threshold', '0',       # Disable scene change detection
+        '-g', str(int(segment_duration * 30)),  # Keyframe interval (assume 30fps)
+        '-hls_time', str(segment_duration),     # Segment duration
+        '-hls_playlist_type', 'vod',            # Video on demand playlist
+        '-hls_segment_filename', segment_pattern,  # Segment filename pattern
+        '-f', 'hls',                # HLS format
+        playlist_path
+    ]
+    
+    try:
+        # Run ffmpeg
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            timeout=300  # 5 minute timeout
+        )
+        
+        if result.returncode != 0:
+            print(f"❌ FFmpeg error: {result.stderr}")
+            return None
+        
+        # List generated segments
+        segments = sorted([f for f in os.listdir(hls_dir) if f.endswith('.ts')])
+        
+        print(f"✅ HLS export successful!")
+        print(f"   Playlist: {playlist_path}")
+        print(f"   Segments: {len(segments)} files")
+        print(f"   Total size: {sum(os.path.getsize(os.path.join(hls_dir, s)) for s in segments) / 1024 / 1024:.2f} MB")
+        
+        return {
+            'success': True,
+            'playlist': playlist_path,
+            'segments': [os.path.join(hls_dir, s) for s in segments],
+            'segment_count': len(segments),
+            'directory': hls_dir
+        }
+        
+    except subprocess.TimeoutExpired:
+        print("❌ HLS export timed out (>5 minutes)")
+        return None
+    except Exception as e:
+        print(f"❌ Error during HLS export: {e}")
+        return None

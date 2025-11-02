@@ -339,9 +339,16 @@ python whiteboard_animator.py image.png --export-formats webm-alpha
 # Export sans perte pour archivage
 python whiteboard_animator.py image.png --export-formats lossless
 
+# Export HLS pour streaming adaptatif (NOUVEAU!)
+python whiteboard_animator.py image.png --export-formats hls
+
 # Tous les formats à la fois
-python whiteboard_animator.py image.png --export-formats gif webm png lossless
+python whiteboard_animator.py image.png --export-formats gif webm png lossless hls
 ```
+
+**Formats disponibles**: `gif`, `webm`, `png` (séquence), `webm-alpha` (transparent), `lossless`, `hls` (streaming)
+
+📖 Voir [HLS_EXPORT_GUIDE.md](HLS_EXPORT_GUIDE.md) pour le guide complet du streaming HLS.
 
 ### Presets médias sociaux (NOUVEAU)
 
