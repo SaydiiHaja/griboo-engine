@@ -3,6 +3,7 @@ import numpy as np
 import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from urllib.parse import urlparse, unquote
 
 def parse_svg_path(path_data, sampling_rate=5):
     """
@@ -231,7 +232,7 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False):
     Extrait les points d'un fichier (PNG, JPG, ou SVG).
     
     Args:
-        file_path: Chemin vers le fichier
+        file_path: Chemin vers le fichier ou URL
         sampling_rate: Échantillonnage (distance entre points)
         reverse: Contrôle le point de départ de l'animation
                  False = début du chemin (ex: queue de flèche)
@@ -240,8 +241,16 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False):
     Returns:
         Liste de points [{"x": ..., "y": ...}, ...]
     """
-    path = Path(file_path)
-    ext = path.suffix.lower()
+    # Handle URLs with query parameters by extracting the path component
+    if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
+        # Parse URL to get the path component without query parameters
+        parsed_url = urlparse(file_path)
+        path_component = unquote(parsed_url.path)
+        ext = Path(path_component).suffix.lower()
+    else:
+        # Regular file path
+        path = Path(file_path)
+        ext = path.suffix.lower()
     
     print(f"📸 Analyse de: {file_path}")
     print(f"  Format détecté: {ext}")
