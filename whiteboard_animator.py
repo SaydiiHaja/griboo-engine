@@ -3152,7 +3152,8 @@ def draw_flood_fill(
             )
             
             counter += 1
-            if counter % skip_rate == 0:
+            # Write frame if skip_rate condition is met OR if this is the last region
+            if counter % skip_rate == 0 or region_idx == len(regions) - 1:
                 if variables.watermark_path:
                     drawn_frame_with_hand = apply_watermark(
                         drawn_frame_with_hand,
@@ -3199,7 +3200,9 @@ def draw_flood_fill(
                 )
                 
                 counter += 1
-                if counter % skip_rate == 0:
+                # Write frame if skip_rate condition is met OR if this is the last region's last iteration
+                is_last_iteration = (region_idx == len(regions) - 1) and (i + sample_interval >= num_pixels)
+                if counter % skip_rate == 0 or is_last_iteration:
                     if variables.watermark_path:
                         drawn_frame_with_hand = apply_watermark(
                             drawn_frame_with_hand,
@@ -3388,7 +3391,9 @@ def draw_coloriage(
                 counter += 1
                 # OPTIMIZATION: Write fewer frames for better performance
                 adjusted_skip_rate = max(1, skip_rate // 2)  # Less frequent writes (was // 3)
-                if counter % adjusted_skip_rate == 0:
+                # Write frame if skip_rate condition is met OR if this is the last band's last segment
+                is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
+                if counter % adjusted_skip_rate == 0 or is_last_segment:
                     # Apply watermark if specified
                     if variables.watermark_path:
                         drawn_frame_with_hand = apply_watermark(
@@ -3517,7 +3522,9 @@ def draw_eraser_zigzag(
                 counter += 1
                 # Reduce skip_rate effect for smoother animation (same as coloriage)
                 adjusted_skip_rate = max(1, skip_rate // 3)
-                if counter % adjusted_skip_rate == 0:
+                # Write frame if skip_rate condition is met OR if this is the last band's last segment
+                is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
+                if counter % adjusted_skip_rate == 0 or is_last_segment:
                     # Apply watermark if specified
                     if variables.watermark_path:
                         drawn_frame_with_hand = apply_watermark(
@@ -4432,12 +4439,31 @@ def draw_layered_whiteboard_animations(
                             with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
                                 svg_temp_file = tmp_file.name
                                 # Add timeout and size limit for security
+                                # Use urllib with timeout context
                                 import socket
-                                socket.setdefaulttimeout(30)  # 30 second timeout
-                                urllib.request.urlretrieve(svg_path, svg_temp_file)
-                                # Validate file size (max 10MB for SVG files)
+                                import urllib.request
+                                
+                                # Create a request with timeout
+                                req = urllib.request.Request(svg_path, headers={'User-Agent': 'Mozilla/5.0'})
+                                with urllib.request.urlopen(req, timeout=30) as response:
+                                    # Read in chunks to avoid memory issues
+                                    chunk_size = 8192
+                                    bytes_read = 0
+                                    max_size = 10 * 1024 * 1024  # 10MB max
+                                    
+                                    with open(svg_temp_file, 'wb') as f:
+                                        while True:
+                                            chunk = response.read(chunk_size)
+                                            if not chunk:
+                                                break
+                                            bytes_read += len(chunk)
+                                            if bytes_read > max_size:
+                                                raise ValueError(f"SVG file too large: >{max_size} bytes (max 10MB)")
+                                            f.write(chunk)
+                                
+                                # Validate final file size
                                 file_size = os.path.getsize(svg_temp_file)
-                                if file_size > 10 * 1024 * 1024:
+                                if file_size > max_size:
                                     raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
                             svg_path = svg_temp_file
                         except Exception as e:
@@ -4585,6 +4611,111 @@ def draw_layered_whiteboard_animations(
                 
                 # Store original dimensions for path_follow coordinate transformation
                 orig_layer_img_h, orig_layer_img_w = layer_img_original.shape[:2]
+                
+                # Check if we need to auto-extract path from SVG for path_follow animation
+                # This allows images to follow SVG paths just like shapes do
+                svg_path = layer.get('svg_path', None)
+                if svg_path:
+                    print(f"    📄 Auto-extraction depuis SVG pour image: {svg_path}")
+                    
+                    # Handle URLs by downloading to temporary file
+                    svg_temp_file = None
+                    if isinstance(svg_path, str) and (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                        try:
+                            print(f"    📥 SVG téléchargé depuis URL: {svg_path}")
+                            with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
+                                svg_temp_file = tmp_file.name
+                                # Add timeout and size limit for security
+                                # Use urllib with timeout context
+                                import socket
+                                import urllib.request
+                                
+                                # Create a request with timeout
+                                req = urllib.request.Request(svg_path, headers={'User-Agent': 'Mozilla/5.0'})
+                                with urllib.request.urlopen(req, timeout=30) as response:
+                                    # Read in chunks to avoid memory issues
+                                    chunk_size = 8192
+                                    bytes_read = 0
+                                    max_size = 10 * 1024 * 1024  # 10MB max
+                                    
+                                    with open(svg_temp_file, 'wb') as f:
+                                        while True:
+                                            chunk = response.read(chunk_size)
+                                            if not chunk:
+                                                break
+                                            bytes_read += len(chunk)
+                                            if bytes_read > max_size:
+                                                raise ValueError(f"SVG file too large: >{max_size} bytes (max 10MB)")
+                                            f.write(chunk)
+                                
+                                # Validate final file size
+                                file_size = os.path.getsize(svg_temp_file)
+                                if file_size > max_size:
+                                    raise ValueError(f"SVG file too large: {file_size} bytes (max 10MB)")
+                            svg_path = svg_temp_file
+                        except Exception as e:
+                            print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
+                            if svg_temp_file and os.path.exists(svg_temp_file):
+                                try:
+                                    os.unlink(svg_temp_file)
+                                except OSError:
+                                    pass
+                            # Continue without path extraction
+                            svg_path = None
+                    
+                    if svg_path:
+                        # Resolve local path
+                        if not os.path.isabs(svg_path):
+                            svg_path = os.path.join(base_path, svg_path)
+                        
+                        if not os.path.exists(svg_path):
+                            print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                        else:
+                            # Import path_extractor functions
+                            try:
+                                from path_extractor import extract_path_points
+                                
+                                # Extract configuration parameters
+                                sampling_rate = layer.get('svg_sampling_rate', 10)
+                                num_points = layer.get('svg_num_points', None)
+                                reverse = layer.get('svg_reverse', False)
+                                
+                                print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                                
+                                # Extract points (reverse parameter controls animation direction)
+                                points = extract_path_points(svg_path, sampling_rate, reverse)
+                                
+                                # Limit number of points if specified
+                                if num_points and len(points) > num_points:
+                                    step = len(points) / num_points
+                                    points = [points[int(i * step)] for i in range(num_points)]
+                                    print(f"    📉 Points échantillonnés: {len(points)}")
+                                
+                                # Apply position offset if specified in layer
+                                layer_position = layer.get('position', None)
+                                if layer_position:
+                                    offset_x = layer_position.get('x', 0)
+                                    offset_y = layer_position.get('y', 0)
+                                    print(f"    📍 Applying position offset: x={offset_x}, y={offset_y}")
+                                    # Apply offset to all points
+                                    points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                                
+                                # Store the path_config in the layer for path_follow animation
+                                layer['path_config'] = points
+                                
+                                print(f"    ✅ {len(points)} points extraits depuis SVG pour path_follow sur image")
+                            
+                            except ImportError:
+                                print(f"    ⚠️ path_extractor module non disponible")
+                            except Exception as e:
+                                print(f"    ⚠️ Erreur lors de l'extraction SVG: {e}")
+                            finally:
+                                # Clean up temporary file if it exists
+                                if svg_temp_file and os.path.exists(svg_temp_file):
+                                    try:
+                                        os.unlink(svg_temp_file)
+                                    except OSError:
+                                        pass
             
             # Calculer les facteurs d'échelle pour la projection
             # Si les layers sont définis pour une résolution source différente
@@ -4918,8 +5049,8 @@ def draw_layered_whiteboard_animations(
                         variables.video_object.write(frame_with_arrow)
                         layer_vars.frames_written += 1
                 else:
-                    # Get path_config if available for path_follow mode
-                    path_config = layer.get('path_config', None) if layer_mode == 'path_follow' else None
+                    # Get path_config if available
+                    path_config = layer.get('path_config', None)
                     
                     # For shape layers with polygon type, automatically use path_follow animation
                     # if mode is 'draw' and shape has points
@@ -4931,6 +5062,12 @@ def draw_layered_whiteboard_animations(
                             path_config = [{'x': int(p[0]), 'y': int(p[1])} for p in polygon_points]
                             layer_mode = 'path_follow'  # Switch to path_follow mode
                             print(f"    🔄 Utilisation automatique de path_follow pour polygon avec {len(path_config)} points")
+                    
+                    # For image layers with path_config, automatically use path_follow animation
+                    # if mode is 'draw' (similar to shape layers)
+                    if layer_type == 'image' and layer_mode == 'draw' and path_config:
+                        layer_mode = 'path_follow'  # Switch to path_follow mode
+                        print(f"    🔄 Utilisation automatique de path_follow pour image avec {len(path_config)} points")
                     
                     # If path_follow mode with path_config and an image, we need to transform
                     # the path coordinates from the original image space to the canvas space
