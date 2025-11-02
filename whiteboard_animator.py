@@ -7429,7 +7429,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path=save_path):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -8257,6 +8257,13 @@ def main():
         default=None,
         help="Chemin pour exporter l'audio mixé séparément (wav, mp3, etc.)."
     )
+    
+    parser.add_argument(
+        '--output-dir',
+        type=str,
+        default=None,
+        help="Répertoire personnalisé pour sauvegarder les vidéos exportées (par défaut: save_videos)."
+    )
 
     args = parser.parse_args()
     
@@ -8444,6 +8451,29 @@ def main():
             print(f"❌ Erreur lors de la lecture du fichier de configuration: {e}")
             return
     
+    # Configure custom save_path if specified
+    global save_path
+    custom_save_path = None
+    
+    # Priority 1: CLI argument
+    if args.output_dir:
+        custom_save_path = args.output_dir
+    # Priority 2: Configuration file
+    elif per_slide_config and 'save_path' in per_slide_config:
+        custom_save_path = per_slide_config['save_path']
+    
+    # Apply custom save_path if provided
+    if custom_save_path:
+        # Handle both absolute and relative paths
+        if os.path.isabs(custom_save_path):
+            save_path = custom_save_path
+        else:
+            save_path = os.path.join(base_path, custom_save_path)
+        
+        # Create directory if it doesn't exist
+        os.makedirs(save_path, exist_ok=True)
+        print(f"📁 Répertoire de sauvegarde personnalisé: {save_path}")
+    
     # Check if we should use the new whiteboard export with camera positioning
     use_whiteboard_export = False
     if has_layers_config and per_slide_config:
@@ -8568,6 +8598,7 @@ def main():
             args.bg_skip_rate,
             args.duration,
             final_callback_cli,
+            save_path=save_path,
             export_json=args.export_json,
             aspect_ratio=args.aspect_ratio,
             crf=args.quality,
@@ -8603,7 +8634,8 @@ def main():
             music_fade_in=args.music_fade_in,
             music_fade_out=args.music_fade_out,
             enable_typewriter_sound=args.enable_typewriter_sound,
-            enable_drawing_sound=args.enable_drawing_sound
+            enable_drawing_sound=args.enable_drawing_sound,
+            save_path=save_path
         )
         
         print("\n" + "="*60)
