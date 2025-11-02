@@ -866,11 +866,39 @@ def render_shape_to_image(shape_config, target_width, target_height):
     elif shape_type == 'polygon':
         points = shape_config.get('points', [])
         if points:
-            pts = np.array(points, np.int32)
-            pts = pts.reshape((-1, 1, 2))
-            if fill_color:
-                cv2.fillPoly(img, [pts], fill_color)
-            cv2.polylines(img, [pts], True, color, stroke_width)
+            # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
+            if isinstance(points[0], dict):
+                # Split into separate path segments at pen_up markers
+                # This handles SVG paths with multiple disconnected subpaths correctly
+                segments = []
+                current_segment = []
+                for p in points:
+                    if p.get('pen_up', False):
+                        # End current segment and start new one
+                        if current_segment:
+                            segments.append(current_segment)
+                        current_segment = []
+                    else:
+                        current_segment.append([p['x'], p['y']])
+                # Add final segment
+                if current_segment:
+                    segments.append(current_segment)
+                
+                # Draw each segment separately
+                for segment in segments:
+                    if len(segment) > 0:
+                        pts = np.array(segment, np.int32)
+                        pts = pts.reshape((-1, 1, 2))
+                        if fill_color:
+                            cv2.fillPoly(img, [pts], fill_color)
+                        cv2.polylines(img, [pts], False, color, stroke_width)  # False = don't close path
+            else:
+                # Already in 2D array format - single continuous polygon
+                pts = np.array(points, np.int32)
+                pts = pts.reshape((-1, 1, 2))
+                if fill_color:
+                    cv2.fillPoly(img, [pts], fill_color)
+                cv2.polylines(img, [pts], True, color, stroke_width)
     
     elif shape_type == 'line':
         start = shape_config.get('start', [x - size, y])
@@ -3620,19 +3648,34 @@ def draw_path_follow(
             (e.g. {"points": [{"x": 12, "y": 30}, ...]} or [{"x": 12, "y": 30}, ...])
     """
     # Check if we have predefined path points from config
+    pen_up_markers = set()  # Track indices where pen should be lifted (path breaks)
     if path_config:
         # Support both formats: array directly or object with 'points' key
         try:
             if isinstance(path_config, list):
                 # Direct array format: [{"x": 1, "y": 2}, ...]
                 print(f"  🎨 Path follow mode: using predefined path points from config (array format)...")
-                path_points = [(p['x'], p['y']) for p in path_config]
+                path_points = []
+                for i, p in enumerate(path_config):
+                    path_points.append((p['x'], p['y']))
+                    # Check for pen_up marker to detect path breaks
+                    if p.get('pen_up', False):
+                        pen_up_markers.add(i)
                 print(f"  📍 Using {len(path_points)} predefined path points")
+                if pen_up_markers:
+                    print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
             elif isinstance(path_config, dict) and 'points' in path_config:
                 # Object format: {"points": [{"x": 1, "y": 2}, ...]}
                 print(f"  🎨 Path follow mode: using predefined path points from config (object format)...")
-                path_points = [(p['x'], p['y']) for p in path_config['points']]
+                path_points = []
+                for i, p in enumerate(path_config['points']):
+                    path_points.append((p['x'], p['y']))
+                    # Check for pen_up marker to detect path breaks
+                    if p.get('pen_up', False):
+                        pen_up_markers.add(i)
                 print(f"  📍 Using {len(path_points)} predefined path points")
+                if pen_up_markers:
+                    print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
             else:
                 # Invalid format, fall through to image extraction
                 print(f"  ⚠️ Invalid path_config format (received {type(path_config).__name__}), falling back to image extraction")
@@ -3644,6 +3687,7 @@ def draw_path_follow(
     
     if not path_config:
         print(f"  🎨 Path follow mode: extracting path points from image...")
+        pen_up_markers = set()  # No path breaks when extracting from image
         
         # Extract path points from the drawing
         path_points = extract_path_points(
@@ -3681,8 +3725,13 @@ def draw_path_follow(
         if (px, py) in drawn_points:
             continue
         
+        # Check if we should lift the pen at this point (path break)
+        # If the previous point was marked as pen_up, don't draw a connecting line
+        should_lift_pen = (idx - 1) in pen_up_markers if pen_up_markers else False
+        
         # Draw continuous line from previous point to current point (not dotted)
-        if prev_point is not None:
+        # But only if pen was not lifted (no path break)
+        if prev_point is not None and not should_lift_pen:
             # Draw a line between previous point and current point using cv2.line
             # This creates smooth continuous lines instead of dotted points
             prev_px, prev_py = prev_point
@@ -4518,13 +4567,14 @@ def draw_layered_whiteboard_animations(
                             offset_x = layer_position.get('x', 0)
                             offset_y = layer_position.get('y', 0)
                             print(f"    📍 Applying position offset: x={offset_x}, y={offset_y}")
-                            # Apply offset to all points
-                            points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                            # Apply offset to all points (preserve pen_up markers)
+                            points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y, **{k: v for k, v in p.items() if k not in ['x', 'y']}} for p in points]
                         
                         # Create shape_config from extracted data
+                        # Keep points as list of dicts to preserve pen_up markers for path breaks
                         shape_config = {
                             'shape': 'polygon',
-                            'points': [[p['x'], p['y']] for p in points],
+                            'points': points,  # Keep as list of dicts with pen_up markers
                             'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                             'stroke_width': shape_config.get('stroke_width', 2)
                         }
@@ -5059,7 +5109,13 @@ def draw_layered_whiteboard_animations(
                         if shape_config.get('shape') == 'polygon' and 'points' in shape_config:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
-                            path_config = [{'x': int(p[0]), 'y': int(p[1])} for p in polygon_points]
+                            # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
+                            if polygon_points and isinstance(polygon_points[0], dict):
+                                # Already in dict format (from SVG extraction), preserve all fields including pen_up
+                                path_config = polygon_points
+                            else:
+                                # Convert from 2D array format [[x, y], ...]
+                                path_config = [{'x': int(p[0]), 'y': int(p[1])} for p in polygon_points]
                             layer_mode = 'path_follow'  # Switch to path_follow mode
                             print(f"    🔄 Utilisation automatique de path_follow pour polygon avec {len(path_config)} points")
                     
