@@ -17,7 +17,7 @@ class AnimationCache:
     def __init__(self):
         # Cache for 3-channel masks (expanded from grayscale)
         # Key is (id, shape) to handle different-sized crops correctly
-        self.mask_3ch_cache: Dict[Tuple, np.ndarray] = {}
+        self.mask_3ch_cache: Dict[Tuple[int, Tuple[int, ...]], np.ndarray] = {}
         
         # Cache for hand/eraser crops at different positions
         self.crop_cache: Dict[Tuple, Dict] = {}
@@ -115,23 +115,19 @@ class AnimationCache:
         Get pre-computed crop information for hand at given position.
         Caches crop calculations to avoid repeated computation.
         
+        Note: Cache uses exact coordinates (no rounding) to ensure dimensional correctness.
+        While this may reduce cache hit rate slightly, it prevents shape mismatch bugs.
+        
         Returns:
             Dict with 'hand_crop', 'mask_crop', 'crop_ht', 'crop_wd', 'y_slice', 'x_slice'
         """
-        # Round coordinates to nearest 10 pixels for better cache hit rate
-        # Larger rounding = more cache hits but slightly less precise positioning
-        cache_x = (coord_x // 10) * 10
-        cache_y = (coord_y // 10) * 10
-        cache_key = (cache_x, cache_y, hand_ht, hand_wd, img_ht, img_wd)
+        # Use exact coordinates for cache key (no rounding)
+        # Rounding was causing shape mismatches when cached crops were reused
+        cache_key = (coord_x, coord_y, hand_ht, hand_wd, img_ht, img_wd)
         
         if cache_key in self.crop_cache:
             self.cache_hits += 1
-            # Recompute with actual coordinates (not rounded) to ensure correct dimensions
-            result = self._compute_crop_result(
-                hand, hand_mask_inv, coord_x, coord_y,
-                hand_ht, hand_wd, img_ht, img_wd
-            )
-            return result
+            return self.crop_cache[cache_key]
         
         # Compute crop result
         result = self._compute_crop_result(
