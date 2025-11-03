@@ -13,6 +13,7 @@ This module contains functions for:
 
 import cv2
 import numpy as np
+import math
 
 
 def scale_shape_config(shape_config, scale_x, scale_y):
@@ -213,33 +214,43 @@ def render_shape_to_image(shape_config, target_width, target_height):
         start = shape_config.get('start', [x - size, y])
         end = shape_config.get('end', [x + size, y])
         arrow_size = shape_config.get('arrow_size', 20)
-        pt1 = (int(start[0]), int(start[1]))
-        pt2 = (int(end[0]), int(end[1]))
+        arrow_type = shape_config.get('arrow_type', 'straight')  # straight, curved, circular
         
-        # Calculate arrow head
-        angle = np.arctan2(end[1] - start[1], end[0] - start[0])
-        arrow_angle = np.pi / 6  # 30 degrees
-        
-        # Arrow head points
-        p1 = (
-            int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
-            int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
-        )
-        p2 = (
-            int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
-            int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
-        )
-        
-        # Draw arrow head FIRST (before shaft)
-        if fill_color:
-            arrow_pts = np.array([pt2, p1, p2], np.int32)
-            arrow_pts = arrow_pts.reshape((-1, 1, 2))
-            cv2.fillPoly(img, [arrow_pts], fill_color)
-        cv2.line(img, pt2, p1, color, stroke_width)
-        cv2.line(img, pt2, p2, color, stroke_width)
-        
-        # Draw main line (shaft) AFTER head
-        cv2.line(img, pt1, pt2, color, stroke_width)
+        if arrow_type == 'curved':
+            # Curved arrow using Bezier curve
+            _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config)
+        elif arrow_type == 'circular':
+            # Circular refresh arrow (3 arrows in circle)
+            _draw_circular_arrow(img, position, size, arrow_size, color, fill_color, stroke_width, shape_config)
+        else:
+            # Straight arrow (default)
+            pt1 = (int(start[0]), int(start[1]))
+            pt2 = (int(end[0]), int(end[1]))
+            
+            # Calculate arrow head
+            angle = np.arctan2(end[1] - start[1], end[0] - start[0])
+            arrow_angle = np.pi / 6  # 30 degrees
+            
+            # Arrow head points
+            p1 = (
+                int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
+                int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
+            )
+            p2 = (
+                int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
+                int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
+            )
+            
+            # Draw arrow head FIRST (before shaft)
+            if fill_color:
+                arrow_pts = np.array([pt2, p1, p2], np.int32)
+                arrow_pts = arrow_pts.reshape((-1, 1, 2))
+                cv2.fillPoly(img, [arrow_pts], fill_color)
+            cv2.line(img, pt2, p1, color, stroke_width)
+            cv2.line(img, pt2, p2, color, stroke_width)
+            
+            # Draw main line (shaft) AFTER head
+            cv2.line(img, pt1, pt2, color, stroke_width)
     
     return img
 
@@ -352,6 +363,198 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
                 cv2.fillPoly(result, [arrow_pts], fill_color)
     
     return result
+
+
+def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config):
+    """Draw a curved arrow using quadratic Bezier curve.
+    
+    Args:
+        img: Canvas to draw on
+        start: Start point [x, y]
+        end: End point [x, y]
+        arrow_size: Size of arrow head
+        color: Arrow color (BGR)
+        fill_color: Fill color for arrow head (BGR or None)
+        stroke_width: Line thickness
+        shape_config: Configuration dict that may contain:
+            - control_point: Explicit control point [x, y] for Bezier curve
+            - curve_offset: Offset multiplier for automatic control point (default: 0.3)
+            - curve_direction: 'up', 'down', 'left', 'right', or 'auto' (default: 'auto')
+    """
+    # Get or calculate control point for the Bezier curve
+    control_point = shape_config.get('control_point', None)
+    
+    if control_point is None:
+        # Auto-generate control point
+        curve_offset = shape_config.get('curve_offset', 0.3)
+        curve_direction = shape_config.get('curve_direction', 'auto')
+        
+        # Calculate midpoint
+        mid_x = (start[0] + end[0]) / 2
+        mid_y = (start[1] + end[1]) / 2
+        
+        # Calculate perpendicular offset based on direction
+        dx = end[0] - start[0]
+        dy = end[1] - start[1]
+        length = math.sqrt(dx*dx + dy*dy)
+        
+        if length == 0:
+            length = 1  # Avoid division by zero
+        
+        # Perpendicular vector
+        perp_x = -dy / length
+        perp_y = dx / length
+        
+        # Determine offset direction
+        if curve_direction == 'auto':
+            # Auto: curve upward relative to arrow direction
+            offset_dist = length * curve_offset
+        elif curve_direction == 'up':
+            offset_dist = -abs(length * curve_offset)
+            perp_x, perp_y = 0, -1
+        elif curve_direction == 'down':
+            offset_dist = abs(length * curve_offset)
+            perp_x, perp_y = 0, 1
+        elif curve_direction == 'left':
+            offset_dist = -abs(length * curve_offset)
+            perp_x, perp_y = -1, 0
+        elif curve_direction == 'right':
+            offset_dist = abs(length * curve_offset)
+            perp_x, perp_y = 1, 0
+        else:
+            offset_dist = length * curve_offset
+        
+        control_point = [
+            mid_x + perp_x * offset_dist,
+            mid_y + perp_y * offset_dist
+        ]
+    
+    # Generate points along the Bezier curve
+    num_points = 50
+    curve_points = []
+    for i in range(num_points + 1):
+        t = i / num_points
+        # Quadratic Bezier formula: B(t) = (1-t)²P0 + 2(1-t)tP1 + t²P2
+        x = (1-t)**2 * start[0] + 2*(1-t)*t * control_point[0] + t**2 * end[0]
+        y = (1-t)**2 * start[1] + 2*(1-t)*t * control_point[1] + t**2 * end[1]
+        curve_points.append((int(x), int(y)))
+    
+    # Draw the curved path
+    for i in range(len(curve_points) - 1):
+        cv2.line(img, curve_points[i], curve_points[i+1], color, stroke_width)
+    
+    # Draw arrow head at the end
+    pt2 = curve_points[-1]
+    # Calculate angle from the last two points for proper arrow head orientation
+    if len(curve_points) >= 2:
+        pt_before = curve_points[-2]
+        angle = np.arctan2(pt2[1] - pt_before[1], pt2[0] - pt_before[0])
+    else:
+        angle = np.arctan2(end[1] - start[1], end[0] - start[0])
+    
+    arrow_angle = np.pi / 6  # 30 degrees
+    p1 = (
+        int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
+        int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
+    )
+    p2 = (
+        int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
+        int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
+    )
+    
+    # Draw arrow head
+    if fill_color:
+        arrow_pts = np.array([pt2, p1, p2], np.int32)
+        arrow_pts = arrow_pts.reshape((-1, 1, 2))
+        cv2.fillPoly(img, [arrow_pts], fill_color)
+    cv2.line(img, pt2, p1, color, stroke_width)
+    cv2.line(img, pt2, p2, color, stroke_width)
+
+
+def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, stroke_width, shape_config):
+    """Draw circular refresh arrows (3 curved arrows forming a circle).
+    
+    Args:
+        img: Canvas to draw on
+        center: Center position dict with x, y
+        radius: Radius of the circular pattern
+        arrow_size: Size of arrow heads
+        color: Arrow color (BGR)
+        fill_color: Fill color for arrow heads (BGR or None)
+        stroke_width: Line thickness
+        shape_config: Configuration dict that may contain:
+            - num_arrows: Number of arrows in circle (default: 3)
+            - arc_angle: Angle of each arc in degrees (default: 100)
+            - gap_angle: Gap between arrows in degrees (default: 20)
+            - clockwise: Direction of arrows (default: True)
+    """
+    cx = center.get('x', img.shape[1] // 2)
+    cy = center.get('y', img.shape[0] // 2)
+    
+    num_arrows = shape_config.get('num_arrows', 3)
+    arc_angle = shape_config.get('arc_angle', 100)  # degrees
+    gap_angle = shape_config.get('gap_angle', 20)  # degrees
+    clockwise = shape_config.get('clockwise', True)
+    
+    # Calculate angle for each arrow segment
+    total_angle = 360 / num_arrows
+    
+    for i in range(num_arrows):
+        # Starting angle for this arrow
+        start_angle_deg = i * total_angle
+        
+        # Arc spans from start_angle to (start_angle + arc_angle)
+        if clockwise:
+            arc_start = start_angle_deg + gap_angle/2
+            arc_end = start_angle_deg + total_angle - gap_angle/2
+        else:
+            arc_start = start_angle_deg + total_angle - gap_angle/2
+            arc_end = start_angle_deg + gap_angle/2
+        
+        # Generate points along the arc
+        num_points = 40
+        arc_points = []
+        angle_range = arc_end - arc_start
+        
+        for j in range(num_points + 1):
+            t = j / num_points
+            angle_deg = arc_start + t * angle_range
+            angle_rad = math.radians(angle_deg)
+            
+            x = cx + radius * math.cos(angle_rad)
+            y = cy + radius * math.sin(angle_rad)
+            arc_points.append((int(x), int(y)))
+        
+        # Draw the arc
+        for j in range(len(arc_points) - 1):
+            cv2.line(img, arc_points[j], arc_points[j+1], color, stroke_width)
+        
+        # Draw arrow head at the end of the arc
+        if len(arc_points) >= 2:
+            pt2 = arc_points[-1]
+            pt_before = arc_points[-2]
+            
+            # Calculate tangent angle for arrow head
+            angle = np.arctan2(pt2[1] - pt_before[1], pt2[0] - pt_before[0])
+            arrow_angle = np.pi / 6  # 30 degrees
+            
+            p1 = (
+                int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
+                int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
+            )
+            p2 = (
+                int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
+                int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
+            )
+            
+            # Draw arrow head
+            if fill_color:
+                arrow_pts = np.array([pt2, p1, p2], np.int32)
+                arrow_pts = arrow_pts.reshape((-1, 1, 2))
+                cv2.fillPoly(img, [arrow_pts], fill_color)
+            cv2.line(img, pt2, p1, color, stroke_width)
+            cv2.line(img, pt2, p2, color, stroke_width)
+
 
 __all__ = [
     'scale_shape_config',
