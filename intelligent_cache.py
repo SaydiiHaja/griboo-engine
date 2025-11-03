@@ -16,7 +16,8 @@ class AnimationCache:
     
     def __init__(self):
         # Cache for 3-channel masks (expanded from grayscale)
-        self.mask_3ch_cache: Dict[int, np.ndarray] = {}
+        # Key is (id, shape) to handle different-sized crops correctly
+        self.mask_3ch_cache: Dict[Tuple, np.ndarray] = {}
         
         # Cache for hand/eraser crops at different positions
         self.crop_cache: Dict[Tuple, Dict] = {}
@@ -61,6 +62,44 @@ class AnimationCache:
         self.cache_misses += 1
         return mask_3ch
     
+    def _compute_crop_result(
+        self,
+        hand: np.ndarray,
+        hand_mask_inv: np.ndarray,
+        coord_x: int,
+        coord_y: int,
+        hand_ht: int,
+        hand_wd: int,
+        img_ht: int,
+        img_wd: int
+    ) -> Dict:
+        """
+        Helper method to compute crop information for a given position.
+        Extracted to avoid code duplication between cache hit and miss paths.
+        """
+        # Calculate crop dimensions
+        remaining_ht = max(0, img_ht - coord_y)
+        remaining_wd = max(0, img_wd - coord_x)
+        crop_ht = min(remaining_ht, hand_ht)
+        crop_wd = min(remaining_wd, hand_wd)
+        
+        # Ensure crop dimensions are non-negative and within hand bounds
+        crop_ht = max(0, min(crop_ht, hand.shape[0]))
+        crop_wd = max(0, min(crop_wd, hand.shape[1]))
+        
+        # Compute crops
+        hand_crop = hand[:crop_ht, :crop_wd]
+        mask_crop = hand_mask_inv[:crop_ht, :crop_wd]
+        
+        return {
+            'hand_crop': hand_crop,
+            'mask_crop': mask_crop,
+            'crop_ht': crop_ht,
+            'crop_wd': crop_wd,
+            'y_slice': slice(coord_y, coord_y + crop_ht),
+            'x_slice': slice(coord_x, coord_x + crop_wd)
+        }
+    
     def get_hand_crop(
         self, 
         hand: np.ndarray,
@@ -87,55 +126,18 @@ class AnimationCache:
         
         if cache_key in self.crop_cache:
             self.cache_hits += 1
-            cached_result = self.crop_cache[cache_key]
-            
-            # Recompute crop dimensions with actual coordinates (not rounded)
-            # This ensures the crops match the slice dimensions
-            remaining_ht = max(0, img_ht - coord_y)
-            remaining_wd = max(0, img_wd - coord_x)
-            crop_ht = min(remaining_ht, hand_ht)
-            crop_wd = min(remaining_wd, hand_wd)
-            
-            # Ensure crop dimensions are non-negative and within hand bounds
-            crop_ht = max(0, min(crop_ht, hand.shape[0]))
-            crop_wd = max(0, min(crop_wd, hand.shape[1]))
-            
-            # Recompute crops with actual dimensions
-            hand_crop = hand[:crop_ht, :crop_wd]
-            mask_crop = hand_mask_inv[:crop_ht, :crop_wd]
-            
-            result = {
-                'hand_crop': hand_crop,
-                'mask_crop': mask_crop,
-                'crop_ht': crop_ht,
-                'crop_wd': crop_wd,
-                'y_slice': slice(coord_y, coord_y + crop_ht),
-                'x_slice': slice(coord_x, coord_x + crop_wd)
-            }
+            # Recompute with actual coordinates (not rounded) to ensure correct dimensions
+            result = self._compute_crop_result(
+                hand, hand_mask_inv, coord_x, coord_y,
+                hand_ht, hand_wd, img_ht, img_wd
+            )
             return result
         
-        # Calculate crop dimensions
-        remaining_ht = max(0, img_ht - coord_y)
-        remaining_wd = max(0, img_wd - coord_x)
-        crop_ht = min(remaining_ht, hand_ht)
-        crop_wd = min(remaining_wd, hand_wd)
-        
-        # Ensure crop dimensions are non-negative and within hand bounds
-        crop_ht = max(0, min(crop_ht, hand.shape[0]))
-        crop_wd = max(0, min(crop_wd, hand.shape[1]))
-        
-        # Compute crops
-        hand_crop = hand[:crop_ht, :crop_wd]
-        mask_crop = hand_mask_inv[:crop_ht, :crop_wd]
-        
-        result = {
-            'hand_crop': hand_crop,
-            'mask_crop': mask_crop,
-            'crop_ht': crop_ht,
-            'crop_wd': crop_wd,
-            'y_slice': slice(coord_y, coord_y + crop_ht),
-            'x_slice': slice(coord_x, coord_x + crop_wd)
-        }
+        # Compute crop result
+        result = self._compute_crop_result(
+            hand, hand_mask_inv, coord_x, coord_y,
+            hand_ht, hand_wd, img_ht, img_wd
+        )
         
         # Cache it (limit size)
         if len(self.crop_cache) < 500:
