@@ -58,7 +58,7 @@
       "layers": [
         {
           "type": "shape",
-          "svg_path": "../doodle/arrow.svg",
+          "svg_path": "doodle/arrow.svg",
           "svg_num_points": 50,
           "shape_config": {
             "color": "#3498DB",
@@ -71,7 +71,7 @@
         },
         {
           "type": "shape",
-          "svg_path": "../doodle/aa.svg",
+          "svg_path": "doodle/aa.svg",
           "svg_num_points": 60,
           "shape_config": {
             "color": "#E74C3C",

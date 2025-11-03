@@ -1,0 +1,34 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "scale": 1,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "http://localhost:9000/general/shapes/f0cd03a3-be41-45f5-a1a2-f10f23f61b41.svg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251102%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251102T075308Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=a8fd751a778b24ad4dd3ddc583fbfcd95ec475f5bf998f64ab5dcddd67b9a278",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "width": 800,
+          "height": 800,
+          "shape_config": {
+            "color": "#222222",
+            "fill_color": "#222222",
+            "stroke_width": 5
+          },
+          "position": {
+            "x": 800.9999999999999,
+            "y": 20.000000000000057
+          }
+        }
+      ]
+    }
+  ]
+}
