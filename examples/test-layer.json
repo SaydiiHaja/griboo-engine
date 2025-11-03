@@ -2,29 +2,30 @@
   "slides": [
     {
       "index": 0,
-      "duration": 2,
       "skip_rate": 10,
       "layers": [
         {
-          "type": "image",
-          "mode": "static",
-          "image_path": "http://localhost:9000/assets/5a440a3c-a3e8-4a95-a86f-dc2c2f4d27a4.mp3?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251028%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251028T102049Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=44256ee475934e6c8db9fe85525c78fd7a98e7dc2540bff719a3008270448209",
-          "imageWidth": 400,
-          "imageHeight": 600,
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "scale": 1,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 2,
+          "svg_path": "doodle/it.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": true,
+          "width": 800,
+          "height": 800,
+          "shape_config": {
+            "color": "#222222",
+            "fill_color": "#222222",
+            "stroke_width": 5
+          },
           "position": {
-            "x": 760,
-            "y": 240
-          }
-        },
-        {
-          "type": "image",
-          "mode": "static",
-          "image_path": "http://localhost:9000/assets/60fb6fdd-8457-4c52-9698-daf45b458f90.mp3?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251028%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251028T100232Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=d4e7090c1c710ff1d28d36cfc06b76ec1f0b132f198a9fdaa501eb08bd3854f0",
-          "imapgeWidth": 400,
-          "imageHeight": 600,
-          "position": {
-            "x": 760,
-            "y": 240
+            "x": 186,
+            "y": 2
           }
         }
       ]
