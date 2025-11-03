@@ -4652,8 +4652,8 @@ def draw_layered_whiteboard_animations(
                                 
                                 print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, scaling to {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
                                 
-                                # Scale and translate points to fit target dimensions
-                                # First translate to origin, then scale, then translate back
+                                # Translate to origin and scale to target dimensions
+                                # This normalizes the SVG to start at (0,0) and fit layer dimensions
                                 points = [{**p, 
                                           'x': (p['x'] - svg_min_x) * svg_scale_x,
                                           'y': (p['y'] - svg_min_y) * svg_scale_y} 
