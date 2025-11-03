@@ -4338,9 +4338,10 @@ def draw_path_follow(
             continue
         
         # Check if we should lift the pen before this point (path break)
-        # If prev_point is None, it means we're starting a new segment after a break
-        # or this is the first point
-        should_lift_pen = (prev_point is None)
+        # This happens when:
+        # 1. prev_point is None (first point or after a previous pen lift)
+        # 2. Current point has a pen_up marker (from SVG path discontinuity)
+        should_lift_pen = (prev_point is None) or (idx in pen_up_markers)
         
         # Draw continuous line from previous point to current point (not dotted)
         # But only if pen was not lifted (no path break)
@@ -4398,12 +4399,10 @@ def draw_path_follow(
                 drawn_points.add((lx, ly))
         
         # Update previous point for next iteration
-        # But if this point has pen_up marker, reset prev_point to None
-        # to signal that the next point should not be connected
-        if idx in pen_up_markers:
-            prev_point = None
-        else:
-            prev_point = (px, py)
+        # Always update prev_point to current point, even if current point had pen_up
+        # The pen_up marker only affects the line TO this point, not FROM this point
+        # The next point will check for its own pen_up marker to decide if it should connect
+        prev_point = (px, py)
         
         # Add natural hand jitter
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount

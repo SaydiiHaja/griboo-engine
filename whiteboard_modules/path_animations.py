@@ -503,8 +503,8 @@ def draw_path_follow(
         # Update previous point for next iteration
         # This must be done after drawing the path content (lines 414-501)
         # but before hand positioning for this frame
-        # Always update prev_point, even if current point had pen_up
-        # The pen_up only affects the line TO this point, not FROM this point
+        # IMPORTANT: Always update prev_point to current point
+        # The pen_up marker on the NEXT point will prevent drawing a line from this point
         prev_point = (px, py)
         
         # Add natural hand jitter
