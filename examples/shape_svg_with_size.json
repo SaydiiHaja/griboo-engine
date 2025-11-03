@@ -1,0 +1,98 @@
+{
+  "_comment": "Example demonstrating SVG shape with explicit width/height (as from editor)",
+  "_description": "This shows how SVG shapes are properly scaled when width/height are specified",
+  "output": {
+    "path": "shape_svg_with_size_output.mp4",
+    "fps": 30,
+    "format": "16:9",
+    "quality": 23
+  },
+  "slides": [
+    {
+      "duration": 6,
+      "background": "#ffffff",
+      "layers": [
+        {
+          "_comment": "SVG shape with explicit dimensions - simulates editor export",
+          "type": "shape",
+          "svg_path": "doodle/arrow.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "width": 400,
+          "height": 400,
+          "source_width": 800,
+          "source_height": 450,
+          "position": {
+            "x": 200,
+            "y": 25
+          },
+          "shape_config": {
+            "color": "#222222",
+            "fill_color": "#c35050",
+            "stroke_width": 5
+          },
+          "z_index": 1,
+          "skip_rate": 6,
+          "mode": "draw"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "SVG with Size Scaling",
+            "font": "DejaVuSans",
+            "size": 48,
+            "color": "#2C3E50",
+            "align": "center"
+          },
+          "position": {"x": 0, "y": 650},
+          "z_index": 2,
+          "skip_rate": 8,
+          "mode": "draw"
+        }
+      ]
+    },
+    {
+      "_comment": "Comparison: Without size specified (original behavior)",
+      "duration": 6,
+      "background": "#ffffff",
+      "layers": [
+        {
+          "_comment": "SVG shape without size - uses native SVG dimensions",
+          "type": "shape",
+          "svg_path": "doodle/arrow.svg",
+          "svg_sampling_rate": 8,
+          "shape_config": {
+            "color": "#3498DB",
+            "fill_color": "#AED6F1",
+            "stroke_width": 5
+          },
+          "z_index": 1,
+          "skip_rate": 6,
+          "mode": "draw"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "SVG without Size (Native)",
+            "font": "DejaVuSans",
+            "size": 48,
+            "color": "#2C3E50",
+            "align": "center"
+          },
+          "position": {"x": 0, "y": 650},
+          "z_index": 2,
+          "skip_rate": 8,
+          "mode": "draw"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.8,
+      "pause_before": 1.0
+    }
+  ]
+}

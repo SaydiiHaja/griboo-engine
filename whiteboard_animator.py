@@ -4630,6 +4630,35 @@ def draw_layered_whiteboard_animations(
                         # Extract colors
                         colors = extract_svg_colors(svg_path)
                         
+                        # Scale SVG points to match layer width/height if specified
+                        # This ensures the SVG shape renders at the correct size
+                        layer_width = layer.get('width', None)
+                        layer_height = layer.get('height', None)
+                        
+                        if layer_width is not None and layer_height is not None and len(points) > 0:
+                            # Calculate bounding box of extracted SVG points
+                            xs = [p['x'] for p in points]
+                            ys = [p['y'] for p in points]
+                            svg_min_x, svg_max_x = min(xs), max(xs)
+                            svg_min_y, svg_max_y = min(ys), max(ys)
+                            svg_width = svg_max_x - svg_min_x
+                            svg_height = svg_max_y - svg_min_y
+                            
+                            # Prevent division by zero
+                            if svg_width > 0 and svg_height > 0:
+                                # Calculate scale factors to fit layer dimensions
+                                svg_scale_x = layer_width / svg_width
+                                svg_scale_y = layer_height / svg_height
+                                
+                                print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, scaling to {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
+                                
+                                # Translate to origin and scale to target dimensions
+                                # This normalizes the SVG to start at (0,0) and fit layer dimensions
+                                points = [{**p, 
+                                          'x': (p['x'] - svg_min_x) * svg_scale_x,
+                                          'y': (p['y'] - svg_min_y) * svg_scale_y} 
+                                         for p in points]
+                        
                         # Calculate scaling factors for position adaptation if source dimensions are specified
                         # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
                         source_width = layer.get('source_width', variables.resize_wd)
