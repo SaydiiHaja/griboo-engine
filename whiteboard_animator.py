@@ -3863,11 +3863,13 @@ def draw_path_follow(
     
     # After drawing all points, overlay the complete colored image
     # Only overlay where the current layer has content (non-white pixels)
-    content_mask = np.any(variables.img < PATH_FOLLOW_PIXEL_THRESHOLD, axis=2)
+    # Use a more lenient threshold to ensure all content is captured, including light colors
+    content_mask = np.any(variables.img < 255, axis=2)  # Capture all non-pure-white pixels
     variables.drawn_frame[content_mask] = variables.img[content_mask]
     
-    # Write final frame WITHOUT hand to show completed drawing
-    # This ensures the hand disappears after drawing is complete
+    # Write multiple final frames WITHOUT hand to show completed drawing
+    # This ensures the hand disappears and the complete result is visible for sufficient time
+    # Writing 10 frames provides approximately 0.33 seconds at 30fps or 0.2 seconds at 50fps
     final_frame_without_hand = variables.drawn_frame.copy()
     
     # Apply watermark if specified
@@ -3880,11 +3882,13 @@ def draw_path_follow(
             variables.watermark_scale
         )
     
-    # Write the final frame without hand
-    variables.video_object.write(final_frame_without_hand)
-    variables.frames_written += 1
+    # Write multiple final frames to ensure completion is visible
+    NUM_FINAL_FRAMES = 10  # Hold final result for ~0.33s at 30fps
+    for _ in range(NUM_FINAL_FRAMES):
+        variables.video_object.write(final_frame_without_hand)
+        variables.frames_written += 1
     
-    print(f"  ✅ Path follow complete: {len(path_points)} points traced")
+    print(f"  ✅ Path follow complete: {len(path_points)} points traced, {NUM_FINAL_FRAMES} final frames written")
 
 
 def draw_path_follow_then_color(
