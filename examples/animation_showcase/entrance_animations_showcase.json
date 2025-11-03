@@ -1,0 +1,373 @@
+{
+  "_comment": "Comprehensive showcase of all entrance animations with improved timing",
+  "_description": "This example demonstrates all available entrance animations with gentler durations for better visual quality",
+  "scene_width": 1920,
+  "scene_height": 1080,
+  "background": "#FFFFFF",
+  "frame_rate": 30,
+  
+  "slides": [
+    {
+      "index": 0,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Fade In - Gentle (1.2s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "fade_in",
+            "duration": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide In Left - Smooth (1.0s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_left",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide In Right - Smooth (1.0s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [255, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_right",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide In Top - Smooth (1.0s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 128, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_top",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide In Bottom - Smooth (1.0s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [255, 128, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_bottom",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Zoom In - Gentle (1.2s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [128, 0, 128],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "zoom_in",
+            "duration": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Smooth Left - Eased (1.3s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 128, 128],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "smoothleft",
+            "duration": 1.3
+          }
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Smooth Right - Eased (1.3s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [255, 0, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "smoothright",
+            "duration": 1.3
+          }
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Circle Open - Gentle (1.2s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [64, 64, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "circleopen",
+            "duration": 1.2
+          }
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Reveal - Top to Bottom (1.5s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [255, 64, 64],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "reveal",
+            "duration": 1.5
+          }
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Wipe Right - Smooth (1.0s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 128, 64],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "wiperight",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "duration": 4,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Distance - Far Zoom (1.8s)",
+            "font": "Arial",
+            "size": 60,
+            "color": [128, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "distance",
+            "duration": 1.8
+          }
+        }
+      ]
+    },
+    {
+      "index": 12,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Pop - Instant",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "pop",
+            "duration": 0.0
+          }
+        }
+      ]
+    }
+  ],
+  
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 1,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 2,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 3,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 4,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 5,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 6,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 7,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 8,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 9,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 10,
+      "type": "fade",
+      "duration": 0.6
+    },
+    {
+      "after_slide": 11,
+      "type": "fade",
+      "duration": 0.6
+    }
+  ]
+}

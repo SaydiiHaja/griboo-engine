@@ -2014,13 +2014,19 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         return frame
     
     anim_type = animation_config.get('type', 'fade_in')
-    duration = animation_config.get('duration', 0.5)
+    # Improved default duration: 1.0s instead of 0.5s for smoother, less aggressive animations
+    # Note: This is backward compatible - configs with explicit 'duration' values will use those values
+    duration = animation_config.get('duration', 1.0)
     anim_frames = int(duration * frame_rate)
     
     if frame_index >= anim_frames:
         return frame
     
-    progress = frame_index / anim_frames
+    # Use raw progress for calculations
+    raw_progress = frame_index / anim_frames
+    # Apply ease_in_out for smoother motion (creates natural acceleration/deceleration)
+    # Note: Linear animations (pop, appear) are handled separately and don't use this easing
+    progress = easing_function(raw_progress, 'ease_in_out')
     
     if anim_type == 'fade_in':
         # Fade from white to image
@@ -2205,26 +2211,25 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         return result
     
     elif anim_type in ['smoothleft', 'smoothright', 'smoothup', 'smoothdown']:
-        # Smooth slide with easing
+        # Smooth slide with easing (progress already has ease_in_out applied globally)
         h, w = frame.shape[:2]
         result = np.ones_like(frame) * 255
-        # Apply easing function (ease-out)
-        eased_progress = 1 - (1 - progress) ** 3
+        # Use the already-eased progress for smooth motion
         
         if anim_type == 'smoothleft':
-            offset = int(w * (1 - eased_progress))
+            offset = int(w * (1 - progress))
             if offset < w:
                 result[:, :w-offset] = frame[:, offset:]
         elif anim_type == 'smoothright':
-            offset = int(w * (1 - eased_progress))
+            offset = int(w * (1 - progress))
             if offset < w:
                 result[:, offset:] = frame[:, :w-offset]
         elif anim_type == 'smoothup':
-            offset = int(h * (1 - eased_progress))
+            offset = int(h * (1 - progress))
             if offset < h:
                 result[:h-offset, :] = frame[offset:, :]
         elif anim_type == 'smoothdown':
-            offset = int(h * (1 - eased_progress))
+            offset = int(h * (1 - progress))
             if offset < h:
                 result[offset:, :] = frame[:h-offset, :]
         
@@ -2298,14 +2303,18 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         return frame
     
     anim_type = animation_config.get('type', 'fade_out')
-    duration = animation_config.get('duration', 0.5)
+    # Improved default duration: 0.8s instead of 0.5s for smoother exit animations
+    duration = animation_config.get('duration', 0.8)
     anim_frames = int(duration * frame_rate)
     
     if frame_index >= anim_frames:
         # Animation complete, return white frame
         return np.ones_like(frame) * 255
     
-    progress = frame_index / anim_frames
+    # Use raw progress for calculations
+    raw_progress = frame_index / anim_frames
+    # Apply ease_in_out for smoother exit motion
+    progress = easing_function(raw_progress, 'ease_in_out')
     
     if anim_type == 'fade_out':
         # Fade to white
@@ -7713,7 +7722,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
     return transition_frames
 
 
-def concatenate_videos(video_paths, output_path, transition_type='none', transition_duration=0.5, per_slide_transitions=None, crf=18):
+def concatenate_videos(video_paths, output_path, transition_type='none', transition_duration=0.7, per_slide_transitions=None, crf=18):
     """Concatène plusieurs vidéos en une seule vidéo finale avec transitions optionnelles.
     
     Args:
@@ -7991,7 +8000,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.5, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.7, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -8606,8 +8615,8 @@ def main():
     parser.add_argument(
         '--transition-duration',
         type=float,
-        default=0.5,
-        help="Durée de la transition en secondes (par défaut: 0.5)."
+        default=0.7,
+        help="Durée de la transition en secondes (par défaut: 0.7). Voir ANIMATION_TIMING_IMPROVEMENTS.md pour des recommandations détaillées."
     )
     
     parser.add_argument(
