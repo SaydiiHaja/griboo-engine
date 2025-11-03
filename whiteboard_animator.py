@@ -7636,24 +7636,50 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
                 # Zoom out frame1
                 scale = 1.0 + progress * 2  # Scale from 1.0 to 2.0
                 new_h, new_w = int(height * scale), int(width * scale)
-                resized = cv2.resize(frame1, (new_w, new_h))
-                
-                # Crop center
-                y_offset = (new_h - height) // 2
-                x_offset = (new_w - width) // 2
-                frame = resized[y_offset:y_offset+height, x_offset:x_offset+width]
+                if new_h > 0 and new_w > 0:
+                    resized = cv2.resize(frame1, (new_w, new_h))
+                    
+                    # Crop center - ensure we don't exceed bounds
+                    y_offset = (new_h - height) // 2
+                    x_offset = (new_w - width) // 2
+                    y_end = min(y_offset + height, new_h)
+                    x_end = min(x_offset + width, new_w)
+                    
+                    cropped = resized[y_offset:y_end, x_offset:x_end]
+                    
+                    # Ensure output frame has correct dimensions
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    h_crop, w_crop = cropped.shape[:2]
+                    frame[:h_crop, :w_crop] = cropped
+                else:
+                    frame = frame1.copy()
             else:
                 # Zoom in frame2
                 local_progress = (progress - 0.5) * 2
                 scale = 2.0 - local_progress  # Scale from 2.0 to 1.0
                 new_h, new_w = int(height * scale), int(width * scale)
-                resized = cv2.resize(frame2, (new_w, new_h))
                 
-                # Center in canvas
-                frame = np.ones_like(frame2) * 255
-                y_offset = (height - new_h) // 2
-                x_offset = (width - new_w) // 2
-                frame[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+                if new_h > 0 and new_w > 0:
+                    resized = cv2.resize(frame2, (new_w, new_h))
+                    
+                    # Center in canvas
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    y_offset = (height - new_h) // 2
+                    x_offset = (width - new_w) // 2
+                    
+                    # Ensure we don't exceed canvas bounds
+                    y_offset = max(0, y_offset)
+                    x_offset = max(0, x_offset)
+                    y_end = min(y_offset + new_h, height)
+                    x_end = min(x_offset + new_w, width)
+                    
+                    h_to_copy = y_end - y_offset
+                    w_to_copy = x_end - x_offset
+                    
+                    if h_to_copy > 0 and w_to_copy > 0:
+                        frame[y_offset:y_end, x_offset:x_end] = resized[:h_to_copy, :w_to_copy]
+                else:
+                    frame = frame2.copy()
             
             transition_frames.append(frame)
     
