@@ -4474,10 +4474,26 @@ def draw_path_follow(
             print(f"  Path follow: {progress:.1f}% ({idx}/{len(path_points)} points)")
     
     # After drawing all points, overlay the complete colored image
-    # Only overlay where the current layer has content (non-white pixels)
-    # Use a more lenient threshold to ensure all content is captured, including light colors
-    content_mask = np.any(variables.img < 255, axis=2)  # Capture all non-pure-white pixels
-    variables.drawn_frame[content_mask] = variables.img[content_mask]
+    # Only overlay in regions that were actually drawn (to avoid pen_up artifacts)
+    # Create a mask from the drawn points with some dilation to ensure complete coverage
+    drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
+    for lx, ly in drawn_points:
+        if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
+            drawn_mask[ly, lx] = 255
+    
+    # Dilate the mask to cover the full width of drawn strokes and nearby pixels
+    # This ensures the entire drawn area is colored, not just the center line
+    import cv2
+    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + 5  # Slightly larger than drawing radius
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
+    
+    # Create content mask: pixels that are non-white in original image
+    content_mask = np.any(variables.img < 255, axis=2)
+    
+    # Only copy pixels that are BOTH in the drawn area AND have content
+    final_mask = (drawn_mask_dilated > 0) & content_mask
+    variables.drawn_frame[final_mask] = variables.img[final_mask]
     
     # Write multiple final frames WITHOUT hand to show completed drawing
     # This ensures the hand disappears and the complete result is visible for sufficient time
