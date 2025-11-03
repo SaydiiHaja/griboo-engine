@@ -14,6 +14,25 @@ Ce guide de 2800+ lignes couvre :
 - ✅ Workflows et meilleures pratiques
 - ✅ Guide de référence rapide
 
+**→ [ANIMATIONS_REFERENCE.md](ANIMATIONS_REFERENCE.md) - Référence complète des 73 animations et transitions**
+
+Ce guide couvre :
+- ✅ 31 animations d'entrée (entrance_animation)
+- ✅ 6 animations de sortie (exit_animation)
+- ✅ 29 transitions entre scènes
+- ✅ 7 modes d'animation
+- ✅ Correspondance avec VideoScribe/Doodly
+- ✅ Conseils et bonnes pratiques
+
+**→ [INTEGRATION_BACKEND_FRONTEND.md](INTEGRATION_BACKEND_FRONTEND.md) - Guide d'intégration API**
+
+Ce guide couvre :
+- ✅ Configuration JSON complète
+- ✅ Exemples d'API Backend (Flask/Python)
+- ✅ Exemples Frontend (HTML/JavaScript)
+- ✅ Validation de configuration
+- ✅ Exemples complets et cas d'usage
+
 **C'est LA ressource ultime pour exploiter whiteboard-cli au maximum ! 🚀**
 
 ## Fonctionnalités
@@ -42,7 +61,7 @@ Ce guide de 2800+ lignes couvre :
 - ✅ **Export multi-formats** - Support 1:1, 16:9, 9:16 en HD
 - ✅ **Filigrane (watermark)** - Ajout de logo/texte avec position et opacité personnalisables
 - ✅ **Support de plusieurs images avec combinaison automatique**
-- ✅ **Transitions entre slides** (fade, wipe, push, iris)
+- ✅ **🆕 73+ Animations et Transitions** - 31 animations d'entrée, 29 transitions de scènes, styles VideoScribe/Doodly (NOUVEAU!)
 - ✅ Personnalisation des paramètres (FPS, vitesse, grille)
 - ✅ Export JSON des données d'animation
 - ✅ Support de plusieurs formats d'image
