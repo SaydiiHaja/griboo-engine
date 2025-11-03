@@ -12,7 +12,12 @@ def parse_svg_path(path_data, sampling_rate=5):
     Détecte les discontinuités (pen lifts) entre segments non connectés
     """
     from svg.path import parse_path
-    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move, Close
+    from svg.path.path import (
+        Line, CubicBezier, QuadraticBezier, Arc, Move, Close
+    )
+    
+    # Tolerance for detecting disconnections between segments
+    DISCONNECTION_TOLERANCE = 1e-6
     
     points = []
     path = parse_path(path_data)
@@ -46,7 +51,7 @@ def parse_svg_path(path_data, sampling_rate=5):
         # Also check for spatial discontinuity from previous drawing segment
         if prev_segment_drew and prev_end_point is not None:
             distance = abs(segment_start - prev_end_point)
-            if distance > 1e-6:  # Small tolerance for floating point comparison
+            if distance > DISCONNECTION_TOLERANCE:
                 is_disconnected = True
         
         if isinstance(segment, Line):

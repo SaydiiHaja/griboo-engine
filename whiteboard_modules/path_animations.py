@@ -501,7 +501,9 @@ def draw_path_follow(
                     variables.drawn_frame[content_mask] = blended
         
         # Update previous point for next iteration
-        # Always update prev_point after drawing, even if current point had pen_up
+        # This must be done after drawing the path content (lines 414-501)
+        # but before hand positioning for this frame
+        # Always update prev_point, even if current point had pen_up
         # The pen_up only affects the line TO this point, not FROM this point
         prev_point = (px, py)
         
