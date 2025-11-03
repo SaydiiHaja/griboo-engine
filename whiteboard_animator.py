@@ -3252,7 +3252,27 @@ def draw_flood_fill(
         if (region_idx + 1) % 10 == 0:
             print(f"  Régions remplies: {region_idx + 1}/{len(regions)}")
     
-    print(f"  ✅ Flood fill terminé: {len(regions)} régions remplies")
+    # Write multiple final frames WITHOUT hand to show completed result
+    # This ensures the hand disappears and the complete result is visible for sufficient time
+    final_frame_without_hand = variables.drawn_frame.copy()
+    
+    # Apply watermark if specified
+    if variables.watermark_path:
+        final_frame_without_hand = apply_watermark(
+            final_frame_without_hand,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    # Write multiple final frames to ensure completion is visible
+    NUM_FINAL_FRAMES = 10  # Hold final result for ~0.33s at 30fps
+    for _ in range(NUM_FINAL_FRAMES):
+        variables.video_object.write(final_frame_without_hand)
+        variables.frames_written += 1
+    
+    print(f"  ✅ Flood fill terminé: {len(regions)} régions remplies, {NUM_FINAL_FRAMES} final frames written")
 
 
 def draw_coloriage(
@@ -3441,7 +3461,27 @@ def draw_coloriage(
             progress = (total_pixels_colored / len(pixel_coords)) * 100
             print(f"  Coloriage: {progress:.1f}% ({total_pixels_colored}/{len(pixel_coords)} pixels)")
     
-    print(f"  ✅ Coloriage terminé: {total_pixels_colored} pixels coloriés")
+    # Write multiple final frames WITHOUT hand to show completed result
+    # This ensures the hand disappears and the complete result is visible for sufficient time
+    final_frame_without_hand = variables.drawn_frame.copy()
+    
+    # Apply watermark if specified
+    if variables.watermark_path:
+        final_frame_without_hand = apply_watermark(
+            final_frame_without_hand,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    # Write multiple final frames to ensure completion is visible
+    NUM_FINAL_FRAMES = 10  # Hold final result for ~0.33s at 30fps
+    for _ in range(NUM_FINAL_FRAMES):
+        variables.video_object.write(final_frame_without_hand)
+        variables.frames_written += 1
+    
+    print(f"  ✅ Coloriage terminé: {total_pixels_colored} pixels coloriés, {NUM_FINAL_FRAMES} final frames written")
 
 
 def draw_eraser_zigzag(
@@ -3572,7 +3612,27 @@ def draw_eraser_zigzag(
             progress = (total_pixels_erased / len(pixel_coords)) * 100
             print(f"  Eraser: {progress:.1f}% ({total_pixels_erased}/{len(pixel_coords)} pixels)")
     
-    print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés")
+    # Write multiple final frames WITHOUT hand to show completed result
+    # This ensures the hand disappears and the complete result is visible for sufficient time
+    final_frame_without_hand = variables.drawn_frame.copy()
+    
+    # Apply watermark if specified
+    if variables.watermark_path:
+        final_frame_without_hand = apply_watermark(
+            final_frame_without_hand,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    # Write multiple final frames to ensure completion is visible
+    NUM_FINAL_FRAMES = 10  # Hold final result for ~0.33s at 30fps
+    for _ in range(NUM_FINAL_FRAMES):
+        variables.video_object.write(final_frame_without_hand)
+        variables.frames_written += 1
+    
+    print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés, {NUM_FINAL_FRAMES} final frames written")
 
 
 def extract_path_points(img_thresh, object_mask=None, sampling_rate=1):
