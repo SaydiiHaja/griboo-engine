@@ -4399,10 +4399,12 @@ def draw_path_follow(
                 drawn_points.add((lx, ly))
         
         # Update previous point for next iteration
-        # Always update prev_point to current point, even if current point had pen_up
-        # The pen_up marker only affects the line TO this point, not FROM this point
-        # The next point will check for its own pen_up marker to decide if it should connect
-        prev_point = (px, py)
+        # IMPORTANT: If current point has pen_up marker, reset prev_point to None
+        # This prevents drawing a line FROM this lifted point TO the next point
+        if idx in pen_up_markers:
+            prev_point = None  # Lift pen - next point starts a new segment
+        else:
+            prev_point = (px, py)  # Continue from this point
         
         # Add natural hand jitter
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
@@ -5782,10 +5784,10 @@ def draw_layered_whiteboard_animations(
                     path_config = layer.get('path_config', None)
                     
                     # For shape layers with polygon type, automatically use path_follow animation
-                    # if mode is 'draw' and shape has points
-                    if layer_type == 'shape' and layer_mode == 'draw':
+                    # if mode is 'draw' or 'path_follow' and shape has points
+                    if layer_type == 'shape' and layer_mode in ('draw', 'path_follow'):
                         shape_config = layer.get('shape_config', {})
-                        if shape_config.get('shape') == 'polygon' and 'points' in shape_config:
+                        if shape_config.get('shape') == 'polygon' and 'points' in shape_config and path_config is None:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
                             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
