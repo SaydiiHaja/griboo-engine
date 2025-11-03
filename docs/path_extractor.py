@@ -9,15 +9,46 @@ def parse_svg_path(path_data, sampling_rate=5):
     """
     Parse un path SVG et extrait les points.
     Supporte les commandes M, L, C, Q, A, H, V, Z
+    Détecte les discontinuités (pen lifts) entre segments non connectés
     """
     from svg.path import parse_path
-    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc
+    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move, Close
     
     points = []
     path = parse_path(path_data)
     
+    prev_segment_drew = False  # Track if previous segment actually drew something
+    prev_end_point = None  # Track the end point of the previous drawing segment
+    
     # Pour chaque segment du path
     for segment in path:
+        segment_start = segment.start
+        segment_end = segment.end
+        
+        # Move segments represent pen lifts - they don't draw anything
+        # Close segments close a path by drawing back to start, but may represent pen up after
+        if isinstance(segment, (Move, Close)):
+            # Don't draw anything for Move/Close, but mark that pen should be lifted
+            # before the next drawing segment
+            prev_segment_drew = False
+            if isinstance(segment, Close):
+                # Close connects back to start, so update prev_end_point
+                prev_end_point = segment_end
+            continue
+        
+        # Check if this is the first drawing segment after a pen lift
+        # This happens when:
+        # 1. This is the very first segment (prev_segment_drew is False from init)
+        # 2. Previous segment was a Move (prev_segment_drew was set to False)
+        # 3. There's a disconnection from previous drawing segment
+        is_disconnected = not prev_segment_drew
+        
+        # Also check for spatial discontinuity from previous drawing segment
+        if prev_segment_drew and prev_end_point is not None:
+            distance = abs(segment_start - prev_end_point)
+            if distance > 1e-6:  # Small tolerance for floating point comparison
+                is_disconnected = True
+        
         if isinstance(segment, Line):
             # Ligne droite: interpoler
             start = segment.start
@@ -26,7 +57,11 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
+                point_dict = {"x": int(point.real), "y": int(point.imag)}
+                # Mark the first point of a disconnected segment as pen_up
+                if i == 0 and is_disconnected:
+                    point_dict["pen_up"] = True
+                points.append(point_dict)
         
         elif isinstance(segment, (CubicBezier, QuadraticBezier)):
             # Courbe de Bézier: échantillonner
@@ -34,7 +69,11 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
+                point_dict = {"x": int(point.real), "y": int(point.imag)}
+                # Mark the first point of a disconnected segment as pen_up
+                if i == 0 and is_disconnected:
+                    point_dict["pen_up"] = True
+                points.append(point_dict)
         
         elif isinstance(segment, Arc):
             # Arc: échantillonner
@@ -42,7 +81,15 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
+                point_dict = {"x": int(point.real), "y": int(point.imag)}
+                # Mark the first point of a disconnected segment as pen_up
+                if i == 0 and is_disconnected:
+                    point_dict["pen_up"] = True
+                points.append(point_dict)
+        
+        # Mark that we drew something and update previous end point
+        prev_segment_drew = True
+        prev_end_point = segment_end
     
     return points
 
