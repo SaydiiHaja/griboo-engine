@@ -14,15 +14,32 @@ Ce guide de 2800+ lignes couvre :
 - ✅ Workflows et meilleures pratiques
 - ✅ Guide de référence rapide
 
-**→ [ANIMATIONS_REFERENCE.md](ANIMATIONS_REFERENCE.md) - Référence complète des 73 animations et transitions**
+**→ [ANIMATIONS_CATALOG.md](ANIMATIONS_CATALOG.md) - Catalogue complet de 100+ animations et effets (NOUVEAU! 🎨)**
 
-Ce guide couvre :
-- ✅ 31 animations d'entrée (entrance_animation)
-- ✅ 6 animations de sortie (exit_animation)
-- ✅ 29 transitions entre scènes
+Ce guide exhaustif couvre :
+- ✅ 40+ animations d'entrée (entrance_animation)
+- ✅ 13 animations de sortie (exit_animation)
+- ✅ 35+ transitions entre scènes
+- ✅ 12 fonctions d'easing avancées (bounce, elastic, back)
 - ✅ 7 modes d'animation
 - ✅ Correspondance avec VideoScribe/Doodly
-- ✅ Conseils et bonnes pratiques
+- ✅ Cas d'usage et recettes pratiques
+- ✅ Guide de référence rapide
+
+**→ [ANIMATIONS_QUICK_REFERENCE.md](ANIMATIONS_QUICK_REFERENCE.md) - Guide de référence rapide (NOUVEAU! ⚡)**
+
+Guide concis pour démarrer rapidement :
+- ✅ Listes des effets par catégorie
+- ✅ Sélection rapide par usage (professionnel, marketing, ludique, etc.)
+- ✅ Templates prêts à l'emploi
+- ✅ Paramètres recommandés
+- ✅ Astuces pro
+
+**→ [ANIMATIONS_REFERENCE.md](ANIMATIONS_REFERENCE.md) - Référence technique détaillée**
+
+Documentation technique originale :
+- ✅ Spécifications techniques
+- ✅ Exemples de code détaillés
 
 **→ [INTEGRATION_BACKEND_FRONTEND.md](INTEGRATION_BACKEND_FRONTEND.md) - Guide d'intégration API**
 
@@ -61,7 +78,7 @@ Ce guide couvre :
 - ✅ **Export multi-formats** - Support 1:1, 16:9, 9:16 en HD
 - ✅ **Filigrane (watermark)** - Ajout de logo/texte avec position et opacité personnalisables
 - ✅ **Support de plusieurs images avec combinaison automatique**
-- ✅ **🆕 73+ Animations et Transitions** - 31 animations d'entrée, 29 transitions de scènes, styles VideoScribe/Doodly (NOUVEAU!)
+- ✅ **🆕 100+ Animations et Effets** - 40+ animations d'entrée, 13 de sortie, 35+ transitions de scènes, 12 fonctions d'easing avancées, styles VideoScribe/Doodly (NOUVEAU! 🎨)
 - ✅ Personnalisation des paramètres (FPS, vitesse, grille)
 - ✅ Export JSON des données d'animation
 - ✅ Support de plusieurs formats d'image

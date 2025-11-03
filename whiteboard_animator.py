@@ -1530,6 +1530,15 @@ def easing_function(progress, easing_type='linear'):
             - 'ease_in_out': Slow start and end
             - 'ease_in_cubic': Stronger slow start
             - 'ease_out_cubic': Stronger slow end
+            - 'bounce_in': Bouncing effect at start
+            - 'bounce_out': Bouncing effect at end
+            - 'bounce_in_out': Bouncing effect at both ends
+            - 'elastic_in': Elastic effect at start
+            - 'elastic_out': Elastic effect at end
+            - 'elastic_in_out': Elastic effect at both ends
+            - 'back_in': Slight overshoot at start
+            - 'back_out': Slight overshoot at end
+            - 'back_in_out': Overshoot at both ends
     
     Returns:
         Eased progress value between 0.0 and 1.0
@@ -1555,6 +1564,107 @@ def easing_function(progress, easing_type='linear'):
         # Cubic ease out
         p = progress - 1
         return p * p * p + 1
+    elif easing_type == 'bounce_out':
+        # Bounce effect at end
+        if progress < (1 / 2.75):
+            return 7.5625 * progress * progress
+        elif progress < (2 / 2.75):
+            progress -= (1.5 / 2.75)
+            return 7.5625 * progress * progress + 0.75
+        elif progress < (2.5 / 2.75):
+            progress -= (2.25 / 2.75)
+            return 7.5625 * progress * progress + 0.9375
+        else:
+            progress -= (2.625 / 2.75)
+            return 7.5625 * progress * progress + 0.984375
+    elif easing_type == 'bounce_in':
+        # Bounce effect at start - direct implementation to avoid recursion
+        inv_progress = 1 - progress
+        if inv_progress < (1 / 2.75):
+            return 1 - (7.5625 * inv_progress * inv_progress)
+        elif inv_progress < (2 / 2.75):
+            inv_progress -= (1.5 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.75)
+        elif inv_progress < (2.5 / 2.75):
+            inv_progress -= (2.25 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.9375)
+        else:
+            inv_progress -= (2.625 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.984375)
+    elif easing_type == 'bounce_in_out':
+        # Bounce effect at both ends - direct implementation
+        if progress < 0.5:
+            # First half: bounce in
+            inv_progress = 1 - (progress * 2)
+            if inv_progress < (1 / 2.75):
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress))
+            elif inv_progress < (2 / 2.75):
+                inv_progress -= (1.5 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.75))
+            elif inv_progress < (2.5 / 2.75):
+                inv_progress -= (2.25 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.9375))
+            else:
+                inv_progress -= (2.625 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.984375))
+        else:
+            # Second half: bounce out
+            p = progress * 2 - 1
+            if p < (1 / 2.75):
+                return 0.5 + 0.5 * (7.5625 * p * p)
+            elif p < (2 / 2.75):
+                p -= (1.5 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.75)
+            elif p < (2.5 / 2.75):
+                p -= (2.25 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.9375)
+            else:
+                p -= (2.625 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.984375)
+    elif easing_type == 'elastic_out':
+        # Elastic effect at end
+        if progress == 0 or progress == 1:
+            return progress
+        p = 0.3
+        s = p / 4
+        return math.pow(2, -10 * progress) * math.sin((progress - s) * (2 * math.pi) / p) + 1
+    elif easing_type == 'elastic_in':
+        # Elastic effect at start
+        if progress == 0 or progress == 1:
+            return progress
+        p = 0.3
+        s = p / 4
+        progress -= 1
+        return -(math.pow(2, 10 * progress) * math.sin((progress - s) * (2 * math.pi) / p))
+    elif easing_type == 'elastic_in_out':
+        # Elastic effect at both ends
+        if progress == 0 or progress == 1:
+            return progress
+        progress *= 2
+        p = 0.45
+        s = p / 4
+        if progress < 1:
+            progress -= 1
+            return -0.5 * (math.pow(2, 10 * progress) * math.sin((progress - s) * (2 * math.pi) / p))
+        progress -= 1
+        return math.pow(2, -10 * progress) * math.sin((progress - s) * (2 * math.pi) / p) * 0.5 + 1
+    elif easing_type == 'back_in':
+        # Back ease in with overshoot
+        s = 1.70158
+        return progress * progress * ((s + 1) * progress - s)
+    elif easing_type == 'back_out':
+        # Back ease out with overshoot
+        s = 1.70158
+        progress -= 1
+        return progress * progress * ((s + 1) * progress + s) + 1
+    elif easing_type == 'back_in_out':
+        # Back ease in-out with overshoot
+        s = 1.70158 * 1.525
+        progress *= 2
+        if progress < 1:
+            return 0.5 * (progress * progress * ((s + 1) * progress - s))
+        progress -= 2
+        return 0.5 * (progress * progress * ((s + 1) * progress + s) + 2)
     else:
         return progress
 
@@ -2283,6 +2393,158 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
             result[y1:y1+reveal_h, x1:x1+reveal_w] = frame[y1:y1+reveal_h, x1:x1+reveal_w]
         return result
     
+    elif anim_type == 'bounce_in':
+        # Bounce in with elastic bounce effect
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        scale = 0.3 + 0.7 * bounce_progress  # Start small and bounce to full size
+        new_h, new_w = int(h * scale), int(w * scale)
+        
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            return result
+        return frame
+    
+    elif anim_type in ['rotate_in', 'spin_in']:
+        # Rotate in from center with zoom
+        h, w = frame.shape[:2]
+        angle = 360 * (1 - progress)  # Rotate from 360 to 0
+        scale = 0.1 + 0.9 * progress  # Zoom in while rotating
+        
+        # Calculate rotation matrix
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        
+        # Apply rotation
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h), 
+                                borderMode=cv2.BORDER_CONSTANT, 
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type in ['flip_in_x', 'flip_in_horizontal']:
+        # Flip in around horizontal axis (3D effect)
+        h, w = frame.shape[:2]
+        # Simulate 3D flip by scaling height
+        scale_y = progress
+        new_h = max(1, int(h * scale_y))
+        
+        if new_h > 0:
+            resized = cv2.resize(frame, (w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            result[y_offset:y_offset+new_h, :] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type in ['flip_in_y', 'flip_in_vertical']:
+        # Flip in around vertical axis (3D effect)
+        h, w = frame.shape[:2]
+        # Simulate 3D flip by scaling width
+        scale_x = progress
+        new_w = max(1, int(w * scale_x))
+        
+        if new_w > 0:
+            resized = cv2.resize(frame, (new_w, h))
+            result = np.ones_like(frame) * 255
+            x_offset = (w - new_w) // 2
+            result[:, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'scale_pulse':
+        # Pulse/heartbeat scale effect
+        pulse_progress = easing_function(raw_progress, 'ease_in_out')
+        # Create a pulse: small -> large -> normal
+        if pulse_progress < 0.5:
+            scale = 0.5 + 1.0 * (pulse_progress * 2)  # 0.5 to 1.5
+        else:
+            scale = 1.5 - 0.5 * ((pulse_progress - 0.5) * 2)  # 1.5 to 1.0
+        
+        h, w = frame.shape[:2]
+        new_h, new_w = int(h * scale), int(w * scale)
+        
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            
+            if scale <= 1.0:
+                # Scaling down
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                # Scaling up - crop
+                y_src = (new_h - h) // 2
+                x_src = (new_w - w) // 2
+                result = resized[y_src:y_src+h, x_src:x_src+w]
+            return result
+        return frame
+    
+    elif anim_type in ['blur_in', 'focus_in']:
+        # Blur to focus effect
+        blur_amount = int(50 * (1 - progress))
+        if blur_amount > 1:
+            # Make blur_amount odd
+            if blur_amount % 2 == 0:
+                blur_amount += 1
+            blurred = cv2.GaussianBlur(frame, (blur_amount, blur_amount), 0)
+            # Blend between blurred and sharp
+            result = cv2.addWeighted(blurred, 1 - progress, frame, progress, 0)
+            return result
+        return frame
+    
+    elif anim_type == 'elastic_in':
+        # Elastic bounce effect (overshoot)
+        elastic_progress = easing_function(raw_progress, 'elastic_out')
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * elastic_progress
+        new_h, new_w = int(h * scale), int(w * scale)
+        
+        if new_h > 0 and new_w > 0 and scale <= 2.0:  # Limit max scale
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            
+            # Handle both shrinking and overshooting
+            if new_h <= h and new_w <= w:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                # Crop if overshooting
+                y_src = max(0, (new_h - h) // 2)
+                x_src = max(0, (new_w - w) // 2)
+                y_end = min(y_src + h, new_h)
+                x_end = min(x_src + w, new_w)
+                cropped = resized[y_src:y_end, x_src:x_end]
+                h_crop, w_crop = cropped.shape[:2]
+                result[:h_crop, :w_crop] = cropped
+            return result
+        return frame
+    
+    elif anim_type == 'back_in':
+        # Back in with overshoot
+        back_progress = easing_function(raw_progress, 'back_out')
+        h, w = frame.shape[:2]
+        # Slide from left with overshoot
+        offset = int(w * (1 - back_progress))
+        result = np.ones_like(frame) * 255
+        
+        if back_progress <= 1.0:
+            # Normal slide
+            if offset < w and offset >= 0:
+                result[:, offset:] = frame[:, :w-offset]
+            elif offset < 0:
+                # Overshoot - show part that went past
+                result[:, :w+offset] = frame[:, -offset:]
+        else:
+            # If somehow progress > 1, just show full frame
+            result = frame
+        return result
+    
     return frame
 
 
@@ -2377,6 +2639,119 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         if y2 <= new_h and x2 <= new_w:
             result = resized[y1:y2, x1:x2]
         return result
+    
+    elif anim_type == 'bounce_out':
+        # Bounce out with elastic effect
+        bounce_progress = easing_function(raw_progress, 'bounce_in')
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.7 * bounce_progress  # Shrink with bounce
+        new_h, new_w = int(h * scale), int(w * scale)
+        
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type in ['rotate_out', 'spin_out']:
+        # Rotate out to center with zoom
+        h, w = frame.shape[:2]
+        angle = 360 * progress  # Rotate from 0 to 360
+        scale = 1.0 - 0.9 * progress  # Zoom out while rotating
+        
+        if scale > 0:
+            # Calculate rotation matrix
+            center = (w // 2, h // 2)
+            rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+            
+            # Apply rotation
+            result = cv2.warpAffine(frame, rotation_matrix, (w, h), 
+                                    borderMode=cv2.BORDER_CONSTANT, 
+                                    borderValue=(255, 255, 255))
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type in ['flip_out_x', 'flip_out_horizontal']:
+        # Flip out around horizontal axis (3D effect)
+        h, w = frame.shape[:2]
+        scale_y = 1.0 - progress
+        new_h = max(1, int(h * scale_y))
+        
+        if new_h > 0:
+            resized = cv2.resize(frame, (w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            result[y_offset:y_offset+new_h, :] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type in ['flip_out_y', 'flip_out_vertical']:
+        # Flip out around vertical axis (3D effect)
+        h, w = frame.shape[:2]
+        scale_x = 1.0 - progress
+        new_w = max(1, int(w * scale_x))
+        
+        if new_w > 0:
+            resized = cv2.resize(frame, (new_w, h))
+            result = np.ones_like(frame) * 255
+            x_offset = (w - new_w) // 2
+            result[:, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'scale_out':
+        # Simple scale down and fade out
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.8 * progress  # Shrink to 20% size
+        new_h, new_w = int(h * scale), int(w * scale)
+        
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            
+            # Also fade to white
+            white = np.ones_like(frame) * 255
+            result = cv2.addWeighted(result, 1 - progress * 0.5, white, progress * 0.5, 0)
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type in ['blur_out', 'focus_out']:
+        # Focus to blur effect
+        blur_amount = int(50 * progress)
+        if blur_amount > 1:
+            # Make blur_amount odd
+            if blur_amount % 2 == 0:
+                blur_amount += 1
+            blurred = cv2.GaussianBlur(frame, (blur_amount, blur_amount), 0)
+            
+            # Also fade to white while blurring
+            white = np.ones_like(frame) * 255
+            result = cv2.addWeighted(blurred, 1 - progress * 0.5, white, progress * 0.5, 0)
+            return result
+        return frame
+    
+    elif anim_type == 'elastic_out':
+        # Elastic bounce effect on exit
+        elastic_progress = easing_function(raw_progress, 'elastic_in')
+        h, w = frame.shape[:2]
+        scale = 1.0 - elastic_progress
+        
+        if scale > 0 and scale <= 2.0:
+            new_h, new_w = int(h * scale), int(w * scale)
+            if new_h > 0 and new_w > 0:
+                resized = cv2.resize(frame, (new_w, new_h))
+                result = np.ones_like(frame) * 255
+                y_offset = (h - new_h) // 2
+                x_offset = (w - new_w) // 2
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+                return result
+        return np.ones_like(frame) * 255
     
     return frame
 
@@ -7717,6 +8092,154 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             
             # frame2 slides in from right
             frame[:, width-offset:] = frame2[:, :offset]
+            transition_frames.append(frame)
+    
+    elif transition_type == 'crossfade_blur':
+        # Crossfade with blur effect
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            # Blur both frames progressively
+            blur_amount = int(20 * (1 - abs(progress - 0.5) * 2))  # Max blur at 0.5
+            if blur_amount > 1:
+                if blur_amount % 2 == 0:
+                    blur_amount += 1
+                blurred1 = cv2.GaussianBlur(frame1, (blur_amount, blur_amount), 0)
+                blurred2 = cv2.GaussianBlur(frame2, (blur_amount, blur_amount), 0)
+            else:
+                blurred1 = frame1
+                blurred2 = frame2
+            
+            # Crossfade between blurred frames
+            blended = cv2.addWeighted(blurred1, 1 - progress, blurred2, progress, 0)
+            transition_frames.append(blended)
+    
+    elif transition_type in ['dissolve', 'morph']:
+        # Dissolve/morph effect - simple crossfade with slight zoom
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            # Slight zoom effect on frame1 (zoom out)
+            scale1 = 1.0 + 0.1 * progress
+            new_h1, new_w1 = int(height * scale1), int(width * scale1)
+            if new_h1 > 0 and new_w1 > 0:
+                resized1 = cv2.resize(frame1, (new_w1, new_h1))
+                y1 = (new_h1 - height) // 2
+                x1 = (new_w1 - width) // 2
+                cropped1 = resized1[y1:y1+height, x1:x1+width]
+            else:
+                cropped1 = frame1
+            
+            # Slight zoom effect on frame2 (zoom in from larger)
+            scale2 = 1.1 - 0.1 * progress
+            new_h2, new_w2 = int(height * scale2), int(width * scale2)
+            if new_h2 > 0 and new_w2 > 0:
+                resized2 = cv2.resize(frame2, (new_w2, new_h2))
+                result2 = np.ones((height, width, 3), dtype=np.uint8) * 255
+                y2 = (height - new_h2) // 2
+                x2 = (width - new_w2) // 2
+                result2[y2:y2+new_h2, x2:x2+new_w2] = resized2
+                cropped2 = result2
+            else:
+                cropped2 = frame2
+            
+            # Crossfade
+            blended = cv2.addWeighted(cropped1, 1 - progress, cropped2, progress, 0)
+            transition_frames.append(blended)
+    
+    elif transition_type in ['box_in', 'box_out']:
+        # Box transition - rectangle grows/shrinks
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            if transition_type == 'box_in':
+                # Box grows from center
+                box_w = int(width * progress)
+                box_h = int(height * progress)
+            else:
+                # Box shrinks to center
+                box_w = int(width * (1 - progress))
+                box_h = int(height * (1 - progress))
+            
+            x1 = (width - box_w) // 2
+            y1 = (height - box_h) // 2
+            
+            frame = frame1.copy()
+            if box_w > 0 and box_h > 0:
+                frame[y1:y1+box_h, x1:x1+box_w] = frame2[y1:y1+box_h, x1:x1+box_w]
+            transition_frames.append(frame)
+    
+    elif transition_type == 'diagonal_wipe':
+        # Diagonal wipe from top-left to bottom-right (optimized with numpy)
+        height, width = frame1.shape[:2]
+        
+        # Pre-compute diagonal mask grid (only once)
+        y_coords, x_coords = np.ogrid[:height, :width]
+        diagonal_grid = (x_coords + y_coords) / (width + height)
+        
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            # Create mask using vectorized operations
+            mask = (diagonal_grid < progress).astype(np.uint8)
+            mask_3ch = np.stack([mask, mask, mask], axis=2)
+            
+            # Apply mask efficiently
+            frame = np.where(mask_3ch, frame2, frame1)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['rotate_transition', 'spin_transition']:
+        # Rotate transition - frame1 rotates away, frame2 rotates in
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            if progress < 0.5:
+                # Rotate frame1 out
+                angle = 90 * (progress * 2)  # 0 to 90 degrees
+                scale = 1.0 - 0.5 * (progress * 2)  # 1.0 to 0.5
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                frame = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                      borderMode=cv2.BORDER_CONSTANT,
+                                      borderValue=(255, 255, 255))
+            else:
+                # Rotate frame2 in
+                local_progress = (progress - 0.5) * 2
+                angle = -90 + 90 * local_progress  # -90 to 0 degrees
+                scale = 0.5 + 0.5 * local_progress  # 0.5 to 1.0
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                frame = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                      borderMode=cv2.BORDER_CONSTANT,
+                                      borderValue=(255, 255, 255))
+            
+            transition_frames.append(frame)
+    
+    elif transition_type in ['clock_wipe', 'radial_wipe']:
+        # Clock/radial wipe - wipe in a circular pattern (optimized with numpy)
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        
+        # Pre-compute angle grid (only once)
+        y_coords, x_coords = np.ogrid[:height, :width]
+        dx = x_coords - center[0]
+        dy = y_coords - center[1]
+        angle_grid = (np.arctan2(dy, dx) * 180 / np.pi + 90) % 360
+        
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            angle_end = 360 * progress
+            
+            # Create mask using vectorized operations
+            mask = (angle_grid < angle_end).astype(np.uint8) * 255
+            mask_3ch = np.stack([mask, mask, mask], axis=2)
+            
+            # Apply mask efficiently
+            frame = np.where(mask_3ch == 255, frame2, frame1)
             transition_frames.append(frame)
     
     return transition_frames
