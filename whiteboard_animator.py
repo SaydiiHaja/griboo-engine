@@ -5784,10 +5784,10 @@ def draw_layered_whiteboard_animations(
                     path_config = layer.get('path_config', None)
                     
                     # For shape layers with polygon type, automatically use path_follow animation
-                    # if mode is 'draw' and shape has points
-                    if layer_type == 'shape' and layer_mode == 'draw':
+                    # if mode is 'draw' or 'path_follow' and shape has points
+                    if layer_type == 'shape' and (layer_mode == 'draw' or layer_mode == 'path_follow'):
                         shape_config = layer.get('shape_config', {})
-                        if shape_config.get('shape') == 'polygon' and 'points' in shape_config:
+                        if shape_config.get('shape') == 'polygon' and 'points' in shape_config and not path_config:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
                             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
@@ -5798,7 +5798,7 @@ def draw_layered_whiteboard_animations(
                                 # Convert from 2D array format [[x, y], ...]
                                 path_config = [{'x': int(p[0]), 'y': int(p[1])} for p in polygon_points]
                             layer_mode = 'path_follow'  # Switch to path_follow mode
-                            print(f"    🔄 Utilisation automatique de path_follow pour polygon avec {len(path_config)} points")
+                            print(f"    🔄 Utilisation automatique de path_config pour polygon avec {len(path_config)} points")
                     
                     # For image layers with path_config, automatically use path_follow animation
                     # if mode is 'draw' (similar to shape layers)
