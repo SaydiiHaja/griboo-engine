@@ -4570,6 +4570,13 @@ def draw_layered_whiteboard_animations(
                         # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
                         source_width = layer.get('source_width', variables.resize_wd)
                         source_height = layer.get('source_height', variables.resize_ht)
+                        
+                        # Validate source dimensions to prevent division by zero
+                        if source_width <= 0 or source_height <= 0:
+                            print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                            source_width = variables.resize_wd
+                            source_height = variables.resize_ht
+                        
                         scale_x = variables.resize_wd / source_width
                         scale_y = variables.resize_ht / source_height
                         
@@ -4759,6 +4766,13 @@ def draw_layered_whiteboard_animations(
                                 # Calculate scaling factors for position adaptation if source dimensions are specified
                                 source_width = layer.get('source_width', variables.resize_wd)
                                 source_height = layer.get('source_height', variables.resize_ht)
+                                
+                                # Validate source dimensions to prevent division by zero
+                                if source_width <= 0 or source_height <= 0:
+                                    print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                                    source_width = variables.resize_wd
+                                    source_height = variables.resize_ht
+                                
                                 scale_x = variables.resize_wd / source_width
                                 scale_y = variables.resize_ht / source_height
                                 

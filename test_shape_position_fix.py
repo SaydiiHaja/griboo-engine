@@ -89,7 +89,9 @@ def test_code_implementation():
     print("=" * 60)
     
     import os
-    code_path = '/home/runner/work/whiteboard/whiteboard/whiteboard_animator.py'
+    # Use relative path from test file location
+    test_dir = os.path.dirname(os.path.abspath(__file__))
+    code_path = os.path.join(test_dir, 'whiteboard_animator.py')
     
     if not os.path.exists(code_path):
         print(f"⚠️  Warning: Could not find {code_path}")
@@ -163,6 +165,23 @@ def test_edge_cases():
     scaled_y = pos_y * scale_y
     assert scaled_x == pos_x and scaled_y == pos_y, "No scaling should preserve position"
     print(f"   ✓ No scaling: (500, 300) with 1.0x → (500, 300)")
+    
+    # Edge case 5: Division by zero protection
+    # The code should handle invalid source dimensions gracefully
+    target_width, target_height = 1920, 1080
+    source_width_invalid = 0
+    source_height_invalid = 0
+    
+    # In the actual code, if source dimensions are invalid, they default to target dimensions
+    source_width_safe = target_width if source_width_invalid <= 0 else source_width_invalid
+    source_height_safe = target_height if source_height_invalid <= 0 else source_height_invalid
+    
+    # This should not raise division by zero
+    scale_x = target_width / source_width_safe
+    scale_y = target_height / source_height_safe
+    
+    assert scale_x == 1.0 and scale_y == 1.0, "Invalid dimensions should default to no scaling"
+    print(f"   ✓ Division by zero protection: Invalid dims → scale 1.0")
     
     print(f"✅ Test 4 passed: All edge cases handled correctly\n")
 

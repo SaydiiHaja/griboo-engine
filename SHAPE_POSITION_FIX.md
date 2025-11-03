@@ -21,7 +21,7 @@ When shapes were defined with `source_width`/`source_height` (editor resolution)
 ```
 ┌──────────────────────────────────────────┐
 │                 Shape ●                  │  Wrong: Still at (800, 20)
-│                                          │  Should be at (1922, 48)
+│                                          │  Should be at (1920, 48)
 │                                          │
 │                                          │
 └──────────────────────────────────────────┘
@@ -30,7 +30,7 @@ When shapes were defined with `source_width`/`source_height` (editor resolution)
 **Video Output AFTER Fix (1920x1080):**
 ```
 ┌──────────────────────────────────────────┐
-│                                   Shape ●│  Correct: Now at (1922, 48)
+│                                   Shape ●│  Correct: Now at (1920, 48)
 │                                          │  Matches editor proportionally
 │                                          │
 │                                          │
