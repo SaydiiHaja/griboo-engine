@@ -2015,6 +2015,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     
     anim_type = animation_config.get('type', 'fade_in')
     # Improved default duration: 1.0s instead of 0.5s for smoother, less aggressive animations
+    # Note: This is backward compatible - configs with explicit 'duration' values will use those values
     duration = animation_config.get('duration', 1.0)
     anim_frames = int(duration * frame_rate)
     
@@ -2023,8 +2024,8 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     
     # Use raw progress for calculations
     raw_progress = frame_index / anim_frames
-    # Apply ease_in_out for most animations (smoother motion)
-    # Some animations override this with their own easing
+    # Apply ease_in_out for smoother motion (creates natural acceleration/deceleration)
+    # Note: Linear animations (pop, appear) are handled separately and don't use this easing
     progress = easing_function(raw_progress, 'ease_in_out')
     
     if anim_type == 'fade_in':
@@ -8615,7 +8616,7 @@ def main():
         '--transition-duration',
         type=float,
         default=0.7,
-        help="Durée de la transition en secondes (par défaut: 0.7). Utilisez 0.8-1.0s pour des transitions plus douces."
+        help="Durée de la transition en secondes (par défaut: 0.7). Voir ANIMATION_TIMING_IMPROVEMENTS.md pour des recommandations détaillées."
     )
     
     parser.add_argument(
