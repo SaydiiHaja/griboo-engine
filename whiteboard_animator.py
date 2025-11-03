@@ -3658,7 +3658,7 @@ def draw_path_follow(
                 print(f"  🎨 Path follow mode: using predefined path points from config (array format)...")
                 path_points = []
                 for i, p in enumerate(path_config):
-                    path_points.append((p['x'], p['y']))
+                    path_points.append((int(p['x']), int(p['y'])))
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
@@ -3670,7 +3670,7 @@ def draw_path_follow(
                 print(f"  🎨 Path follow mode: using predefined path points from config (object format)...")
                 path_points = []
                 for i, p in enumerate(path_config['points']):
-                    path_points.append((p['x'], p['y']))
+                    path_points.append((int(p['x']), int(p['y'])))
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
