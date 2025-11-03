@@ -1,269 +1,140 @@
-""""""
+"""
+Shape Rendering Module
 
-Shape Rendering ModuleShape rendering functions for whiteboard animator.
+Shape rendering functions for whiteboard animator.
 
+Contains all shape-related functions extracted from whiteboard_animator.py for modularity.
 
-
-Contains all shape-related functions extracted from whiteboard_animator.py for modularity.This module contains functions for:
-
-"""- Shape configuration scaling
-
-import numpy as np- Rendering geometric shapes (circles, rectangles, triangles, polygons, lines, arrows)
-
-import cv2- Progressive arrow drawing
-
+This module contains functions for:
+- Shape configuration scaling
+- Rendering geometric shapes (circles, rectangles, triangles, polygons, lines, arrows)
+- Progressive arrow drawing
 """
 
+import cv2
+import numpy as np
+
+
+def scale_shape_config(shape_config, scale_x, scale_y):
+    """Scale shape configuration properties for resolution adaptation.
+    
+    Args:
+        shape_config: Shape configuration dictionary to scale
+        scale_x: Horizontal scale factor
+        scale_y: Vertical scale factor
+        
+    Returns:
+        Scaled copy of shape_config
+    """
+    # Create a copy to avoid modifying the original
+    scaled_config = shape_config.copy()
+    
+    # Scale polygon points
+    if scaled_config.get('shape') == 'polygon' and 'points' in scaled_config:
+        points = scaled_config['points']
+        
+        # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
+        # Validate format before scaling
+        if points:
+            if isinstance(points[0], dict) and 'x' in points[0] and 'y' in points[0]:
+                scaled_config['points'] = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
+            elif isinstance(points[0], (list, tuple)) and len(points[0]) >= 2:
+                scaled_config['points'] = [[p[0] * scale_x, p[1] * scale_y] for p in points]
+            else:
+                print(f"    ⚠️ Warning: Cannot scale polygon points - unexpected format")
+    
+    # Scale position if present in shape_config
+    if 'position' in scaled_config:
+        pos = scaled_config['position']
+        scaled_config['position'] = {
+            'x': pos.get('x', 0) * scale_x,
+            'y': pos.get('y', 0) * scale_y
+        }
+    
+    # Scale size/dimensions
+    if 'size' in scaled_config:
+        scaled_config['size'] = scaled_config['size'] * min(scale_x, scale_y)
+    if 'width' in scaled_config:
+        scaled_config['width'] = scaled_config['width'] * scale_x
+    if 'height' in scaled_config:
+        scaled_config['height'] = scaled_config['height'] * scale_y
+    
+    # Scale line/arrow coordinates
+    if 'start' in scaled_config:
+        start = scaled_config['start']
+        if isinstance(start, (list, tuple)) and len(start) == 2:
+            scaled_config['start'] = [start[0] * scale_x, start[1] * scale_y]
+    if 'end' in scaled_config:
+        end = scaled_config['end']
+        if isinstance(end, (list, tuple)) and len(end) == 2:
+            scaled_config['end'] = [end[0] * scale_x, end[1] * scale_y]
+    
+    # Scale arrow head size
+    if 'arrow_size' in scaled_config:
+        scaled_config['arrow_size'] = scaled_config['arrow_size'] * min(scale_x, scale_y)
+    
+    return scaled_config
+
+
 def render_shape_to_image(shape_config, target_width, target_height):
-
-    """Render geometric shapes to an image using OpenCV.import cv2
-
-    Args:import numpy as np
-
-        shape_config: Dictionary with shape configuration
-
-        target_width: Canvas width
-
-        target_height: Canvas heightdef scale_shape_config(shape_config, scale_x, scale_y):
-
-    Returns:    """Scale shape configuration properties for resolution adaptation.
-
-        numpy array (BGR format) with rendered shape on white background    
-
-    """    Args:
-
-    img = np.ones((target_height, target_width, 3), dtype=np.uint8) * 255        shape_config: Shape configuration dictionary to scale
-
-    def parse_color(color_value):        scale_x: Horizontal scale factor
-
-        if isinstance(color_value, str) and color_value.startswith('#'):        scale_y: Vertical scale factor
-
-            hex_color = color_value.lstrip('#')        
-
-            rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))    Returns:
-
-            return (rgb[2], rgb[1], rgb[0])        Scaled copy of shape_config
-
-        elif isinstance(color_value, (list, tuple)) and len(color_value) == 3:    """
-
-            return (color_value[2], color_value[1], color_value[0])    # Create a copy to avoid modifying the original
-
-        return color_value    scaled_config = shape_config.copy()
-
-    shape_type = shape_config.get('shape', 'circle')    
-
-    color = parse_color(shape_config.get('color', (0, 0, 0)))    # Scale polygon points
-
-    fill_color = shape_config.get('fill_color', None)    if scaled_config.get('shape') == 'polygon' and 'points' in scaled_config:
-
-    if fill_color:        points = scaled_config['points']
-
-        fill_color = parse_color(fill_color)        
-
-    stroke_width = shape_config.get('stroke_width', 2)        # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
-
-    position = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})        # Validate format before scaling
-
-    size = shape_config.get('size', 100)        if points:
-
-    x = int(position.get('x', target_width // 2))            if isinstance(points[0], dict) and 'x' in points[0] and 'y' in points[0]:
-
-    y = int(position.get('y', target_height // 2))                scaled_config['points'] = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
-
-    if shape_type == 'circle':            elif isinstance(points[0], (list, tuple)) and len(points[0]) >= 2:
-
-        radius = int(size)                scaled_config['points'] = [[p[0] * scale_x, p[1] * scale_y] for p in points]
-
-        if fill_color:            else:
-
-            cv2.circle(img, (x, y), radius, fill_color, -1)                print(f"    ⚠️ Warning: Cannot scale polygon points - unexpected format")
-
-        cv2.circle(img, (x, y), radius, color, stroke_width)    
-
-    elif shape_type == 'rectangle':    # Scale position if present in shape_config
-
-        width = shape_config.get('width', size)    if 'position' in scaled_config:
-
-        height = shape_config.get('height', size)        pos = scaled_config['position']
-
-        x1 = int(x - width // 2)        scaled_config['position'] = {
-
-        y1 = int(y - height // 2)            'x': pos.get('x', 0) * scale_x,
-
-        x2 = int(x + width // 2)            'y': pos.get('y', 0) * scale_y
-
-        y2 = int(y + height // 2)        }
-
-        if fill_color:    
-
-            cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1)    # Scale size/dimensions
-
-        cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width)    if 'size' in scaled_config:
-
-    elif shape_type == 'triangle':        scaled_config['size'] = scaled_config['size'] * min(scale_x, scale_y)
-
-        SQRT_3_OVER_2 = 0.866025403784    if 'width' in scaled_config:
-
-        h = int(size * SQRT_3_OVER_2)        scaled_config['width'] = scaled_config['width'] * scale_x
-
-        pts = np.array([    if 'height' in scaled_config:
-
-            [x, y - int(2*h/3)],        scaled_config['height'] = scaled_config['height'] * scale_y
-
-            [x - int(size/2), y + int(h/3)],    
-
-            [x + int(size/2), y + int(h/3)]    # Scale line/arrow coordinates
-
-        ], np.int32)    if 'start' in scaled_config:
-
-        if fill_color:        start = scaled_config['start']
-
-            cv2.fillPoly(img, [pts], fill_color)        if isinstance(start, (list, tuple)) and len(start) == 2:
-
-        cv2.polylines(img, [pts], isClosed=True, color=color, thickness=stroke_width)            scaled_config['start'] = [start[0] * scale_x, start[1] * scale_y]
-
-    elif shape_type == 'polygon':    if 'end' in scaled_config:
-
-        points = shape_config.get('points', [])        end = scaled_config['end']
-
-        pts = np.array(points, np.int32)        if isinstance(end, (list, tuple)) and len(end) == 2:
-
-        if fill_color:            scaled_config['end'] = [end[0] * scale_x, end[1] * scale_y]
-
-            cv2.fillPoly(img, [pts], fill_color)    
-
-        cv2.polylines(img, [pts], isClosed=True, color=color, thickness=stroke_width)    # Scale arrow head size
-
-    elif shape_type == 'line':    if 'arrow_size' in scaled_config:
-
-        start = shape_config.get('start', [x, y])        scaled_config['arrow_size'] = scaled_config['arrow_size'] * min(scale_x, scale_y)
-
-        end = shape_config.get('end', [x+size, y])    
-
-        cv2.line(img, tuple(start), tuple(end), color, stroke_width)    return scaled_config
-
-    elif shape_type == 'arrow':
-
-        start = shape_config.get('start', [x, y])
-
-        end = shape_config.get('end', [x+size, y])def render_shape_to_image(shape_config, target_width, target_height):
-
-        arrow_size = shape_config.get('arrow_size', 20)    """Render geometric shapes to an image using OpenCV.
-
-        cv2.line(img, tuple(start), tuple(end), color, stroke_width)    
-
-        angle = np.arctan2(end[1] - start[1], end[0] - start[0])    Args:
-
-        arrow_angle = np.pi / 6        shape_config: Dictionary with shape configuration:
-
-        p1 = (            - shape: Shape type ("circle", "rectangle", "triangle", "polygon", "line", "arrow")
-
-            int(end[0] - arrow_size * np.cos(angle - arrow_angle)),            - color: Shape color as RGB tuple or hex string (default: (0, 0, 0) black)
-
-            int(end[1] - arrow_size * np.sin(angle - arrow_angle))            - fill_color: Fill color as RGB tuple or hex string (default: None - no fill)
-
-        )            - stroke_width: Line thickness in pixels (default: 2)
-
-        p2 = (            - position: Dict with x, y for shape center/start (default: canvas center)
-
-            int(end[0] - arrow_size * np.cos(angle + arrow_angle)),            - size: Size parameter (radius for circle, width/height for rectangle, etc.)
-
-            int(end[1] - arrow_size * np.sin(angle + arrow_angle))            - width: Width for rectangle (alternative to size)
-
-        )            - height: Height for rectangle (alternative to size)
-
-        cv2.line(img, end, p1, color, stroke_width)            - points: List of points for polygon [[x1, y1], [x2, y2], ...]
-
-        cv2.line(img, end, p2, color, stroke_width)            - start: Start point for line/arrow [x, y]
-
-    return img            - end: End point for line/arrow [x, y]
-
+    """Render geometric shapes to an image using OpenCV.
+    
+    Args:
+        shape_config: Dictionary with shape configuration:
+            - shape: Shape type ("circle", "rectangle", "triangle", "polygon", "line", "arrow")
+            - color: Shape color as RGB tuple or hex string (default: (0, 0, 0) black)
+            - fill_color: Fill color as RGB tuple or hex string (default: None - no fill)
+            - stroke_width: Line thickness in pixels (default: 2)
+            - position: Dict with x, y for shape center/start (default: canvas center)
+            - size: Size parameter (radius for circle, width/height for rectangle, etc.)
+            - width: Width for rectangle (alternative to size)
+            - height: Height for rectangle (alternative to size)
+            - points: List of points for polygon [[x1, y1], [x2, y2], ...]
+            - start: Start point for line/arrow [x, y]
+            - end: End point for line/arrow [x, y]
             - arrow_size: Arrow head size for arrow type (default: 20)
-
-def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_height):        target_width: Canvas width
-
-    """Draw an arrow progressively from start to a point along the path."""        target_height: Canvas height
-
-    result = canvas.copy()        
-
-    if progress <= 0:    Returns:
-
-        return result        numpy array (BGR format) with rendered shape on white background
-
-    start = arrow_config.get('start', [100, 100])    """
-
-    end = arrow_config.get('end', [700, 100])    # Create a white canvas
-
-    color = arrow_config.get('color', (0, 0, 0))    img = np.ones((target_height, target_width, 3), dtype=np.uint8) * 255
-
-    fill_color = arrow_config.get('fill_color', None)    
-
-    stroke_width = arrow_config.get('stroke_width', 2)    # Helper function to convert hex color to BGR
-
-    arrow_size = arrow_config.get('arrow_size', 20)    def parse_color(color_value):
-
-    def hex_to_bgr(hex_color):        if isinstance(color_value, str) and color_value.startswith('#'):
-
-        if isinstance(hex_color, str) and hex_color.startswith('#'):            # Convert hex to RGB then to BGR
-
-            rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))            hex_color = color_value.lstrip('#')
-
-            return (rgb[2], rgb[1], rgb[0])            rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
-
-        elif isinstance(hex_color, (list, tuple)) and len(hex_color) == 3:            return (rgb[2], rgb[1], rgb[0])  # BGR for OpenCV
-
-            return (hex_color[2], hex_color[1], hex_color[0])        elif isinstance(color_value, (list, tuple)) and len(color_value) == 3:
-
-        return hex_color            # Assume RGB, convert to BGR
-
-    color = hex_to_bgr(color)            return (color_value[2], color_value[1], color_value[0])
-
-    if fill_color:        return color_value
-
-        fill_color = hex_to_bgr(fill_color)    
-
-    pt1 = (int(start[0]), int(start[1]))    # Extract configuration
-
-    current_x = start[0] + progress * (end[0] - start[0])    shape_type = shape_config.get('shape', 'circle')
-
-    current_y = start[1] + progress * (end[1] - start[1])    color = parse_color(shape_config.get('color', (0, 0, 0)))
-
-    pt_current = (int(current_x), int(current_y))    fill_color = shape_config.get('fill_color', None)
-
-    cv2.line(result, pt1, pt_current, color, stroke_width)    if fill_color:
-
-    if progress >= 0.8:        fill_color = parse_color(fill_color)
-
-        head_progress = (progress - 0.8) / 0.2    stroke_width = shape_config.get('stroke_width', 2)
-
-        pt2 = (int(end[0]), int(end[1]))    position = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})
-
-        angle = np.arctan2(end[1] - start[1], end[0] - start[0])    size = shape_config.get('size', 100)
-
-        arrow_angle = np.pi / 6    
-
-        p1 = (    # Extract position
-
-            int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),    x = int(position.get('x', target_width // 2))
-
-            int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))    y = int(position.get('y', target_height // 2))
-
-        )    
-
-        p2 = (    # Draw based on shape type
-
-            int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),    if shape_type == 'circle':
-
-            int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))        radius = int(size)
-
-        )        if fill_color:
-
-        cv2.line(result, pt2, p1, color, stroke_width)            cv2.circle(img, (x, y), radius, fill_color, -1)
-
-        cv2.line(result, pt2, p2, color, stroke_width)        cv2.circle(img, (x, y), radius, color, stroke_width)
-
-    return result    
-
+        target_width: Canvas width
+        target_height: Canvas height
+        
+    Returns:
+        numpy array (BGR format) with rendered shape on white background
+    """
+    # Create a white canvas
+    img = np.ones((target_height, target_width, 3), dtype=np.uint8) * 255
+    
+    # Helper function to convert hex color to BGR
+    def parse_color(color_value):
+        if isinstance(color_value, str) and color_value.startswith('#'):
+            # Convert hex to RGB then to BGR
+            hex_color = color_value.lstrip('#')
+            rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+            return (rgb[2], rgb[1], rgb[0])  # BGR for OpenCV
+        elif isinstance(color_value, (list, tuple)) and len(color_value) == 3:
+            # Assume RGB, convert to BGR
+            return (color_value[2], color_value[1], color_value[0])
+        return color_value
+    
+    # Extract configuration
+    shape_type = shape_config.get('shape', 'circle')
+    color = parse_color(shape_config.get('color', (0, 0, 0)))
+    fill_color = shape_config.get('fill_color', None)
+    if fill_color:
+        fill_color = parse_color(fill_color)
+    stroke_width = shape_config.get('stroke_width', 2)
+    position = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})
+    size = shape_config.get('size', 100)
+    
+    # Extract position
+    x = int(position.get('x', target_width // 2))
+    y = int(position.get('y', target_height // 2))
+    
+    # Draw based on shape type
+    if shape_type == 'circle':
+        radius = int(size)
+        if fill_color:
+            cv2.circle(img, (x, y), radius, fill_color, -1)
+        cv2.circle(img, (x, y), radius, color, stroke_width)
+    
     elif shape_type == 'rectangle':
         width = shape_config.get('width', size)
         height = shape_config.get('height', size)
@@ -451,7 +322,7 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
         )
         p2 = (
             int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
-            int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
+            int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
         )
         
         if head_progress < 0.5:
@@ -487,4 +358,3 @@ __all__ = [
     'render_shape_to_image',
     'draw_arrow_progressive',
 ]
-
