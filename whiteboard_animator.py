@@ -4566,14 +4566,22 @@ def draw_layered_whiteboard_animations(
                         # Extract colors
                         colors = extract_svg_colors(svg_path)
                         
+                        # Calculate scaling factors for position adaptation if source dimensions are specified
+                        # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
+                        source_width = layer.get('source_width', variables.resize_wd)
+                        source_height = layer.get('source_height', variables.resize_ht)
+                        scale_x = variables.resize_wd / source_width
+                        scale_y = variables.resize_ht / source_height
+                        
                         # Apply position offset if specified in layer
                         # This allows positioning SVG shapes at specific coordinates on the canvas
                         # without modifying the original SVG file
                         layer_position = layer.get('position', None)
                         if layer_position:
-                            offset_x = layer_position.get('x', 0)
-                            offset_y = layer_position.get('y', 0)
-                            print(f"    📍 Applying position offset: x={offset_x}, y={offset_y}")
+                            # Scale the position coordinates from source resolution to target resolution
+                            offset_x = layer_position.get('x', 0) * scale_x
+                            offset_y = layer_position.get('y', 0) * scale_y
+                            print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
                             # Apply offset to all points (preserve pen_up markers and other attributes)
                             points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
@@ -4748,12 +4756,19 @@ def draw_layered_whiteboard_animations(
                                     points = [points[int(i * step)] for i in range(num_points)]
                                     print(f"    📉 Points échantillonnés: {len(points)}")
                                 
+                                # Calculate scaling factors for position adaptation if source dimensions are specified
+                                source_width = layer.get('source_width', variables.resize_wd)
+                                source_height = layer.get('source_height', variables.resize_ht)
+                                scale_x = variables.resize_wd / source_width
+                                scale_y = variables.resize_ht / source_height
+                                
                                 # Apply position offset if specified in layer
                                 layer_position = layer.get('position', None)
                                 if layer_position:
-                                    offset_x = layer_position.get('x', 0)
-                                    offset_y = layer_position.get('y', 0)
-                                    print(f"    📍 Applying position offset: x={offset_x}, y={offset_y}")
+                                    # Scale the position coordinates from source resolution to target resolution
+                                    offset_x = layer_position.get('x', 0) * scale_x
+                                    offset_y = layer_position.get('y', 0) * scale_y
+                                    print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
                                     # Apply offset to all points
                                     points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                                 
