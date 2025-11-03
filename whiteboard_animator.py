@@ -4644,13 +4644,7 @@ def draw_layered_whiteboard_animations(
                         scale_x = variables.resize_wd / source_width
                         scale_y = variables.resize_ht / source_height
                         
-                        # First, scale the shape points themselves to match target resolution
-                        # This ensures the shape size is proportional between editor and video
-                        if scale_x != 1.0 or scale_y != 1.0:
-                            print(f"    📐 Scaling shape points: scale_x={scale_x:.3f}, scale_y={scale_y:.3f}")
-                            points = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
-                        
-                        # Then, apply position offset if specified in layer
+                        # Apply position offset if specified in layer
                         # This allows positioning SVG shapes at specific coordinates on the canvas
                         # without modifying the original SVG file
                         layer_position = layer.get('position', None)
@@ -4846,21 +4840,15 @@ def draw_layered_whiteboard_animations(
                                 scale_x = variables.resize_wd / source_width
                                 scale_y = variables.resize_ht / source_height
                                 
-                                # First, scale the shape points themselves to match target resolution
-                                # This ensures the shape size is proportional between editor and video
-                                if scale_x != 1.0 or scale_y != 1.0:
-                                    print(f"    📐 Scaling shape points: scale_x={scale_x:.3f}, scale_y={scale_y:.3f}")
-                                    points = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
-                                
-                                # Then, apply position offset if specified in layer
+                                # Apply position offset if specified in layer
                                 layer_position = layer.get('position', None)
                                 if layer_position:
                                     # Scale the position coordinates from source resolution to target resolution
                                     offset_x = layer_position.get('x', 0) * scale_x
                                     offset_y = layer_position.get('y', 0) * scale_y
                                     print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
-                                    # Apply offset to all points (preserve all point properties)
-                                    points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                                    # Apply offset to all points
+                                    points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                                 
                                 # Store the path_config in the layer for path_follow animation
                                 layer['path_config'] = points
