@@ -585,6 +585,9 @@ Voir [SHAPE_FROM_SVG_GUIDE.md](SHAPE_FROM_SVG_GUIDE.md) pour plus de détails.
 - **Polygones** - Formes personnalisées avec n'importe quel nombre de côtés
 - **Lignes** - Lignes droites entre deux points
 - **Flèches** - Flèches avec tête personnalisable
+  - **🆕 Flèches droites** - Flèches standard en ligne droite
+  - **🆕 Flèches courbes** - Flèches suivant une courbe de Bézier (NOUVEAU!)
+  - **🆕 Flèches circulaires** - Motif de flèches en cercle type "refresh" (NOUVEAU!)
 
 ### 🆕 Type Flèche (Arrow Type)
 
@@ -612,6 +615,48 @@ Un nouveau type de couche `arrow` permet d'animer des flèches de manière progr
 - **Type `shape` avec `shape: "arrow"`**: Dessin standard par tuiles
 
 Voir [ARROW_TYPE_GUIDE.md](ARROW_TYPE_GUIDE.md) pour la documentation complète.
+
+### 🆕 Flèches Courbes et Circulaires (NOUVEAU! 🎨)
+
+Créez des flèches courbes et des icônes de rafraîchissement circulaires :
+
+**Flèche courbe:**
+```json
+{
+  "type": "shape",
+  "shape_config": {
+    "shape": "arrow",
+    "arrow_type": "curved",
+    "start": [200, 400],
+    "end": [800, 400],
+    "color": "#E74C3C",
+    "curve_offset": 0.4,
+    "curve_direction": "auto"
+  }
+}
+```
+
+**Flèche circulaire (refresh icon):**
+```json
+{
+  "type": "shape",
+  "shape_config": {
+    "shape": "arrow",
+    "arrow_type": "circular",
+    "position": {"x": 640, "y": 360},
+    "size": 150,
+    "num_arrows": 3,
+    "clockwise": true
+  }
+}
+```
+
+**Types de flèches disponibles:**
+- `"straight"` - Flèche droite standard (par défaut)
+- `"curved"` - Flèche suivant une courbe de Bézier
+- `"circular"` - Motif de flèches en cercle (2-4 flèches)
+
+📖 Voir [CURVED_ARROWS_GUIDE.md](CURVED_ARROWS_GUIDE.md) pour la documentation complète.
 
 ### Exemple d'utilisation
 
