@@ -198,6 +198,14 @@ def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
         if path_data:
             print(f"  Extraction du path {i+1}...")
             points = parse_svg_path(path_data, sampling_rate)
+            
+            # If this is not the first path and we have points from previous paths,
+            # mark the last point of the previous path with pen_up to indicate
+            # a break between separate SVG <path> elements
+            if i > 0 and len(all_points) > 0:
+                # Mark the last point of the previous path segment with pen_up
+                all_points[-1]['pen_up'] = True
+            
             all_points.extend(points)
     
     # Reverse the order of points if requested to control animation direction
