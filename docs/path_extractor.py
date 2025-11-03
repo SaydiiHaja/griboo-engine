@@ -107,19 +107,19 @@ def extract_svg_colors(svg_path):
     return colors if (colors['fill'] or colors['stroke']) else None
 
 
-def extract_from_svg(svg_path, sampling_rate=5, reverse=False, multi_path=False):
+def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
     """
-    Extract points from SVG paths.
+    Extract points from all SVG paths.
     
     Args:
         svg_path: Path to the SVG file
         sampling_rate: Sampling rate for point extraction (pixels between points)
         reverse: Controls animation start point
-        multi_path: If True, return list of separate paths
-                   If False, concatenate all paths (original behavior)
+                 False = start at path beginning (e.g., arrow tail)
+                 True = start at path end (e.g., arrow tip)
         
     Returns:
-        List of points OR list of lists (if multi_path=True)
+        List of points [{"x": ..., "y": ...}, ...]
     """
     try:
         from svg.path import parse_path
@@ -137,8 +137,9 @@ def extract_from_svg(svg_path, sampling_rate=5, reverse=False, multi_path=False)
         '': 'http://www.w3.org/2000/svg'
     }
     
+    all_points = []
+    
     # Chercher tous les éléments <path>
-    paths = []
     for ns in ['svg:path', 'path', './/path', './/{http://www.w3.org/2000/svg}path']:
         try:
             paths = root.findall(ns, namespaces)
@@ -159,48 +160,30 @@ def extract_from_svg(svg_path, sampling_rate=5, reverse=False, multi_path=False)
     
     print(f"  Trouvé {len(paths)} path(s) SVG")
     
-    if multi_path:
-        # Retourner chaque path séparément
-        all_paths = []
-        for i, path_elem in enumerate(paths):
-            path_data = path_elem.get('d')
-            if path_data:
-                print(f"  Extraction du path {i+1}...")
-                points = parse_svg_path(path_data, sampling_rate)
-                if reverse:
-                    points = points[::-1]
-                all_paths.append(points)
-        return all_paths
-    else:
-        # Comportement original: tout concaténer
-        all_points = []
-        for i, path_elem in enumerate(paths):
-            path_data = path_elem.get('d')
-            if path_data:
-                print(f"  Extraction du path {i+1}...")
-                points = parse_svg_path(path_data, sampling_rate)
-                all_points.extend(points)
-        
-        if reverse:
-            all_points = all_points[::-1]
-        
-        return all_points
+    for i, path_elem in enumerate(paths):
+        path_data = path_elem.get('d')
+        if path_data:
+            print(f"  Extraction du path {i+1}...")
+            points = parse_svg_path(path_data, sampling_rate)
+            all_points.extend(points)
+    
+    # Reverse the order of points if requested to control animation direction
+    # This changes where the animation starts:
+    #   - reverse=False: animation starts at path beginning (e.g., arrow tail)
+    #   - reverse=True: animation starts at path end (e.g., arrow tip)
+    # Useful for: 
+    #   - Adapting animation to arrow direction (left/right/curved arrows)
+    #   - Controlling signature writing direction
+    #   - Making animation follow visual flow naturally
+    if reverse:
+        all_points = all_points[::-1]
+    
+    return all_points
 
 
-def extract_from_png_multi(image_path, sampling_rate=5, reverse=False, min_area=100):
+def extract_from_png(image_path, sampling_rate=5, reverse=False):
     """
-    Extrait les points de TOUS les contours séparés d'une image PNG/JPG.
-    Chaque composant séparé est traité individuellement.
-    
-    Args:
-        image_path: Chemin vers l'image
-        sampling_rate: Taux d'échantillonnage
-        reverse: Inverser l'ordre des points
-        min_area: Aire minimale pour considérer un contour (élimine le bruit)
-    
-    Returns:
-        Liste de listes de points, un par composant
-        [[{x, y}, ...], [{x, y}, ...], ...]
+    Extrait les points d'une image PNG/JPG via détection de contours.
     """
     img = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
     
@@ -219,85 +202,53 @@ def extract_from_png_multi(image_path, sampling_rate=5, reverse=False, min_area=
     # Binariser
     _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
     
-    # Trouver TOUS les contours
+    # Trouver les contours
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
     
     if len(contours) == 0:
         raise ValueError("Aucun contour trouvé dans l'image")
     
-    print(f"  Trouvé {len(contours)} contour(s)")
+    # Prendre le plus grand contour
+    largest_contour = max(contours, key=cv2.contourArea)
     
-    # Filtrer par taille et trier par position (gauche à droite, haut en bas)
-    valid_contours = []
-    for cnt in contours:
-        area = cv2.contourArea(cnt)
-        if area >= min_area:
-            # Calculer le centre pour le tri
-            M = cv2.moments(cnt)
-            if M['m00'] != 0:
-                cx = int(M['m10'] / M['m00'])
-                cy = int(M['m01'] / M['m00'])
-                valid_contours.append((cnt, cx, cy, area))
+    # Extraire tous les points
+    all_points = []
+    for point in largest_contour:
+        x, y = point[0]
+        all_points.append({"x": int(x), "y": int(y)})
     
-    # Trier par position (haut-gauche vers bas-droite)
-    valid_contours.sort(key=lambda x: (x[2], x[1]))  # Tri par (y, x)
+    # Échantillonner
+    sampled_points = all_points[::sampling_rate]
     
-    print(f"  Contours valides (aire ≥ {min_area}): {len(valid_contours)}")
+    # Reverse points to control animation start direction (same as SVG)
+    if reverse:
+        sampled_points = sampled_points[::-1]
     
-    all_components = []
-    
-    for i, (contour, cx, cy, area) in enumerate(valid_contours):
-        print(f"  Composant {i+1}: aire={area:.0f}, centre=({cx}, {cy})")
-        
-        # Extraire tous les points
-        component_points = []
-        for point in contour:
-            x, y = point[0]
-            component_points.append({"x": int(x), "y": int(y)})
-        
-        # Échantillonner
-        sampled = component_points[::sampling_rate]
-        
-        # Reverse si demandé
-        if reverse:
-            sampled = sampled[::-1]
-        
-        all_components.append(sampled)
-    
-    return all_components
+    return sampled_points
 
 
-def extract_from_png(image_path, sampling_rate=5, reverse=False):
-    """
-    Extrait les points du plus grand contour (comportement original).
-    """
-    components = extract_from_png_multi(image_path, sampling_rate, reverse, min_area=0)
-    if components:
-        # Retourner le plus grand composant
-        return max(components, key=len)
-    return []
-
-
-def extract_path_points(file_path, sampling_rate=5, reverse=False, multi_component=False):
+def extract_path_points(file_path, sampling_rate=5, reverse=False):
     """
     Extrait les points d'un fichier (PNG, JPG, ou SVG).
     
     Args:
         file_path: Chemin vers le fichier ou URL
         sampling_rate: Échantillonnage (distance entre points)
-        reverse: Inverser l'ordre des points
-        multi_component: Si True, retourne liste de composants séparés
-                        Si False, retourne un seul chemin (comportement original)
+        reverse: Contrôle le point de départ de l'animation
+                 False = début du chemin (ex: queue de flèche)
+                 True = fin du chemin (ex: pointe de flèche)
     
     Returns:
-        Liste de points OU liste de listes de points (si multi_component=True)
+        Liste de points [{"x": ..., "y": ...}, ...]
     """
-    # Handle URLs with query parameters
+    # Handle URLs with query parameters by extracting the path component
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
+        # Parse URL to get the path component without query parameters
         parsed_url = urlparse(file_path)
         path_component = unquote(parsed_url.path)
         ext = Path(path_component).suffix.lower()
     else:
+        # Regular file path
         path = Path(file_path)
         ext = path.suffix.lower()
     
@@ -305,84 +256,62 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False, multi_compone
     print(f"  Format détecté: {ext}")
     
     if ext == '.svg':
-        # Pour SVG: utiliser multi_path
-        result = extract_from_svg(file_path, sampling_rate, reverse, multi_path=multi_component)
-        return result
+        points = extract_from_svg(file_path, sampling_rate, reverse)
     elif ext in ['.png', '.jpg', '.jpeg']:
-        if multi_component:
-            components = extract_from_png_multi(file_path, sampling_rate, reverse)
-            return components
-        else:
-            points = extract_from_png(file_path, sampling_rate, reverse)
-            return points
+        points = extract_from_png(file_path, sampling_rate, reverse)
     else:
-        raise ValueError(f"Format non supporté: {ext}")
+        raise ValueError(f"Format non supporté: {ext} (supportés: .svg, .png, .jpg)")
+    
+    if not points:
+        raise ValueError("Aucun point extrait")
+    
+    print(f"\n✅ {len(points)} points extraits")
+    print(f"  Premier point: x={points[0]['x']}, y={points[0]['y']}")
+    print(f"  Dernier point: x={points[-1]['x']}, y={points[-1]['y']}")
+    
+    return points
 
 
-def save_multi_component_config(components, output_file, comment="", colors=None):
+def analyze_endpoints(file_path):
     """
-    Sauvegarde une configuration multi-composants.
-    
-    Args:
-        components: Liste de listes de points [[{x,y}, ...], ...]
-        output_file: Fichier de sortie
-        comment: Commentaire
-        colors: Couleurs extraites
+    Analyse et affiche les extrémités du dessin.
     """
-    output = {
-        "_comment": comment or "Configuration multi-composants",
-        "num_components": len(components),
-        "components": []
-    }
+    points = extract_path_points(file_path, sampling_rate=1)
     
-    total_points = 0
-    for i, comp_points in enumerate(components):
-        total_points += len(comp_points)
-        
-        # Configuration pour chaque composant
-        comp_config = {
-            "component_id": i + 1,
-            "num_points": len(comp_points),
-            "path_config": comp_points,
-            "suggested_shape_config": {
-                "type": "shape",
-                "shape_config": {
-                    "shape": "polygon",
-                    "points": [[p["x"], p["y"]] for p in comp_points],
-                    "color": colors.get('stroke', '#000000') if colors else '#000000',
-                    "stroke_width": 2
-                },
-                "mode": "draw",
-                "skip_rate": 5
-            }
-        }
-        
-        if colors and colors.get('fill'):
-            comp_config["suggested_shape_config"]["shape_config"]["fill_color"] = colors['fill']
-        
-        output["components"].append(comp_config)
+    if len(points) < 2:
+        return
     
-    output["metadata"] = {
-        "total_points": total_points,
-        "extracted_colors": colors
-    }
+    print(f"\n📍 Extrémités du chemin:")
+    print(f"  Début: x={points[0]['x']}, y={points[0]['y']}")
+    print(f"  Fin: x={points[-1]['x']}, y={points[-1]['y']}")
     
-    with open(output_file, "w") as f:
-        json.dump(output, f, indent=2)
+    # Trouver les points aux coins
+    xs = [p['x'] for p in points]
+    ys = [p['y'] for p in points]
     
-    print(f"\n💾 Sauvegardé dans: {output_file}")
-    print(f"  {len(components)} composants, {total_points} points au total")
+    print(f"\n📐 Limites du dessin:")
+    print(f"  En haut à gauche: x={min(xs)}, y={min(ys)}")
+    print(f"  En bas à droite: x={max(xs)}, y={max(ys)}")
 
 
 def save_path_config(points, output_file="path_config.json", comment="", colors=None, num_points=None, reversed_path=False):
     """
-    Sauvegarde les points au format JSON (format original).
+    Sauvegarde les points au format JSON avec configuration de shape.
+    
+    Args:
+        points: Liste de points [{"x": ..., "y": ...}, ...]
+        output_file: Fichier de sortie
+        comment: Commentaire à ajouter
+        colors: Dict avec 'fill' et 'stroke' colors du SVG
+        num_points: Nombre de points extraits (pour référence)
+        reversed_path: Si le chemin a été inversé
     """
     output = {
         "_comment": comment or "Path config généré automatiquement",
         "path_config": points
     }
     
+    # Ajouter configuration de shape suggérée
     shape_config = {
         "type": "shape",
         "shape_config": {
@@ -395,6 +324,7 @@ def save_path_config(points, output_file="path_config.json", comment="", colors=
         "skip_rate": 5
     }
     
+    # Ajouter fill_color si disponible
     if colors and colors.get('fill'):
         shape_config["shape_config"]["fill_color"] = colors['fill']
     
@@ -415,24 +345,18 @@ def save_path_config(points, output_file="path_config.json", comment="", colors=
 if __name__ == "__main__":
     import sys
     
+    # Vérifier les arguments
     if len(sys.argv) < 2:
-        print("Usage: python path_extractor.py <file> [sampling_rate] [--reverse] [--multi] [--num-points N]")
+        print("Usage: python path_extractor.py <file> [sampling_rate] [--reverse] [--num-points N]")
         print("\nExemples:")
-        print("  # SVG avec 3 triangles séparés → 3 paths distincts")
-        print("  python path_extractor.py triangles.svg --multi")
-        print("  ")
-        print("  # PNG avec formes multiples → composants séparés")
-        print("  python path_extractor.py shapes.png --multi")
-        print("  ")
-        print("  # SVG simple (flèche unique) → 1 seul path")
         print("  python path_extractor.py arrow.svg")
+        print("  python path_extractor.py arrow.png 5")
+        print("  python path_extractor.py arrow.svg 3 --reverse")
+        print("  python path_extractor.py arrow.svg 5 --num-points 100")
         print("\nOptions:")
-        print("  --multi: Garder les paths/composants séparés (pas de fusion)")
+        print("  sampling_rate: Taux d'échantillonnage (défaut: 5)")
         print("  --reverse: Inverser l'ordre des points")
-        print("  --num-points N: Limiter à N points par path/composant")
-        print("\nDifférence --multi:")
-        print("  SANS --multi: Tous les paths sont fusionnés en 1 seul")
-        print("  AVEC --multi: Chaque path SVG reste séparé (recommandé pour formes multiples)")
+        print("  --num-points N: Limiter à N points (échantillonnage uniforme)")
         sys.exit(1)
     
     file_path = sys.argv[1]
@@ -440,7 +364,6 @@ if __name__ == "__main__":
     # Parser les arguments
     sampling_rate = 5
     reverse = False
-    multi_component = False
     max_points = None
     
     i = 2
@@ -448,18 +371,29 @@ if __name__ == "__main__":
         arg = sys.argv[i]
         if arg == '--reverse':
             reverse = True
-        elif arg == '--multi':
-            multi_component = True
         elif arg == '--num-points' and i + 1 < len(sys.argv):
             max_points = int(sys.argv[i + 1])
             i += 1
         elif arg.startswith('--'):
-            pass
+            pass  # Ignorer les options inconnues
         else:
             sampling_rate = int(arg)
         i += 1
     
+    # Extraire les points
     try:
+        points = extract_path_points(file_path, sampling_rate, reverse)
+        original_count = len(points)
+        
+        # Limiter le nombre de points si demandé
+        if max_points and len(points) > max_points:
+            step = len(points) / max_points
+            points = [points[int(i * step)] for i in range(max_points)]
+            print(f"  📉 Échantillonnage: {original_count} → {len(points)} points")
+        
+        # Analyser
+        analyze_endpoints(file_path)
+        
         # Extraire les couleurs pour les SVG
         colors = None
         if Path(file_path).suffix.lower() == '.svg':
@@ -471,61 +405,26 @@ if __name__ == "__main__":
                 if colors.get('stroke'):
                     print(f"  Contour (stroke): {colors['stroke']}")
         
-        # Extraire
-        result = extract_path_points(file_path, sampling_rate, reverse, multi_component)
-        
+        # Sauvegarder
         output_name = Path(file_path).stem + "_path_config.json"
+        comment = f"Extrait de {file_path} (sampling={sampling_rate}"
+        if reverse:
+            comment += ", reversed"
+        if max_points:
+            comment += f", limited to {max_points} points"
+        comment += ")"
         
-        # Mode multi-composants
-        if multi_component and isinstance(result, list) and isinstance(result[0], list):
-            components = result
-            
-            # Limiter les points si demandé
-            if max_points:
-                for i, comp in enumerate(components):
-                    if len(comp) > max_points:
-                        step = len(comp) / max_points
-                        components[i] = [comp[int(j * step)] for j in range(max_points)]
-            
-            comment = f"Extrait de {file_path} (multi-composants, sampling={sampling_rate}"
-            if reverse:
-                comment += ", reversed"
-            if max_points:
-                comment += f", max {max_points} points/composant"
-            comment += ")"
-            
-            save_multi_component_config(components, output_name, comment, colors)
-            
-            print(f"\n✨ {len(components)} composants extraits!")
-            for i, comp in enumerate(components):
-                print(f"  Composant {i+1}: {len(comp)} points")
+        save_path_config(points, output_name, comment, colors, original_count, reverse)
         
-        # Mode simple
-        else:
-            points = result
-            original_count = len(points)
-            
-            # Limiter les points
-            if max_points and len(points) > max_points:
-                step = len(points) / max_points
-                points = [points[int(i * step)] for i in range(max_points)]
-                print(f"  📉 Échantillonnage: {original_count} → {len(points)} points")
-            
-            comment = f"Extrait de {file_path} (sampling={sampling_rate}"
-            if reverse:
-                comment += ", reversed"
-            if max_points:
-                comment += f", limited to {max_points} points"
-            comment += ")"
-            
-            save_path_config(points, output_name, comment, colors, original_count, reverse)
-            
-            print(f"\n✅ {len(points)} points extraits")
-            print(f"\n📋 Aperçu des 10 premiers points:")
-            for i, p in enumerate(points[:10]):
-                print(f"  {i+1}. x={p['x']}, y={p['y']}")
-            if len(points) > 10:
-                print(f"  ... et {len(points) - 10} points de plus")
+        # Aperçu
+        print(f"\n📋 Aperçu des 10 premiers points:")
+        for i, p in enumerate(points[:10]):
+            print(f"  {i+1}. x={p['x']}, y={p['y']}")
+        if len(points) > 10:
+            print(f"  ... et {len(points) - 10} points de plus")
+        
+        print(f"\n✨ Configuration shape suggérée incluse dans '{output_name}'!")
+        print(f"   Tu peux utiliser 'suggested_shape_config' pour type shape avec couleurs extraites.")
         
     except Exception as e:
         print(f"\n❌ Erreur: {e}")
