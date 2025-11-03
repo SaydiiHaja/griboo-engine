@@ -5820,23 +5820,25 @@ def draw_layered_whiteboard_animations(
                         print(f"    📍 Transforming path points: orig=({orig_layer_img_w}x{orig_layer_img_h}), " +
                               f"canvas region=({x1},{y1})-({x2},{y2}), scale=({scale_factor_x:.3f},{scale_factor_y:.3f})")
                         
-                        # Transform path points
+                        # Transform path points while preserving all attributes (like pen_up markers)
                         if isinstance(path_config, list):
                             transformed_path_config = []
                             for point in path_config:
-                                transformed_point = {
-                                    'x': int(round(point['x'] * scale_factor_x + x1)),
-                                    'y': int(round(point['y'] * scale_factor_y + y1))
-                                }
+                                # Create a copy of the point dict with transformed coordinates
+                                # but preserve all other attributes (pen_up, etc.)
+                                transformed_point = {**point}  # Copy all fields
+                                transformed_point['x'] = int(round(point['x'] * scale_factor_x + x1))
+                                transformed_point['y'] = int(round(point['y'] * scale_factor_y + y1))
                                 transformed_path_config.append(transformed_point)
                             path_config = transformed_path_config
                         elif isinstance(path_config, dict) and 'points' in path_config:
                             transformed_points = []
                             for point in path_config['points']:
-                                transformed_point = {
-                                    'x': int(round(point['x'] * scale_factor_x + x1)),
-                                    'y': int(round(point['y'] * scale_factor_y + y1))
-                                }
+                                # Create a copy of the point dict with transformed coordinates
+                                # but preserve all other attributes (pen_up, etc.)
+                                transformed_point = {**point}  # Copy all fields
+                                transformed_point['x'] = int(round(point['x'] * scale_factor_x + x1))
+                                transformed_point['y'] = int(round(point['y'] * scale_factor_y + y1))
                                 transformed_points.append(transformed_point)
                             # Maintain the dict structure with 'points' key
                             path_config = {'points': transformed_points}
