@@ -43,8 +43,9 @@ class AnimationCache:
         Returns:
             3-channel mask (repeated across channels)
         """
-        # Use mask data pointer as cache key (unique per array)
-        cache_key = id(mask_2d)
+        # Use shape as part of cache key to avoid shape mismatches
+        # id() alone is insufficient because numpy may reuse memory addresses
+        cache_key = (id(mask_2d), mask_2d.shape)
         
         if cache_key in self.mask_3ch_cache:
             self.cache_hits += 1
@@ -86,17 +87,42 @@ class AnimationCache:
         
         if cache_key in self.crop_cache:
             self.cache_hits += 1
-            result = self.crop_cache[cache_key]
-            # Return with actual (non-rounded) coordinates
-            result['y_slice'] = slice(coord_y, coord_y + result['crop_ht'])
-            result['x_slice'] = slice(coord_x, coord_x + result['crop_wd'])
+            cached_result = self.crop_cache[cache_key]
+            
+            # Recompute crop dimensions with actual coordinates (not rounded)
+            # This ensures the crops match the slice dimensions
+            remaining_ht = max(0, img_ht - coord_y)
+            remaining_wd = max(0, img_wd - coord_x)
+            crop_ht = min(remaining_ht, hand_ht)
+            crop_wd = min(remaining_wd, hand_wd)
+            
+            # Ensure crop dimensions are non-negative and within hand bounds
+            crop_ht = max(0, min(crop_ht, hand.shape[0]))
+            crop_wd = max(0, min(crop_wd, hand.shape[1]))
+            
+            # Recompute crops with actual dimensions
+            hand_crop = hand[:crop_ht, :crop_wd]
+            mask_crop = hand_mask_inv[:crop_ht, :crop_wd]
+            
+            result = {
+                'hand_crop': hand_crop,
+                'mask_crop': mask_crop,
+                'crop_ht': crop_ht,
+                'crop_wd': crop_wd,
+                'y_slice': slice(coord_y, coord_y + crop_ht),
+                'x_slice': slice(coord_x, coord_x + crop_wd)
+            }
             return result
         
         # Calculate crop dimensions
-        remaining_ht = img_ht - coord_y
-        remaining_wd = img_wd - coord_x
+        remaining_ht = max(0, img_ht - coord_y)
+        remaining_wd = max(0, img_wd - coord_x)
         crop_ht = min(remaining_ht, hand_ht)
         crop_wd = min(remaining_wd, hand_wd)
+        
+        # Ensure crop dimensions are non-negative and within hand bounds
+        crop_ht = max(0, min(crop_ht, hand.shape[0]))
+        crop_wd = max(0, min(crop_wd, hand.shape[1]))
         
         # Compute crops
         hand_crop = hand[:crop_ht, :crop_wd]
