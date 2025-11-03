@@ -180,14 +180,20 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 
                 if has_pen_up:
                     # Split into segments at pen_up markers
+                    # pen_up on a point means "lift pen before drawing to this point"  
+                    # This point starts a new disconnected segment
                     segments = []
                     current_segment = []
                     for p in points:
-                        current_segment.append([int(p['x']), int(p['y'])])
                         if p.get('pen_up', False):
+                            # Save current segment (if any) and start new segment with this point
                             if current_segment:
                                 segments.append(current_segment)
-                            current_segment = []
+                            current_segment = [[int(p['x']), int(p['y'])]]
+                        else:
+                            # Continue current segment
+                            current_segment.append([int(p['x']), int(p['y'])])
+                    # Don't forget the last segment
                     if current_segment:
                         segments.append(current_segment)
                     
