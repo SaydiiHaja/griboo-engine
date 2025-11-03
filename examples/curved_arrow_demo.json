@@ -1,0 +1,145 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "duration": 10,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Curved Arrow Demo",
+            "font": "DejaVuSans",
+            "size": 56,
+            "color": "#2C3E50",
+            "align": "center"
+          },
+          "position": {"x": 0, "y": 100},
+          "z_index": 1,
+          "skip_rate": 5,
+          "mode": "draw"
+        },
+        {
+          "type": "shape",
+          "shape_config": {
+            "shape": "arrow",
+            "arrow_type": "curved",
+            "start": [200, 400],
+            "end": [800, 400],
+            "color": "#E74C3C",
+            "fill_color": "#F1948A",
+            "stroke_width": 5,
+            "arrow_size": 40,
+            "curve_offset": 0.4,
+            "curve_direction": "auto"
+          },
+          "z_index": 2,
+          "skip_rate": 8,
+          "mode": "draw"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Curved Arrow (Auto Direction)",
+            "font": "DejaVuSans",
+            "size": 32,
+            "color": "#34495E",
+            "align": "center"
+          },
+          "position": {"x": 0, "y": 500},
+          "z_index": 3,
+          "skip_rate": 3,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 10,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Multiple Curved Arrows",
+            "font": "DejaVuSans",
+            "size": 56,
+            "color": "#2C3E50",
+            "align": "center"
+          },
+          "position": {"x": 0, "y": 80},
+          "z_index": 1,
+          "skip_rate": 5,
+          "mode": "draw"
+        },
+        {
+          "type": "shape",
+          "shape_config": {
+            "shape": "arrow",
+            "arrow_type": "curved",
+            "start": [300, 250],
+            "end": [900, 350],
+            "color": "#3498DB",
+            "fill_color": "#85C1E9",
+            "stroke_width": 4,
+            "arrow_size": 35,
+            "curve_offset": 0.3,
+            "curve_direction": "up"
+          },
+          "z_index": 2,
+          "skip_rate": 8,
+          "mode": "draw"
+        },
+        {
+          "type": "shape",
+          "shape_config": {
+            "shape": "arrow",
+            "arrow_type": "curved",
+            "start": [900, 450],
+            "end": [300, 550],
+            "color": "#27AE60",
+            "fill_color": "#82E0AA",
+            "stroke_width": 4,
+            "arrow_size": 35,
+            "curve_offset": 0.3,
+            "curve_direction": "down"
+          },
+          "z_index": 3,
+          "skip_rate": 8,
+          "mode": "draw"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Up Curve",
+            "font": "DejaVuSans",
+            "size": 24,
+            "color": "#34495E"
+          },
+          "position": {"x": 600, "y": 200},
+          "z_index": 4,
+          "skip_rate": 3,
+          "mode": "static"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Down Curve",
+            "font": "DejaVuSans",
+            "size": 24,
+            "color": "#34495E"
+          },
+          "position": {"x": 600, "y": 580},
+          "z_index": 5,
+          "skip_rate": 3,
+          "mode": "static"
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.5
+    }
+  ]
+}
