@@ -676,7 +676,7 @@ fetch('/api/generate-video', {
           "type": "text",
           "text_config": {"text": "Titre Principal", "size": 70},
           "position": {"x": 960, "y": 300},
-          "entrance_animation": {"type": "zoom_in", "duration": 1.0}
+          "entrance_animation": {"type": "zoom_in", "duration": 4}
         },
         {
           "type": "shape",
@@ -686,7 +686,7 @@ fetch('/api/generate-video', {
             "fill_color": [255, 0, 0]
           },
           "position": {"x": 400, "y": 600},
-          "entrance_animation": {"type": "circleopen", "duration": 0.8}
+          "entrance_animation": {"type": "circleopen", "duration": 2}
         },
         {
           "type": "shape",
@@ -696,7 +696,7 @@ fetch('/api/generate-video', {
             "fill_color": [0, 255, 0]
           },
           "position": {"x": 960, "y": 600},
-          "entrance_animation": {"type": "circleopen", "duration": 0.8}
+          "entrance_animation": {"type": "circleopen", "duration": 5}
         },
         {
           "type": "shape",
@@ -706,7 +706,7 @@ fetch('/api/generate-video', {
             "fill_color": [0, 0, 255]
           },
           "position": {"x": 1520, "y": 600},
-          "entrance_animation": {"type": "circleopen", "duration": 0.8}
+          "entrance_animation": {"type": "circleopen", "duration": 3}
         }
       ]
     },
@@ -718,7 +718,7 @@ fetch('/api/generate-video', {
           "type": "text",
           "text_config": {"text": "Merci!", "size": 100, "color": [255, 0, 0]},
           "position": {"x": 960, "y": 540},
-          "entrance_animation": {"type": "distance", "duration": 1.5}
+          "entrance_animation": {"type": "distance", "duration":5}
         }
       ]
     }

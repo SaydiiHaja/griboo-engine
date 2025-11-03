@@ -24,7 +24,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "fade_in",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -47,7 +47,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "slide_in_left",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -70,7 +70,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "slide_in_right",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -93,7 +93,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "slide_in_bottom",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -116,7 +116,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "zoom_in",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -162,7 +162,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "reveal",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -185,7 +185,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "wiperight",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -208,7 +208,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "circleopen",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -231,7 +231,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "distance",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
@@ -254,7 +254,7 @@
           "z_index": 1,
           "entrance_animation": {
             "type": "smoothleft",
-            "duration": 1.0
+            "duration": 5
           }
         }
       ]
