@@ -1543,8 +1543,6 @@ def easing_function(progress, easing_type='linear'):
     Returns:
         Eased progress value between 0.0 and 1.0
     """
-    import math
-    
     if easing_type == 'linear':
         return progress
     elif easing_type == 'ease_in':
@@ -1580,14 +1578,49 @@ def easing_function(progress, easing_type='linear'):
             progress -= (2.625 / 2.75)
             return 7.5625 * progress * progress + 0.984375
     elif easing_type == 'bounce_in':
-        # Bounce effect at start
-        return 1 - easing_function(1 - progress, 'bounce_out')
-    elif easing_type == 'bounce_in_out':
-        # Bounce effect at both ends
-        if progress < 0.5:
-            return easing_function(progress * 2, 'bounce_in') * 0.5
+        # Bounce effect at start - direct implementation to avoid recursion
+        inv_progress = 1 - progress
+        if inv_progress < (1 / 2.75):
+            return 1 - (7.5625 * inv_progress * inv_progress)
+        elif inv_progress < (2 / 2.75):
+            inv_progress -= (1.5 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.75)
+        elif inv_progress < (2.5 / 2.75):
+            inv_progress -= (2.25 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.9375)
         else:
-            return easing_function(progress * 2 - 1, 'bounce_out') * 0.5 + 0.5
+            inv_progress -= (2.625 / 2.75)
+            return 1 - (7.5625 * inv_progress * inv_progress + 0.984375)
+    elif easing_type == 'bounce_in_out':
+        # Bounce effect at both ends - direct implementation
+        if progress < 0.5:
+            # First half: bounce in
+            inv_progress = 1 - (progress * 2)
+            if inv_progress < (1 / 2.75):
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress))
+            elif inv_progress < (2 / 2.75):
+                inv_progress -= (1.5 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.75))
+            elif inv_progress < (2.5 / 2.75):
+                inv_progress -= (2.25 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.9375))
+            else:
+                inv_progress -= (2.625 / 2.75)
+                return 0.5 * (1 - (7.5625 * inv_progress * inv_progress + 0.984375))
+        else:
+            # Second half: bounce out
+            p = progress * 2 - 1
+            if p < (1 / 2.75):
+                return 0.5 + 0.5 * (7.5625 * p * p)
+            elif p < (2 / 2.75):
+                p -= (1.5 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.75)
+            elif p < (2.5 / 2.75):
+                p -= (2.25 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.9375)
+            else:
+                p -= (2.625 / 2.75)
+                return 0.5 + 0.5 * (7.5625 * p * p + 0.984375)
     elif easing_type == 'elastic_out':
         # Elastic effect at end
         if progress == 0 or progress == 1:
@@ -8140,20 +8173,22 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             transition_frames.append(frame)
     
     elif transition_type == 'diagonal_wipe':
-        # Diagonal wipe from top-left to bottom-right
+        # Diagonal wipe from top-left to bottom-right (optimized with numpy)
         height, width = frame1.shape[:2]
+        
+        # Pre-compute diagonal mask grid (only once)
+        y_coords, x_coords = np.ogrid[:height, :width]
+        diagonal_grid = (x_coords + y_coords) / (width + height)
+        
         for i in range(num_frames):
             progress = (i + 1) / (num_frames + 1)
             
-            frame = frame1.copy()
-            # Create diagonal mask
-            for y in range(height):
-                for x in range(width):
-                    # Diagonal progress: normalize position to 0-1
-                    diag_progress = (x + y) / (width + height)
-                    if diag_progress < progress:
-                        frame[y, x] = frame2[y, x]
+            # Create mask using vectorized operations
+            mask = (diagonal_grid < progress).astype(np.uint8)
+            mask_3ch = np.stack([mask, mask, mask], axis=2)
             
+            # Apply mask efficiently
+            frame = np.where(mask_3ch, frame2, frame1)
             transition_frames.append(frame)
     
     elif transition_type in ['rotate_transition', 'spin_transition']:
@@ -8185,28 +8220,25 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             transition_frames.append(frame)
     
     elif transition_type in ['clock_wipe', 'radial_wipe']:
-        # Clock/radial wipe - wipe in a circular pattern
-        import math
+        # Clock/radial wipe - wipe in a circular pattern (optimized with numpy)
         height, width = frame1.shape[:2]
         center = (width // 2, height // 2)
+        
+        # Pre-compute angle grid (only once)
+        y_coords, x_coords = np.ogrid[:height, :width]
+        dx = x_coords - center[0]
+        dy = y_coords - center[1]
+        angle_grid = (np.arctan2(dy, dx) * 180 / np.pi + 90) % 360
         
         for i in range(num_frames):
             progress = (i + 1) / (num_frames + 1)
             angle_end = 360 * progress
             
-            frame = frame1.copy()
-            mask = np.zeros((height, width), dtype=np.uint8)
+            # Create mask using vectorized operations
+            mask = (angle_grid < angle_end).astype(np.uint8) * 255
+            mask_3ch = np.stack([mask, mask, mask], axis=2)
             
-            # Create wedge mask
-            for y in range(height):
-                for x in range(width):
-                    dx = x - center[0]
-                    dy = y - center[1]
-                    angle = (math.atan2(dy, dx) * 180 / math.pi + 90) % 360
-                    if angle < angle_end:
-                        mask[y, x] = 255
-            
-            mask_3ch = cv2.merge([mask, mask, mask])
+            # Apply mask efficiently
             frame = np.where(mask_3ch == 255, frame2, frame1)
             transition_frames.append(frame)
     
