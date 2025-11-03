@@ -4399,10 +4399,12 @@ def draw_path_follow(
                 drawn_points.add((lx, ly))
         
         # Update previous point for next iteration
-        # Always update prev_point to current point, even if current point had pen_up
-        # The pen_up marker only affects the line TO this point, not FROM this point
-        # The next point will check for its own pen_up marker to decide if it should connect
-        prev_point = (px, py)
+        # IMPORTANT: If current point has pen_up marker, reset prev_point to None
+        # This prevents drawing a line FROM this lifted point TO the next point
+        if idx in pen_up_markers:
+            prev_point = None  # Lift pen - next point starts a new segment
+        else:
+            prev_point = (px, py)  # Continue from this point
         
         # Add natural hand jitter
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
