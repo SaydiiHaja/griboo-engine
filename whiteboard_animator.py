@@ -4644,7 +4644,13 @@ def draw_layered_whiteboard_animations(
                         scale_x = variables.resize_wd / source_width
                         scale_y = variables.resize_ht / source_height
                         
-                        # Apply position offset if specified in layer
+                        # First, scale the shape points themselves to match target resolution
+                        # This ensures the shape size is proportional between editor and video
+                        if scale_x != 1.0 or scale_y != 1.0:
+                            print(f"    📐 Scaling shape points: scale_x={scale_x:.3f}, scale_y={scale_y:.3f}")
+                            points = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
+                        
+                        # Then, apply position offset if specified in layer
                         # This allows positioning SVG shapes at specific coordinates on the canvas
                         # without modifying the original SVG file
                         layer_position = layer.get('position', None)
@@ -4840,7 +4846,13 @@ def draw_layered_whiteboard_animations(
                                 scale_x = variables.resize_wd / source_width
                                 scale_y = variables.resize_ht / source_height
                                 
-                                # Apply position offset if specified in layer
+                                # First, scale the shape points themselves to match target resolution
+                                # This ensures the shape size is proportional between editor and video
+                                if scale_x != 1.0 or scale_y != 1.0:
+                                    print(f"    📐 Scaling shape points: scale_x={scale_x:.3f}, scale_y={scale_y:.3f}")
+                                    points = [{'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
+                                
+                                # Then, apply position offset if specified in layer
                                 layer_position = layer.get('position', None)
                                 if layer_position:
                                     # Scale the position coordinates from source resolution to target resolution
