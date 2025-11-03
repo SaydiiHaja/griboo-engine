@@ -4483,7 +4483,6 @@ def draw_path_follow(
     
     # Dilate the mask to cover the full width of drawn strokes and nearby pixels
     # This ensures the entire drawn area is colored, not just the center line
-    import cv2
     kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + 5  # Slightly larger than drawing radius
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
