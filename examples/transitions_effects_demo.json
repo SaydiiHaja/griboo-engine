@@ -1,0 +1,316 @@
+{
+  "_comment": "Demonstration of all transition and entrance animation effects",
+  "scene_width": 1920,
+  "scene_height": 1080,
+  "background": "#FFFFFF",
+  "frame_rate": 30,
+  
+  "slides": [
+    {
+      "index": 0,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Fade In Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "fade_in",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide from Left",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_left",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide from Right",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_right",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Slide from Bottom",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "slide_in_bottom",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Zoom In Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "zoom_in",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Pop / Appear Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "pop",
+            "duration": 0.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Reveal Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "reveal",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Wipe Right Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "wiperight",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Circle Open Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "circleopen",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Distance Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "distance",
+            "duration": 1.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Smooth Left Effect",
+            "font": "Arial",
+            "size": 60,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "entrance_animation": {
+            "type": "smoothleft",
+            "duration": 1.0
+          }
+        }
+      ]
+    }
+  ],
+  
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 1,
+      "type": "wipe_right",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 2,
+      "type": "push_left",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 3,
+      "type": "push_down",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 4,
+      "type": "iris",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 5,
+      "type": "zoom_out_in",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 6,
+      "type": "fade_to_black",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 7,
+      "type": "wipe_up",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 8,
+      "type": "reveal",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 9,
+      "type": "slide",
+      "duration": 0.5
+    }
+  ]
+}

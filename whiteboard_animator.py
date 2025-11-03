@@ -2111,6 +2111,173 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         
         return result
     
+    elif anim_type == 'pop' or anim_type == 'appear':
+        # Instant appearance - no animation, just show instantly
+        return frame
+    
+    elif anim_type == 'reveal':
+        # Reveal effect - progressive vertical reveal from top to bottom
+        h, w = frame.shape[:2]
+        reveal_height = int(h * progress)
+        result = np.ones_like(frame) * 255
+        if reveal_height > 0:
+            result[:reveal_height, :] = frame[:reveal_height, :]
+        return result
+    
+    elif anim_type == 'fadeblack':
+        # Fade from black to image
+        black = np.zeros_like(frame)
+        return cv2.addWeighted(black, 1 - progress, frame, progress, 0)
+    
+    elif anim_type == 'fadewhite':
+        # Fade from white to image (alias for fade_in)
+        white = np.ones_like(frame) * 255
+        return cv2.addWeighted(white, 1 - progress, frame, progress, 0)
+    
+    elif anim_type == 'distance':
+        # Distance/depth effect - zoom from far away
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * progress  # Start at 10% size
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h))
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            return result
+        return frame
+    
+    elif anim_type in ['wipeleft', 'wiperight', 'wipeup', 'wipedown']:
+        # Wipe transitions
+        h, w = frame.shape[:2]
+        result = np.ones_like(frame) * 255
+        
+        if anim_type == 'wipeleft':
+            # Wipe from right to left
+            reveal_width = int(w * progress)
+            if reveal_width > 0:
+                result[:, w-reveal_width:] = frame[:, w-reveal_width:]
+        elif anim_type == 'wiperight':
+            # Wipe from left to right
+            reveal_width = int(w * progress)
+            if reveal_width > 0:
+                result[:, :reveal_width] = frame[:, :reveal_width]
+        elif anim_type == 'wipeup':
+            # Wipe from bottom to top
+            reveal_height = int(h * progress)
+            if reveal_height > 0:
+                result[h-reveal_height:, :] = frame[h-reveal_height:, :]
+        elif anim_type == 'wipedown':
+            # Wipe from top to bottom (alias for reveal)
+            reveal_height = int(h * progress)
+            if reveal_height > 0:
+                result[:reveal_height, :] = frame[:reveal_height, :]
+        
+        return result
+    
+    elif anim_type in ['slideleft', 'slideright', 'slideup', 'slidedown']:
+        # Slide aliases for consistency with naming from the issue
+        h, w = frame.shape[:2]
+        result = np.ones_like(frame) * 255
+        
+        if anim_type == 'slideleft':
+            # Slide from right
+            offset = int(w * (1 - progress))
+            if offset < w:
+                result[:, :w-offset] = frame[:, offset:]
+        elif anim_type == 'slideright':
+            # Slide from left
+            offset = int(w * (1 - progress))
+            if offset < w:
+                result[:, offset:] = frame[:, :w-offset]
+        elif anim_type == 'slideup':
+            # Slide from bottom
+            offset = int(h * (1 - progress))
+            if offset < h:
+                result[:h-offset, :] = frame[offset:, :]
+        elif anim_type == 'slidedown':
+            # Slide from top
+            offset = int(h * (1 - progress))
+            if offset < h:
+                result[offset:, :] = frame[:h-offset, :]
+        
+        return result
+    
+    elif anim_type in ['smoothleft', 'smoothright', 'smoothup', 'smoothdown']:
+        # Smooth slide with easing
+        h, w = frame.shape[:2]
+        result = np.ones_like(frame) * 255
+        # Apply easing function (ease-out)
+        eased_progress = 1 - (1 - progress) ** 3
+        
+        if anim_type == 'smoothleft':
+            offset = int(w * (1 - eased_progress))
+            if offset < w:
+                result[:, :w-offset] = frame[:, offset:]
+        elif anim_type == 'smoothright':
+            offset = int(w * (1 - eased_progress))
+            if offset < w:
+                result[:, offset:] = frame[:, :w-offset]
+        elif anim_type == 'smoothup':
+            offset = int(h * (1 - eased_progress))
+            if offset < h:
+                result[:h-offset, :] = frame[offset:, :]
+        elif anim_type == 'smoothdown':
+            offset = int(h * (1 - eased_progress))
+            if offset < h:
+                result[offset:, :] = frame[:h-offset, :]
+        
+        return result
+    
+    elif anim_type in ['circlecrop', 'circleopen']:
+        # Circle reveal effect - opens from center
+        h, w = frame.shape[:2]
+        center = (w // 2, h // 2)
+        max_radius = int(np.sqrt(w**2 + h**2) / 2)
+        radius = int(max_radius * progress)
+        
+        # Create circular mask
+        mask = np.zeros((h, w), dtype=np.uint8)
+        cv2.circle(mask, center, radius, 255, -1)
+        mask_3ch = cv2.merge([mask, mask, mask])
+        
+        # Apply mask
+        result = np.ones_like(frame) * 255
+        result = np.where(mask_3ch == 255, frame, result)
+        return result
+    
+    elif anim_type == 'circleclose':
+        # Circle close effect - closes to center (inverted)
+        h, w = frame.shape[:2]
+        center = (w // 2, h // 2)
+        max_radius = int(np.sqrt(w**2 + h**2) / 2)
+        radius = int(max_radius * (1 - progress))
+        
+        # Create circular mask
+        mask = np.zeros((h, w), dtype=np.uint8)
+        if radius > 0:
+            cv2.circle(mask, center, radius, 255, -1)
+        mask_3ch = cv2.merge([mask, mask, mask])
+        
+        # Apply mask
+        result = np.ones_like(frame) * 255
+        result = np.where(mask_3ch == 255, frame, result)
+        return result
+    
+    elif anim_type == 'rectcrop':
+        # Rectangle reveal from center
+        h, w = frame.shape[:2]
+        reveal_w = int(w * progress)
+        reveal_h = int(h * progress)
+        x1 = (w - reveal_w) // 2
+        y1 = (h - reveal_h) // 2
+        
+        result = np.ones_like(frame) * 255
+        if reveal_w > 0 and reveal_h > 0:
+            result[y1:y1+reveal_h, x1:x1+reveal_w] = frame[y1:y1+reveal_h, x1:x1+reveal_w]
+        return result
+    
     return frame
 
 
@@ -7343,6 +7510,178 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             # Appliquer le masque
             frame = frame1.copy()
             frame = np.where(mask_3ch == 255, frame2, frame1)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['push_up', 'push_top']:
+        # Poussée vers le haut
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            offset = int(height * progress)
+            frame = np.zeros_like(frame1)
+            
+            # Partie de frame1 qui reste visible
+            if offset < height:
+                frame[:height-offset, :] = frame1[offset:, :]
+            
+            # Partie de frame2 qui devient visible
+            if offset > 0:
+                frame[height-offset:, :] = frame2[:offset, :]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['push_down', 'push_bottom']:
+        # Poussée vers le bas
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            offset = int(height * progress)
+            frame = np.zeros_like(frame1)
+            
+            # Partie de frame2 qui devient visible
+            if offset > 0:
+                frame[:offset, :] = frame2[height-offset:, :]
+            
+            # Partie de frame1 qui reste visible
+            if offset < height:
+                frame[offset:, :] = frame1[:height-offset, :]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['wipe_left', 'wipeleft']:
+        # Balayage de droite à gauche
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            split_x = int(width * (1 - progress))
+            frame = frame1.copy()
+            frame[:, split_x:] = frame2[:, split_x:]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['wipe_right', 'wiperight']:
+        # Balayage de gauche à droite (alias for 'wipe')
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            split_x = int(width * progress)
+            frame = frame1.copy()
+            frame[:, :split_x] = frame2[:, :split_x]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['wipe_up', 'wipeup']:
+        # Balayage de bas en haut
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            split_y = int(height * (1 - progress))
+            frame = frame1.copy()
+            frame[split_y:, :] = frame2[split_y:, :]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['wipe_down', 'wipedown']:
+        # Balayage de haut en bas
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            split_y = int(height * progress)
+            frame = frame1.copy()
+            frame[:split_y, :] = frame2[:split_y, :]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['fade_to_black', 'fadeblack']:
+        # Fondu au noir puis apparition
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Fade to black
+                alpha = progress * 2
+                black = np.zeros_like(frame1)
+                blended = cv2.addWeighted(frame1, 1 - alpha, black, alpha, 0)
+            else:
+                # Fade from black
+                alpha = (progress - 0.5) * 2
+                black = np.zeros_like(frame2)
+                blended = cv2.addWeighted(black, 1 - alpha, frame2, alpha, 0)
+            transition_frames.append(blended)
+    
+    elif transition_type in ['fade_to_white', 'fadewhite']:
+        # Fondu au blanc puis apparition
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Fade to white
+                alpha = progress * 2
+                white = np.ones_like(frame1) * 255
+                blended = cv2.addWeighted(frame1, 1 - alpha, white, alpha, 0)
+            else:
+                # Fade from white
+                alpha = (progress - 0.5) * 2
+                white = np.ones_like(frame2) * 255
+                blended = cv2.addWeighted(white, 1 - alpha, frame2, alpha, 0)
+            transition_frames.append(blended)
+    
+    elif transition_type in ['pan', 'camera_move']:
+        # Panoramique - simple fondu (true pan would need scene context)
+        # For actual pan, we'd need the full canvas, so we do a cross-fade
+        for i in range(num_frames):
+            alpha = (i + 1) / (num_frames + 1)
+            blended = cv2.addWeighted(frame1, 1 - alpha, frame2, alpha, 0)
+            transition_frames.append(blended)
+    
+    elif transition_type in ['zoom_out_in', 'zoom']:
+        # Zoom out puis zoom in
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            
+            if progress < 0.5:
+                # Zoom out frame1
+                scale = 1.0 + progress * 2  # Scale from 1.0 to 2.0
+                new_h, new_w = int(height * scale), int(width * scale)
+                resized = cv2.resize(frame1, (new_w, new_h))
+                
+                # Crop center
+                y_offset = (new_h - height) // 2
+                x_offset = (new_w - width) // 2
+                frame = resized[y_offset:y_offset+height, x_offset:x_offset+width]
+            else:
+                # Zoom in frame2
+                local_progress = (progress - 0.5) * 2
+                scale = 2.0 - local_progress  # Scale from 2.0 to 1.0
+                new_h, new_w = int(height * scale), int(width * scale)
+                resized = cv2.resize(frame2, (new_w, new_h))
+                
+                # Center in canvas
+                frame = np.ones_like(frame2) * 255
+                y_offset = (height - new_h) // 2
+                x_offset = (width - new_w) // 2
+                frame[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            
+            transition_frames.append(frame)
+    
+    elif transition_type == 'reveal':
+        # Reveal transition - progressive reveal from top
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            reveal_height = int(height * progress)
+            frame = frame1.copy()
+            if reveal_height > 0:
+                frame[:reveal_height, :] = frame2[:reveal_height, :]
+            transition_frames.append(frame)
+    
+    elif transition_type in ['slide', 'scene_slide']:
+        # Scene slide - full scene slides (similar to push_left)
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            offset = int(width * progress)
+            frame = np.zeros_like(frame1)
+            
+            # frame1 slides out to left
+            if offset < width:
+                frame[:, :width-offset] = frame1[:, offset:]
+            
+            # frame2 slides in from right
+            frame[:, width-offset:] = frame2[:, :offset]
             transition_frames.append(frame)
     
     return transition_frames
