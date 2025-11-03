@@ -6,8 +6,21 @@ This tests the core logic of the pen_up fix without running the full animator.
 It verifies that only pixels in drawn regions are copied to the final frame.
 """
 
+import sys
+import os
 import numpy as np
 import cv2
+
+# Import constants from whiteboard_animator
+# Note: This requires whiteboard_animator to be importable, which may require dependencies
+# If import fails, fall back to hardcoded values for testing purposes
+try:
+    from whiteboard_animator import PATH_FOLLOW_DRAW_RADIUS, PATH_FOLLOW_MASK_DILATION_BUFFER
+except ImportError:
+    # Fallback values for testing without full dependencies
+    PATH_FOLLOW_DRAW_RADIUS = 2
+    PATH_FOLLOW_MASK_DILATION_BUFFER = 5
+    print("⚠️  Warning: Using fallback constants (whiteboard_animator not importable)")
 
 def test_mask_logic():
     """Test that the mask logic correctly identifies drawn vs non-drawn regions."""
@@ -24,7 +37,6 @@ def test_mask_logic():
     # - No line should be drawn between (30,10) and (50,50)
     
     width, height = 100, 100
-    PATH_FOLLOW_DRAW_RADIUS = 2
     
     # Create drawn_points set (simulating what would be in the actual code)
     drawn_points = set()
@@ -48,8 +60,8 @@ def test_mask_logic():
         if 0 <= ly < height and 0 <= lx < width:
             drawn_mask[ly, lx] = 255
     
-    # Dilate the mask
-    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + 5
+    # Dilate the mask (using the same logic as the fix)
+    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
     

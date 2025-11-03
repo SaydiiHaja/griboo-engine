@@ -147,6 +147,7 @@ SYNTHETIC_ITALIC_SHEAR_ANGLE = -15  # Shear angle in degrees for italic effect (
 PATH_FOLLOW_PIXEL_THRESHOLD = 250  # Pixel intensity threshold for path detection (0-255, higher = lighter)
 PATH_FOLLOW_VERTICAL_BAND_SIZE = 50  # Vertical band height in pixels for natural path ordering
 PATH_FOLLOW_DRAW_RADIUS = 2  # Radius in pixels around each path point to draw
+PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # Additional pixels for final mask dilation beyond draw radius
 PATH_FOLLOW_PROGRESS_INTERVAL = 500  # Number of points between progress reports
 PATH_FOLLOW_DEFAULT_JITTER = 2.0  # Default hand jitter amount in pixels
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # Default speed variation (0-1, where 0.2 = 20%)
@@ -4483,7 +4484,7 @@ def draw_path_follow(
     
     # Dilate the mask to cover the full width of drawn strokes and nearby pixels
     # This ensures the entire drawn area is colored, not just the center line
-    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + 5  # Slightly larger than drawing radius
+    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
     

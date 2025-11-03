@@ -11,6 +11,7 @@ import os
 import sys
 import json
 import tempfile
+import subprocess
 import cv2
 import numpy as np
 
@@ -155,11 +156,11 @@ def main():
     
     # Run whiteboard animator
     print("\n2. Running whiteboard animator...")
-    cmd = f"python3 whiteboard_animator.py --config {config_path}"
-    result = os.system(cmd)
+    cmd = ["python3", "whiteboard_animator.py", "--config", config_path]
+    result = subprocess.run(cmd, capture_output=False)
     
-    if result != 0:
-        print(f"❌ Whiteboard animator failed with code {result}")
+    if result.returncode != 0:
+        print(f"❌ Whiteboard animator failed with code {result.returncode}")
         # Cleanup
         os.unlink(config_path)
         os.unlink(svg_path)
