@@ -1,0 +1,309 @@
+{
+  "_comment": "Comprehensive showcase of all scene transitions with improved timing",
+  "_description": "This example demonstrates all available scene transitions with gentler durations",
+  "scene_width": 1920,
+  "scene_height": 1080,
+  "background": "#FFFFFF",
+  "frame_rate": 30,
+  
+  "slides": [
+    {
+      "index": 0,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 1\nNext: Fade Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [0, 0, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 2\nNext: Push Left Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [255, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 3\nNext: Push Right Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [0, 128, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 4\nNext: Wipe Right Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [255, 128, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 4,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 5\nNext: Wipe Left Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [128, 0, 128],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 5,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 6\nNext: Iris Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [0, 128, 128],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 6,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 7\nNext: Zoom Out In Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [255, 0, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 7,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 8\nNext: Fade to Black",
+            "font": "Arial",
+            "size": 70,
+            "color": [64, 64, 255],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 8,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 9\nNext: Fade to White",
+            "font": "Arial",
+            "size": 70,
+            "color": [255, 64, 64],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 9,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 10\nNext: Push Up Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [0, 128, 64],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 10,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Scene 11\nNext: Push Down Transition",
+            "font": "Arial",
+            "size": 70,
+            "color": [128, 64, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 11,
+      "duration": 3,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Final Scene\nEnd of Transitions",
+            "font": "Arial",
+            "size": 70,
+            "color": [0, 0, 0],
+            "style": "bold",
+            "align": "center"
+          },
+          "position": {"x": 960, "y": 540},
+          "z_index": 1,
+          "mode": "static"
+        }
+      ]
+    }
+  ],
+  
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 1,
+      "type": "push_left",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 2,
+      "type": "push_right",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 3,
+      "type": "wipe_right",
+      "duration": 0.7
+    },
+    {
+      "after_slide": 4,
+      "type": "wipe_left",
+      "duration": 0.7
+    },
+    {
+      "after_slide": 5,
+      "type": "iris",
+      "duration": 1.0
+    },
+    {
+      "after_slide": 6,
+      "type": "zoom_out_in",
+      "duration": 1.2
+    },
+    {
+      "after_slide": 7,
+      "type": "fade_to_black",
+      "duration": 1.0
+    },
+    {
+      "after_slide": 8,
+      "type": "fade_to_white",
+      "duration": 1.0
+    },
+    {
+      "after_slide": 9,
+      "type": "push_up",
+      "duration": 0.8
+    },
+    {
+      "after_slide": 10,
+      "type": "push_down",
+      "duration": 0.8
+    }
+  ]
+}
