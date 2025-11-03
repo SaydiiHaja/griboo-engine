@@ -40,8 +40,9 @@ def test_position_scaling_calculation():
     print(f"   Scaled position: ({scaled_x:.1f}, {scaled_y:.1f})")
     
     # Verify the scaling makes sense
-    expected_x = editor_position_x * 2.4
-    expected_y = editor_position_y * 2.4
+    # Calculate expected values from source/target dimensions for clarity
+    expected_x = editor_position_x * (target_width / source_width)
+    expected_y = editor_position_y * (target_height / source_height)
     
     assert abs(scaled_x - expected_x) < 0.1, f"X scaling incorrect: {scaled_x} != {expected_x}"
     assert abs(scaled_y - expected_y) < 0.1, f"Y scaling incorrect: {scaled_y} != {expected_y}"
