@@ -322,7 +322,7 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
         )
         p2 = (
             int(pt2[0] - arrow_size * np.cos(angle + arrow_angle)),
-            int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
+            int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
         )
         
         if head_progress < 0.5:
