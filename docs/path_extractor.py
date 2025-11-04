@@ -130,6 +130,11 @@ def extract_svg_colors(svg_path):
             if elem.tag.endswith('path'):
                 paths.append(elem)
     
+    # Build parent map once for efficiency (only if we have paths)
+    parent_map = None
+    if paths:
+        parent_map = {c: p for p in tree.iter() for c in p}
+    
     # Extraire les couleurs du premier path et de ses parents
     if paths:
         path_elem = paths[0]
@@ -139,8 +144,7 @@ def extract_svg_colors(svg_path):
         parent_colors = {'fill': None, 'stroke': None}
         current = path_elem
         
-        # Chercher les parents jusqu'à la racine
-        parent_map = {c: p for p in tree.iter() for c in p}
+        # Chercher les parents jusqu'à la racine using the pre-built map
         while current in parent_map:
             parent = parent_map[current]
             
