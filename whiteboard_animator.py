@@ -1767,7 +1767,14 @@ def generate_camera_sequence_frames(base_frame, cameras, frame_rate, target_widt
     for camera_idx, camera in enumerate(cameras):
         # Extract camera parameters
         camera_zoom = camera.get('zoom', 1.0)
-        camera_pos = camera.get('position', {'x': 0.5, 'y': 0.5})
+        camera_pos_raw = camera.get('position', {'x': 0.5, 'y': 0.5})
+        
+        # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
+        if isinstance(camera_pos_raw, list):
+            camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+        else:
+            camera_pos = camera_pos_raw
+        
         camera_size = camera.get('size', None)
         duration = camera.get('duration', 2.0)
         transition_duration = camera.get('transition_duration', 0)
@@ -7317,7 +7324,14 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
     canvas = np.full((canvas_height, canvas_width, 3), bg_color, dtype=np.uint8)
     
     # Calculate camera viewport in scene coordinates
-    camera_pos = camera_config.get('position', {'x': 0.5, 'y': 0.5})
+    camera_pos_raw = camera_config.get('position', {'x': 0.5, 'y': 0.5})
+    
+    # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
+    if isinstance(camera_pos_raw, list):
+        camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+    else:
+        camera_pos = camera_pos_raw
+    
     # Camera position is the center of the viewport in scene coordinates
     camera_center_x = camera_pos['x'] * scene_width
     camera_center_y = camera_pos['y'] * scene_height
@@ -7506,7 +7520,14 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 layer_x = 0
                 layer_y = 0
             else:
-                position = layer.get('position', {'x': 0, 'y': 0})
+                position_raw = layer.get('position', {'x': 0, 'y': 0})
+                
+                # Normalize position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
+                if isinstance(position_raw, list):
+                    position = {'x': position_raw[0], 'y': position_raw[1]}
+                else:
+                    position = position_raw
+                
                 anchor_point = layer.get('anchor_point', 'top-left')  # 'top-left' or 'center'
                 
                 layer_x = position.get('x', 0)
@@ -8045,10 +8066,23 @@ def export_scene_to_whiteboard_video(scene_config, output_path, fps=30,
                 if show_hand and hand_img is not None:
                     # Position hand at a representative location
                     # In a real implementation, this would follow the actual drawing path
-                    layer_pos = layer.get('position', {'x': scene_width // 2, 'y': scene_height // 2})
+                    layer_pos_raw = layer.get('position', {'x': scene_width // 2, 'y': scene_height // 2})
+                    
+                    # Normalize position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
+                    if isinstance(layer_pos_raw, list):
+                        layer_pos = {'x': layer_pos_raw[0], 'y': layer_pos_raw[1]}
+                    else:
+                        layer_pos = layer_pos_raw
                     
                     # Calculate hand position in camera viewport
-                    camera_pos = camera_config.get('position', {'x': 0.5, 'y': 0.5})
+                    camera_pos_raw = camera_config.get('position', {'x': 0.5, 'y': 0.5})
+                    
+                    # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
+                    if isinstance(camera_pos_raw, list):
+                        camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+                    else:
+                        camera_pos = camera_pos_raw
+                    
                     camera_x = (camera_pos['x'] * scene_width) - (camera_width / 2)
                     camera_y = (camera_pos['y'] * scene_height) - (camera_height / 2)
                     
