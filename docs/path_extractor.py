@@ -434,8 +434,8 @@ def extract_from_svg_direct(svg_path, sampling_rate=5, reverse=False, render_sca
             # Clean up temporary file
             try:
                 os.unlink(tmp_path)
-            except:
-                pass
+            except (OSError, FileNotFoundError):
+                pass  # File already deleted or couldn't be deleted
 
 
 def extract_from_svg(svg_path, sampling_rate=5, reverse=False):

@@ -292,7 +292,10 @@ def main():
         print(f"\nAverage Pixel Similarity:")
         print(f"  Old Method: {avg_similarity_old:.2f}%")
         print(f"  New Method: {avg_similarity_new:.2f}%")
-        print(f"  Improvement: {avg_similarity_new - avg_similarity_old:.2f}% ({(avg_similarity_new / avg_similarity_old):.2f}x)\n")
+        if avg_similarity_old > 0:
+            print(f"  Improvement: {avg_similarity_new - avg_similarity_old:.2f}% ({(avg_similarity_new / avg_similarity_old):.2f}x)\n")
+        else:
+            print(f"  Improvement: {avg_similarity_new - avg_similarity_old:.2f}%\n")
         
         print(f"Average Shape Overlap (IoU):")
         print(f"  Old Method: {avg_iou_old:.2f}%")
