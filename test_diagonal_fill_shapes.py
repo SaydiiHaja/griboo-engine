@@ -10,9 +10,11 @@ This test verifies that:
 import numpy as np
 import cv2
 import sys
+import os
 
-# Add the whiteboard_animator path for imports
-sys.path.insert(0, '/home/runner/work/whiteboard/whiteboard')
+# Add the whiteboard_animator path for imports (works from any directory)
+script_dir = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, script_dir)
 
 from whiteboard_animator import (
     PATH_FOLLOW_PIXEL_THRESHOLD,

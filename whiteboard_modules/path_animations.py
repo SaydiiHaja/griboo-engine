@@ -15,15 +15,30 @@ import math
 from PIL import Image, ImageDraw, ImageFont
 
 # Import constants
-from .constants import (
-    PATH_FOLLOW_DEFAULT_JITTER,
-    PATH_FOLLOW_DEFAULT_SPEED_VARIATION,
-    PATH_FOLLOW_DEFAULT_SAMPLING,
-    PATH_FOLLOW_PIXEL_THRESHOLD,
-    PATH_FOLLOW_VERTICAL_BAND_SIZE,
-    PATH_FOLLOW_DRAW_RADIUS,
-    PATH_FOLLOW_PROGRESS_INTERVAL
-)
+try:
+    from .constants import (
+        PATH_FOLLOW_DEFAULT_JITTER,
+        PATH_FOLLOW_DEFAULT_SPEED_VARIATION,
+        PATH_FOLLOW_DEFAULT_SAMPLING,
+        PATH_FOLLOW_PIXEL_THRESHOLD,
+        PATH_FOLLOW_VERTICAL_BAND_SIZE,
+        PATH_FOLLOW_DRAW_RADIUS,
+        PATH_FOLLOW_PROGRESS_INTERVAL
+    )
+except ImportError:
+    # Fallback constants if module doesn't exist
+    PATH_FOLLOW_DEFAULT_JITTER = 2.0
+    PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2
+    PATH_FOLLOW_DEFAULT_SAMPLING = 2
+    PATH_FOLLOW_PIXEL_THRESHOLD = 250
+    PATH_FOLLOW_VERTICAL_BAND_SIZE = 50
+    PATH_FOLLOW_DRAW_RADIUS = 2
+    PATH_FOLLOW_PROGRESS_INTERVAL = 500
+
+# Shape interior fill constants
+SHAPE_FILL_CONTENT_THRESHOLD = 255  # Threshold for detecting shape content (non-white pixels)
+SHAPE_FILL_SEGMENT_SIZE = 50  # Process multiple pixels per segment for performance
+SHAPE_FILL_SEGMENTS_PER_BAND = 5  # Number of segments per band for smooth animation
 
 # Import functions from other whiteboard_modules
 try:
@@ -371,7 +386,7 @@ def apply_diagonal_fill_to_shape(variables, interior_mask, fill_pattern='diagona
     """
     if fill_pattern is None or fill_pattern == 'none':
         # No pattern filling - just copy all content
-        content_mask = np.any(variables.img < 255, axis=2) & interior_mask
+        content_mask = np.any(variables.img < SHAPE_FILL_CONTENT_THRESHOLD, axis=2) & interior_mask
         variables.drawn_frame[content_mask] = variables.img[content_mask]
         return
     
@@ -449,12 +464,10 @@ def apply_diagonal_fill_to_shape(variables, interior_mask, fill_pattern='diagona
     
     # Apply filling with animation
     counter = 0
-    SEGMENT_SIZE = 50  # Process multiple pixels per segment
-    SEGMENTS_PER_BAND = 5
     
     for band_idx, band in enumerate(bands):
         band_size = len(band)
-        segment_size = max(SEGMENT_SIZE, band_size // SEGMENTS_PER_BAND)
+        segment_size = max(SHAPE_FILL_SEGMENT_SIZE, band_size // SHAPE_FILL_SEGMENTS_PER_BAND)
         
         for segment_start in range(0, band_size, segment_size):
             segment_end = min(segment_start + segment_size, band_size)
@@ -809,7 +822,7 @@ def draw_path_follow(
         )
     else:
         # Simple filling: just copy content inside the shape mask
-        content_mask = np.any(variables.img < 255, axis=2) & interior_mask
+        content_mask = np.any(variables.img < SHAPE_FILL_CONTENT_THRESHOLD, axis=2) & interior_mask
         variables.drawn_frame[content_mask] = variables.img[content_mask]
     
     # Write multiple final frames WITHOUT hand to show completed drawing
