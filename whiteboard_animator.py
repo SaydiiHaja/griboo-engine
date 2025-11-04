@@ -4036,6 +4036,343 @@ def draw_coloriage(
     print(f"  ✅ Coloriage terminé: {total_pixels_colored} pixels coloriés, {NUM_FINAL_FRAMES} final frames written")
 
 
+def create_pattern_fill(width, height, pattern_type='diagonal', color=(0, 0, 0), spacing=10, line_width=2, gradient_colors=None):
+    """
+    Create a pattern fill image.
+    
+    Args:
+        width: Pattern width
+        height: Pattern height
+        pattern_type: Type of pattern ('diagonal', 'horizontal', 'vertical', 'gradient')
+        color: Color for stripe patterns as BGR tuple
+        spacing: Spacing between stripes in pixels
+        line_width: Width of stripe lines
+        gradient_colors: List of colors for gradient pattern [(B,G,R), ...] or None for default
+        
+    Returns:
+        Pattern image as numpy array
+    """
+    # Create white background
+    pattern = np.ones((height, width, 3), dtype=np.uint8) * 255
+    
+    if pattern_type == 'diagonal':
+        # Create diagonal stripes (top-left to bottom-right)
+        for i in range(-height, width, spacing):
+            cv2.line(pattern, (i, 0), (i + height, height), color, line_width)
+    
+    elif pattern_type == 'horizontal':
+        # Create horizontal stripes
+        for y in range(0, height, spacing):
+            cv2.line(pattern, (0, y), (width, y), color, line_width)
+    
+    elif pattern_type == 'vertical':
+        # Create vertical stripes
+        for x in range(0, width, spacing):
+            cv2.line(pattern, (x, 0), (x, height), color, line_width)
+    
+    elif pattern_type == 'gradient':
+        # Create gradient fill
+        if gradient_colors is None:
+            # Default: white to color gradient
+            gradient_colors = [(255, 255, 255), color]
+        
+        # Create horizontal gradient
+        for y in range(height):
+            # Calculate interpolation factor (0.0 to 1.0)
+            t = y / max(1, height - 1)
+            
+            # Interpolate between colors
+            num_colors = len(gradient_colors)
+            segment = t * (num_colors - 1)
+            idx = int(segment)
+            local_t = segment - idx
+            
+            if idx >= num_colors - 1:
+                pixel_color = gradient_colors[-1]
+            else:
+                c1 = np.array(gradient_colors[idx])
+                c2 = np.array(gradient_colors[idx + 1])
+                pixel_color = tuple((c1 * (1 - local_t) + c2 * local_t).astype(np.uint8))
+            
+            pattern[y, :] = pixel_color
+    
+    return pattern
+
+
+def draw_intelligent_fill(
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, 
+    fill_pattern='diagonal', fill_color=None, pattern_spacing=10, pattern_line_width=2,
+    gradient_colors=None
+):
+    """
+    Intelligent fill: detects closed contours in the stroke and fills interior with patterns.
+    
+    After drawing a stroke, this function:
+    1. Detects closed contours in the drawn stroke
+    2. Identifies interior regions (areas enclosed by the stroke)
+    3. Fills interior regions with patterns (diagonal/horizontal/vertical stripes or gradient)
+    4. Preserves the original stroke on top
+    
+    This is different from coloriage which colors all content pixels. Intelligent fill
+    only fills the INTERIOR of closed shapes, leaving the stroke visible.
+    
+    Args:
+        variables: AllVariables object with image data
+        object_mask: Optional mask to restrict drawing area
+        skip_rate: Frame skip rate for animation speed
+        black_pixel_threshold: Threshold for detecting stroke pixels
+        fill_pattern: Pattern type ('diagonal', 'horizontal', 'vertical', 'gradient')
+        fill_color: Fill color as BGR tuple (default: detected from image or black)
+        pattern_spacing: Spacing between pattern lines in pixels
+        pattern_line_width: Width of pattern lines
+        gradient_colors: List of colors for gradient [(B,G,R), ...] or None for default
+    """
+    print(f"  🎨 Intelligent Fill mode: detecting closed contours...")
+    
+    # Validate fill_pattern parameter
+    valid_patterns = ['diagonal', 'horizontal', 'vertical', 'gradient']
+    if fill_pattern not in valid_patterns:
+        print(f"  ⚠️ Invalid fill_pattern '{fill_pattern}', using 'diagonal' instead")
+        print(f"     Valid patterns: {', '.join(valid_patterns)}")
+        fill_pattern = 'diagonal'
+    
+    print(f"  🎨 Pattern: {fill_pattern}")
+    
+    # Create a grayscale thresholded copy for finding stroke
+    img_thresh_copy = variables.img_thresh.copy()
+    if object_mask is not None:
+        object_mask_black_ind = np.where(object_mask == 0)
+        img_thresh_copy[object_mask_black_ind] = 255
+    
+    # Find stroke pixels (dark pixels below threshold)
+    stroke_mask = (img_thresh_copy < black_pixel_threshold).astype(np.uint8) * 255
+    
+    if np.sum(stroke_mask) == 0:
+        print("  ℹ️  No stroke detected, skipping intelligent fill")
+        return
+    
+    # Detect fill color from image if not provided
+    if fill_color is None:
+        # Try to detect a dominant color from the colored regions
+        # Look for non-grayscale colored pixels
+        b_channel = variables.img[:, :, 0]
+        g_channel = variables.img[:, :, 1]
+        r_channel = variables.img[:, :, 2]
+        
+        # Find pixels where channels differ (colored, not grayscale)
+        color_diff_rg = np.abs(r_channel.astype(int) - g_channel.astype(int))
+        color_diff_rb = np.abs(r_channel.astype(int) - b_channel.astype(int))
+        color_diff_gb = np.abs(g_channel.astype(int) - b_channel.astype(int))
+        
+        colored_mask = ((color_diff_rg > 10) | (color_diff_rb > 10) | (color_diff_gb > 10))
+        
+        if np.any(colored_mask):
+            # Get median color from colored pixels
+            colored_pixels = variables.img[colored_mask]
+            fill_color = tuple(np.median(colored_pixels, axis=0).astype(int).tolist())
+            print(f"  🎨 Detected fill color: {fill_color}")
+        else:
+            # Default to a light color for pattern visibility
+            fill_color = (200, 200, 200)  # Light gray
+            print(f"  🎨 Using default fill color: {fill_color}")
+    
+    # Find contours in the stroke
+    contours, hierarchy = cv2.findContours(stroke_mask, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    
+    if len(contours) == 0:
+        print("  ℹ️  No closed contours detected")
+        return
+    
+    print(f"  🎨 Found {len(contours)} contours")
+    
+    # Create a mask for the interior regions (flood fill from outside)
+    # Start with a copy of stroke mask
+    fill_mask = np.zeros_like(stroke_mask)
+    
+    # For each contour, fill the interior
+    for i, contour in enumerate(contours):
+        # Skip very small contours (noise)
+        area = cv2.contourArea(contour)
+        if area < 50:  # Minimum area threshold
+            continue
+        
+        # Create individual mask for this contour
+        contour_mask = np.zeros_like(stroke_mask)
+        cv2.drawContours(contour_mask, [contour], -1, 255, -1)  # Fill interior
+        
+        # Add to fill mask
+        fill_mask = cv2.bitwise_or(fill_mask, contour_mask)
+    
+    # Subtract stroke from fill mask (we only want interior, not the stroke)
+    interior_mask = cv2.bitwise_and(fill_mask, cv2.bitwise_not(stroke_mask))
+    
+    # Count interior pixels
+    interior_pixels = np.where(interior_mask == 255)
+    num_interior_pixels = len(interior_pixels[0])
+    
+    if num_interior_pixels == 0:
+        print("  ℹ️  No interior regions detected (contours may not be closed)")
+        return
+    
+    print(f"  🎨 Interior area: {num_interior_pixels} pixels to fill")
+    
+    # Create pattern fill image
+    pattern_img = create_pattern_fill(
+        variables.resize_wd, 
+        variables.resize_ht,
+        pattern_type=fill_pattern,
+        color=fill_color,
+        spacing=pattern_spacing,
+        line_width=pattern_line_width,
+        gradient_colors=gradient_colors
+    )
+    
+    # Organize interior pixels by pattern for smooth animation
+    pixel_coords = list(zip(interior_pixels[0], interior_pixels[1]))
+    
+    if fill_pattern == 'horizontal':
+        # Group by rows
+        bands = {}
+        for y, x in pixel_coords:
+            if y not in bands:
+                bands[y] = []
+            bands[y].append((y, x))
+        
+        sorted_bands = []
+        for y_coord in sorted(bands.keys()):
+            row_pixels = bands[y_coord]
+            row_pixels.sort(key=lambda p: p[1])  # Sort left to right
+            sorted_bands.append(row_pixels)
+        
+        print(f"  📊 Organized in {len(sorted_bands)} horizontal bands")
+        
+    elif fill_pattern == 'vertical':
+        # Group by columns
+        bands = {}
+        for y, x in pixel_coords:
+            if x not in bands:
+                bands[x] = []
+            bands[x].append((y, x))
+        
+        sorted_bands = []
+        for x_coord in sorted(bands.keys()):
+            column_pixels = bands[x_coord]
+            column_pixels.sort(key=lambda p: p[0])  # Sort top to bottom
+            sorted_bands.append(column_pixels)
+        
+        print(f"  📊 Organized in {len(sorted_bands)} vertical bands")
+        
+    else:  # diagonal or gradient
+        # Group by diagonal bands
+        bands = {}
+        for y, x in pixel_coords:
+            diagonal_index = y + x
+            if diagonal_index not in bands:
+                bands[diagonal_index] = []
+            bands[diagonal_index].append((y, x))
+        
+        sorted_bands = []
+        for i, diag_idx in enumerate(sorted(bands.keys())):
+            diagonal_pixels = bands[diag_idx]
+            
+            # Zigzag pattern
+            if i % 2 == 0:
+                diagonal_pixels.sort(key=lambda p: p[0])
+            else:
+                diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+            
+            sorted_bands.append(diagonal_pixels)
+        
+        print(f"  📊 Organized in {len(sorted_bands)} diagonal bands")
+    
+    # Animate filling
+    counter = 0
+    total_pixels_filled = 0
+    
+    FILL_MIN_SEGMENT_SIZE = 50
+    FILL_SEGMENTS_PER_BAND = 5
+    
+    for band_idx, band in enumerate(sorted_bands):
+        band_size = len(band)
+        segment_size = max(FILL_MIN_SEGMENT_SIZE, band_size // FILL_SEGMENTS_PER_BAND)
+        
+        for segment_start in range(0, band_size, segment_size):
+            segment_end = min(segment_start + segment_size, band_size)
+            segment = band[segment_start:segment_end]
+            
+            if segment:
+                # Convert segment to numpy arrays
+                segment_array = np.array(segment)
+                y_coords = segment_array[:, 0]
+                x_coords = segment_array[:, 1]
+                
+                # Apply pattern fill to these pixels
+                variables.drawn_frame[y_coords, x_coords] = pattern_img[y_coords, x_coords]
+                total_pixels_filled += len(segment)
+                
+                # Place hand at the middle of the segment
+                mid_idx = len(segment) // 2
+                hand_coord_y, hand_coord_x = segment[mid_idx]
+                
+                # Draw the hand
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand,
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv,
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+                
+                counter += 1
+                adjusted_skip_rate = max(1, skip_rate // 2)
+                is_last_segment = (band_idx == len(sorted_bands) - 1) and (segment_end >= band_size)
+                
+                if counter % adjusted_skip_rate == 0 or is_last_segment:
+                    if variables.watermark_path:
+                        drawn_frame_with_hand = apply_watermark(
+                            drawn_frame_with_hand,
+                            variables.watermark_path,
+                            variables.watermark_position,
+                            variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(drawn_frame_with_hand)
+                    variables.frames_written += 1
+        
+        # Progress reporting
+        if (band_idx + 1) % 50 == 0:
+            progress = (total_pixels_filled / num_interior_pixels) * 100
+            print(f"  Fill progress: {progress:.1f}% ({total_pixels_filled}/{num_interior_pixels} pixels)")
+    
+    # Now overlay the original stroke on top to ensure it remains visible
+    stroke_pixels = np.where(stroke_mask == 255)
+    variables.drawn_frame[stroke_pixels[0], stroke_pixels[1]] = variables.img[stroke_pixels[0], stroke_pixels[1]]
+    
+    # Write final frames without hand
+    final_frame = variables.drawn_frame.copy()
+    if variables.watermark_path:
+        final_frame = apply_watermark(
+            final_frame,
+            variables.watermark_path,
+            variables.watermark_position,
+            variables.watermark_opacity,
+            variables.watermark_scale
+        )
+    
+    NUM_FINAL_FRAMES = 10
+    for _ in range(NUM_FINAL_FRAMES):
+        variables.video_object.write(final_frame)
+        variables.frames_written += 1
+    
+    print(f"  ✅ Intelligent fill complete: {total_pixels_filled} pixels filled with {fill_pattern} pattern")
+    print(f"     Stroke preserved on top, {NUM_FINAL_FRAMES} final frames written")
+
+
 def draw_eraser_zigzag(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10
 ):
@@ -4619,7 +4956,8 @@ def draw_path_follow_then_color(
 
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
-    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal'
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
+    fill_pattern='diagonal', fill_color=None, pattern_spacing=10, pattern_line_width=2, gradient_colors=None
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -4633,6 +4971,7 @@ def draw_masked_object(
             - 'eraser_zigzag': explicit zigzag eraser with hand
             - 'flood_fill': region-based filling
             - 'coloriage': progressive coloring with patterns
+            - 'intelligent_fill': intelligent fill with pattern detection
             - 'path_follow': point-by-point path animation
             - 'path_follow_then_color': autonomous path follow with auto-coloring
             - 'static': no animation
@@ -4641,6 +4980,11 @@ def draw_masked_object(
         eraser_ht, eraser_wd: Eraser dimensions (deprecated, not used in zigzag mode)
         path_config: Optional dict with predefined path points for path_follow mode
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', or 'vertical')
+        fill_pattern: Pattern for intelligent_fill mode ('diagonal', 'horizontal', 'vertical', 'gradient')
+        fill_color: Fill color for intelligent_fill mode (BGR tuple, auto-detected if None)
+        pattern_spacing: Spacing between pattern lines for intelligent_fill mode
+        pattern_line_width: Width of pattern lines for intelligent_fill mode
+        gradient_colors: List of colors for gradient pattern [(B,G,R), ...] or None
     """
     # print("Skip Rate: ", skip_rate)
     
@@ -4652,6 +4996,14 @@ def draw_masked_object(
     # For coloriage mode, use the dedicated coloriage function
     if mode == 'coloriage':
         draw_coloriage(variables, object_mask, skip_rate, black_pixel_threshold, coloriage_pattern)
+        return
+    
+    # For intelligent_fill mode, use the dedicated intelligent fill function
+    if mode == 'intelligent_fill':
+        draw_intelligent_fill(
+            variables, object_mask, skip_rate, black_pixel_threshold, 
+            fill_pattern, fill_color, pattern_spacing, pattern_line_width, gradient_colors
+        )
         return
     
     # For path_follow mode, use the dedicated path follow function
@@ -4878,7 +5230,8 @@ def draw_masked_object(
 
 def draw_whiteboard_animations(
     img, mask_path, hand_path, hand_mask_path, save_video_path, variables,
-    mode='draw', coloriage_pattern='diagonal'
+    mode='draw', coloriage_pattern='diagonal', fill_pattern='diagonal', 
+    fill_color=None, pattern_spacing=10, pattern_line_width=2, gradient_colors=None
 ):
     """Fonction principale pour orchestrer l'animation de dessin.
     
@@ -4889,8 +5242,13 @@ def draw_whiteboard_animations(
         hand_mask_path: Path to hand mask
         save_video_path: Output video path
         variables: AllVariables object
-        mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
+        mode: Animation mode ('draw', 'coloriage', 'path_follow', 'intelligent_fill', etc.)
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+        fill_pattern: Pattern for intelligent_fill mode ('diagonal', 'horizontal', 'vertical', 'gradient')
+        fill_color: Fill color for intelligent_fill mode (BGR tuple, auto-detected if None)
+        pattern_spacing: Spacing between pattern lines for intelligent_fill mode
+        pattern_line_width: Width of pattern lines for intelligent_fill mode
+        gradient_colors: List of colors for gradient pattern [(B,G,R), ...] or None
     """
     object_mask_exists = (mask_path is not None)
 
@@ -4926,7 +5284,12 @@ def draw_whiteboard_animations(
         variables=variables,
         skip_rate=variables.object_skip_rate,
         mode=mode,
-        coloriage_pattern=coloriage_pattern
+        coloriage_pattern=coloriage_pattern,
+        fill_pattern=fill_pattern,
+        fill_color=fill_color,
+        pattern_spacing=pattern_spacing,
+        pattern_line_width=pattern_line_width,
+        gradient_colors=gradient_colors
     )
 
 
@@ -8453,12 +8816,17 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
             return False
 
 
-def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
+def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal', fill_pattern='diagonal', fill_color=None, pattern_spacing=10, pattern_line_width=2, gradient_colors=None):
     """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock).
     
     Args:
-        mode: Animation mode ('draw', 'coloriage', 'path_follow', etc.)
+        mode: Animation mode ('draw', 'coloriage', 'path_follow', 'intelligent_fill', etc.)
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', 'vertical')
+        fill_pattern: Pattern for intelligent_fill mode ('diagonal', 'horizontal', 'vertical', 'gradient')
+        fill_color: Fill color for intelligent_fill mode (BGR tuple, auto-detected if None)
+        pattern_spacing: Spacing between pattern lines for intelligent_fill mode
+        pattern_line_width: Width of pattern lines for intelligent_fill mode
+        gradient_colors: List of colors for gradient pattern [(B,G,R), ...] or None
         save_path_param: Custom save path (uses global save_path if None)
     """
     global platform, save_path
@@ -8516,7 +8884,10 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
 
         draw_whiteboard_animations(
             image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
-            mode=mode, coloriage_pattern=coloriage_pattern
+            mode=mode, coloriage_pattern=coloriage_pattern,
+            fill_pattern=fill_pattern, fill_color=fill_color,
+            pattern_spacing=pattern_spacing, pattern_line_width=pattern_line_width,
+            gradient_colors=gradient_colors
         )
         
         # Export JSON if requested
@@ -8815,6 +9186,11 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             slide_duration = slide_config.get('duration', main_img_duration)
             slide_mode = slide_config.get('mode', 'draw')
             slide_coloriage_pattern = slide_config.get('coloriage_pattern', 'diagonal')
+            slide_fill_pattern = slide_config.get('fill_pattern', 'diagonal')
+            slide_fill_color = slide_config.get('fill_color', None)
+            slide_pattern_spacing = slide_config.get('pattern_spacing', 10)
+            slide_pattern_line_width = slide_config.get('pattern_line_width', 2)
+            slide_gradient_colors = slide_config.get('gradient_colors', None)
             
             # Pour les slides intermédiaires (pas la dernière), vérifier si une durée est spécifiée
             is_last_image = (idx == num_items)
@@ -8828,6 +9204,8 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 print(f"  Mode d'animation: {slide_mode}")
                 if slide_mode == 'coloriage':
                     print(f"  Pattern de coloriage: {slide_coloriage_pattern}")
+                elif slide_mode == 'intelligent_fill':
+                    print(f"  Pattern de remplissage: {slide_fill_pattern}")
             
             # Stocker la config de transition pour plus tard
             transition_config = {}
@@ -8858,7 +9236,10 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 # Animation simple d'une seule image
                 draw_whiteboard_animations(
                     image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
-                    mode=slide_mode, coloriage_pattern=slide_coloriage_pattern
+                    mode=slide_mode, coloriage_pattern=slide_coloriage_pattern,
+                    fill_pattern=slide_fill_pattern, fill_color=slide_fill_color,
+                    pattern_spacing=slide_pattern_spacing, pattern_line_width=slide_pattern_line_width,
+                    gradient_colors=slide_gradient_colors
                 )
             
             # Export JSON si demandé
@@ -9134,8 +9515,8 @@ def main():
         '--mode',
         type=str,
         default='draw',
-        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'path_follow', 'path_follow_then_color'],
-        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, path_follow, path_follow_then_color."
+        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'intelligent_fill', 'path_follow', 'path_follow_then_color'],
+        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, intelligent_fill, path_follow, path_follow_then_color."
     )
     
     parser.add_argument(
@@ -9144,6 +9525,28 @@ def main():
         default='diagonal',
         choices=['diagonal', 'horizontal', 'vertical'],
         help="Pattern de coloriage (par défaut: diagonal). Choix: diagonal, horizontal, vertical. Utilisé uniquement avec --mode coloriage ou path_follow_then_color."
+    )
+    
+    parser.add_argument(
+        '--fill-pattern',
+        type=str,
+        default='diagonal',
+        choices=['diagonal', 'horizontal', 'vertical', 'gradient'],
+        help="Pattern de remplissage intelligent (par défaut: diagonal). Choix: diagonal, horizontal, vertical, gradient. Utilisé uniquement avec --mode intelligent_fill."
+    )
+    
+    parser.add_argument(
+        '--pattern-spacing',
+        type=int,
+        default=10,
+        help="Espacement entre les lignes du pattern (par défaut: 10). Utilisé avec --mode intelligent_fill."
+    )
+    
+    parser.add_argument(
+        '--pattern-line-width',
+        type=int,
+        default=2,
+        help="Largeur des lignes du pattern (par défaut: 2). Utilisé avec --mode intelligent_fill."
     )
     
     parser.add_argument(
@@ -9725,7 +10128,10 @@ def main():
             watermark_opacity=args.watermark_opacity,
             watermark_scale=args.watermark_scale,
             mode=args.mode,
-            coloriage_pattern=args.coloriage_pattern
+            coloriage_pattern=args.coloriage_pattern,
+            fill_pattern=args.fill_pattern,
+            pattern_spacing=args.pattern_spacing,
+            pattern_line_width=args.pattern_line_width
         )
     else:
         # Plusieurs images - utiliser la nouvelle méthode
