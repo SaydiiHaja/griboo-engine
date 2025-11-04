@@ -4250,13 +4250,222 @@ def extract_path_points(img_thresh, object_mask=None, sampling_rate=1):
     return path_points
 
 
+def compute_shape_interior_mask(img_thresh, img_shape, object_mask=None):
+    """
+    Compute a mask that identifies pixels inside closed shapes/paths.
+    
+    This function creates a binary mask where True indicates pixels that are
+    inside closed contours, properly distinguishing between shape interiors
+    and empty background regions.
+    
+    Args:
+        img_thresh: Thresholded grayscale image with shape outlines
+        img_shape: Shape of the target image (height, width)
+        object_mask: Optional mask to limit detection to specific region
+        
+    Returns:
+        Binary mask (boolean numpy array) where True = inside shape, False = outside/empty
+    """
+    # Apply object mask if provided
+    img_to_process = img_thresh.copy()
+    if object_mask is not None:
+        object_mask_black_ind = np.where(object_mask == 0)
+        img_to_process[object_mask_black_ind] = 255
+    
+    # Find all contours in the image
+    contours, hierarchy = cv2.findContours(
+        (img_to_process < PATH_FOLLOW_PIXEL_THRESHOLD).astype(np.uint8),
+        cv2.RETR_CCOMP,  # Retrieve both external and internal (hole) contours
+        cv2.CHAIN_APPROX_SIMPLE
+    )
+    
+    # Create empty mask for shape interiors
+    interior_mask = np.zeros(img_shape[:2], dtype=np.uint8)
+    
+    if len(contours) == 0:
+        return interior_mask.astype(bool)
+    
+    # Fill each contour to create the interior mask
+    # RETR_CCOMP gives us a two-level hierarchy:
+    # - hierarchy[i][3] == -1: external contour (shape boundary)
+    # - hierarchy[i][3] != -1: internal contour (hole in a shape)
+    for i, contour in enumerate(contours):
+        if hierarchy[0][i][3] == -1:  # External contour (shape boundary)
+            # Fill this contour and all its children (handling holes properly)
+            cv2.drawContours(interior_mask, [contour], 0, 255, -1)  # Fill shape
+            
+            # Now subtract any holes (child contours)
+            child_idx = hierarchy[0][i][2]  # First child
+            while child_idx != -1:
+                cv2.drawContours(interior_mask, [contours[child_idx]], 0, 0, -1)  # Unfill hole
+                child_idx = hierarchy[0][child_idx][0]  # Next sibling
+    
+    return interior_mask.astype(bool)
+
+
+def apply_diagonal_fill_to_shape(variables, interior_mask, fill_pattern='diagonal', 
+                                  skip_rate=5, black_pixel_threshold=10):
+    """
+    Apply diagonal (or other pattern) filling to pixels inside a shape mask.
+    
+    This function fills only the pixels marked as True in the interior_mask,
+    using the specified pattern (diagonal, horizontal, or vertical).
+    
+    Args:
+        variables: AllVariables object with image data
+        interior_mask: Boolean mask indicating which pixels are inside shapes
+        fill_pattern: Pattern for filling ('diagonal', 'horizontal', 'vertical', or None)
+        skip_rate: Frame skip rate for animation speed
+        black_pixel_threshold: Threshold for detecting content pixels
+        
+    Returns:
+        None (modifies variables.drawn_frame in place)
+    """
+    if fill_pattern is None or fill_pattern == 'none':
+        # No pattern filling - just copy all content
+        content_mask = np.any(variables.img < 255, axis=2) & interior_mask
+        variables.drawn_frame[content_mask] = variables.img[content_mask]
+        return
+    
+    # Validate pattern
+    valid_patterns = ['diagonal', 'horizontal', 'vertical']
+    if fill_pattern not in valid_patterns:
+        print(f"  ⚠️ Invalid fill_pattern '{fill_pattern}', using 'diagonal' instead")
+        fill_pattern = 'diagonal'
+    
+    # Find all content pixels that are also inside the shape
+    img_thresh_copy = variables.img_thresh.copy()
+    content_pixels = np.where((img_thresh_copy < black_pixel_threshold) & interior_mask)
+    
+    if len(content_pixels[0]) == 0:
+        # No content to fill
+        return
+    
+    print(f"  🎨 Filling shape interior with {fill_pattern} pattern: {len(content_pixels[0])} pixels")
+    
+    # Create pixel coordinate list
+    pixel_coords = list(zip(content_pixels[0], content_pixels[1]))
+    
+    # Organize pixels by pattern (same logic as draw_coloriage)
+    if fill_pattern == 'horizontal':
+        # Group by horizontal rows
+        horizontal_bands = {}
+        for y, x in pixel_coords:
+            if y not in horizontal_bands:
+                horizontal_bands[y] = []
+            horizontal_bands[y].append((y, x))
+        
+        sorted_rows = sorted(horizontal_bands.keys())
+        bands = []
+        for y_coord in sorted_rows:
+            row_pixels = horizontal_bands[y_coord]
+            row_pixels.sort(key=lambda p: p[1])
+            bands.append(row_pixels)
+            
+    elif fill_pattern == 'vertical':
+        # Group by vertical columns
+        vertical_bands = {}
+        for y, x in pixel_coords:
+            if x not in vertical_bands:
+                vertical_bands[x] = []
+            vertical_bands[x].append((y, x))
+        
+        sorted_columns = sorted(vertical_bands.keys())
+        bands = []
+        for x_coord in sorted_columns:
+            column_pixels = vertical_bands[x_coord]
+            column_pixels.sort(key=lambda p: p[0])
+            bands.append(column_pixels)
+            
+    else:  # diagonal (default)
+        # Group by diagonal bands (zigzag pattern)
+        diagonal_bands = {}
+        for y, x in pixel_coords:
+            diagonal_index = y + x
+            if diagonal_index not in diagonal_bands:
+                diagonal_bands[diagonal_index] = []
+            diagonal_bands[diagonal_index].append((y, x))
+        
+        sorted_diagonals = sorted(diagonal_bands.keys())
+        bands = []
+        for i, diag_idx in enumerate(sorted_diagonals):
+            diagonal_pixels = diagonal_bands[diag_idx]
+            # Zigzag: alternate between ascending and descending
+            if i % 2 == 0:
+                diagonal_pixels.sort(key=lambda p: p[0])
+            else:
+                diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+            bands.append(diagonal_pixels)
+    
+    print(f"  📊 Organized into {len(bands)} bands")
+    
+    # Apply filling with animation
+    counter = 0
+    SEGMENT_SIZE = 50  # Process multiple pixels per segment
+    SEGMENTS_PER_BAND = 5
+    
+    for band_idx, band in enumerate(bands):
+        band_size = len(band)
+        segment_size = max(SEGMENT_SIZE, band_size // SEGMENTS_PER_BAND)
+        
+        for segment_start in range(0, band_size, segment_size):
+            segment_end = min(segment_start + segment_size, band_size)
+            segment = band[segment_start:segment_end]
+            
+            if segment:
+                # Vectorized pixel coloring
+                segment_array = np.array(segment)
+                y_coords = segment_array[:, 0]
+                x_coords = segment_array[:, 1]
+                
+                # Copy colors from source to drawn frame
+                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                
+                # Place hand at middle of segment
+                mid_idx = len(segment) // 2
+                hand_coord_y, hand_coord_x = segment[mid_idx]
+                
+                # Draw hand
+                drawn_frame_with_hand = draw_hand_on_img(
+                    variables.drawn_frame.copy(),
+                    variables.hand,
+                    hand_coord_x,
+                    hand_coord_y,
+                    variables.hand_mask_inv,
+                    variables.hand_ht,
+                    variables.hand_wd,
+                    variables.resize_ht,
+                    variables.resize_wd,
+                )
+                
+                counter += 1
+                adjusted_skip_rate = max(1, skip_rate // 2)
+                is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
+                
+                if counter % adjusted_skip_rate == 0 or is_last_segment:
+                    if variables.watermark_path:
+                        drawn_frame_with_hand = apply_watermark(
+                            drawn_frame_with_hand,
+                            variables.watermark_path,
+                            variables.watermark_position,
+                            variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(drawn_frame_with_hand)
+                    variables.frames_written += 1
+    
+    print(f"  ✅ Shape interior filling complete")
+
+
 def draw_path_follow(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0,
     jitter_amount=PATH_FOLLOW_DEFAULT_JITTER, 
     speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION, 
     point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
-    path_config=None
+    path_config=None,
+    fill_pattern=None
 ):
     """
     Draw animation following path points sequentially with natural hand movement.
@@ -4277,6 +4486,8 @@ def draw_path_follow(
         point_sampling: Sample every Nth point (1=all points, 2=every other point, etc.)
         path_config: Optional[Union[dict, list]] with predefined path points
             (e.g. {"points": [{"x": 12, "y": 30}, ...]} or [{"x": 12, "y": 30}, ...])
+        fill_pattern: Optional pattern for filling shape interiors ('diagonal', 'horizontal', 
+            'vertical', or None). If None, uses simple content masking without pattern animation.
     """
     # Check if we have predefined path points from config
     pen_up_markers = set()  # Track indices where pen should be lifted (path breaks)
@@ -4492,26 +4703,29 @@ def draw_path_follow(
             progress = (idx / len(path_points)) * 100
             print(f"  Path follow: {progress:.1f}% ({idx}/{len(path_points)} points)")
     
-    # After drawing all points, overlay the complete colored image
-    # Only overlay in regions that were actually drawn (to avoid pen_up artifacts)
-    # Create a mask from the drawn points with some dilation to ensure complete coverage
-    drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-    for lx, ly in drawn_points:
-        if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
-            drawn_mask[ly, lx] = 255
+    # After drawing all points, fill shape interiors with proper masking
+    # Compute which pixels are truly inside closed shapes (not just any non-white pixel)
+    print(f"  🎨 Computing shape interior mask for proper filling...")
+    interior_mask = compute_shape_interior_mask(
+        variables.img_thresh,
+        variables.img.shape,
+        object_mask
+    )
     
-    # Dilate the mask to cover the full width of drawn strokes and nearby pixels
-    # This ensures the entire drawn area is colored, not just the center line
-    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
-    drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
-    
-    # Create content mask: pixels that are non-white in original image
-    content_mask = np.any(variables.img < 255, axis=2)
-    
-    # Only copy pixels that are BOTH in the drawn area AND have content
-    final_mask = (drawn_mask_dilated > 0) & content_mask
-    variables.drawn_frame[final_mask] = variables.img[final_mask]
+    # Apply filling based on the fill_pattern parameter
+    if fill_pattern is not None and fill_pattern != 'none':
+        # Use pattern-based filling (diagonal, horizontal, or vertical)
+        apply_diagonal_fill_to_shape(
+            variables, 
+            interior_mask, 
+            fill_pattern=fill_pattern,
+            skip_rate=skip_rate,
+            black_pixel_threshold=black_pixel_threshold
+        )
+    else:
+        # Simple filling: just copy content inside the shape mask
+        content_mask = np.any(variables.img < 255, axis=2) & interior_mask
+        variables.drawn_frame[content_mask] = variables.img[content_mask]
     
     # Write multiple final frames WITHOUT hand to show completed drawing
     # This ensures the hand disappears and the complete result is visible for sufficient time
@@ -4637,7 +4851,8 @@ def draw_path_follow_then_color(
 
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
-    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal'
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
+    fill_pattern=None
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -4659,6 +4874,8 @@ def draw_masked_object(
         eraser_ht, eraser_wd: Eraser dimensions (deprecated, not used in zigzag mode)
         path_config: Optional dict with predefined path points for path_follow mode
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', or 'vertical')
+        fill_pattern: Optional pattern for filling shape interiors in path_follow mode 
+            ('diagonal', 'horizontal', 'vertical', or None)
     """
     # print("Skip Rate: ", skip_rate)
     
@@ -4676,7 +4893,7 @@ def draw_masked_object(
     if mode == 'path_follow':
         draw_path_follow(variables, object_mask, skip_rate, black_pixel_threshold,
                         eraser, eraser_mask_inv, eraser_ht, eraser_wd,
-                        path_config=path_config)
+                        path_config=path_config, fill_pattern=fill_pattern)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
@@ -5911,11 +6128,15 @@ def draw_layered_whiteboard_animations(
                             # Maintain the dict structure with 'points' key
                             path_config = {'points': transformed_points}
                     
+                    # Extract fill_pattern for path_follow mode
+                    fill_pattern = layer.get('fill_pattern', None) if layer_mode == 'path_follow' else None
+                    
                     draw_masked_object(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
                         mode=layer_mode,
-                        path_config=path_config
+                        path_config=path_config,
+                        fill_pattern=fill_pattern
                     )
             
             # Accumulate frame count from this layer
