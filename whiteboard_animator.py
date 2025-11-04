@@ -148,6 +148,12 @@ PATH_FOLLOW_PIXEL_THRESHOLD = 250  # Pixel intensity threshold for path detectio
 PATH_FOLLOW_VERTICAL_BAND_SIZE = 50  # Vertical band height in pixels for natural path ordering
 PATH_FOLLOW_DRAW_RADIUS = 2  # Radius in pixels around each path point to draw
 PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # Additional pixels for final mask dilation beyond draw radius
+
+# Intelligent fill constants
+INTELLIGENT_FILL_DEFAULT_COLOR = (200, 200, 200)  # Default fill color (light gray) for pattern visibility
+INTELLIGENT_FILL_MIN_CONTOUR_AREA = 50  # Minimum contour area in pixels to be considered for filling
+INTELLIGENT_FILL_MIN_SEGMENT_SIZE = 50  # Minimum segment size for animation batching
+INTELLIGENT_FILL_SEGMENTS_PER_BAND = 5  # Number of segments per band for smooth animation
 PATH_FOLLOW_PROGRESS_INTERVAL = 500  # Number of points between progress reports
 PATH_FOLLOW_DEFAULT_JITTER = 2.0  # Default hand jitter amount in pixels
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # Default speed variation (0-1, where 0.2 = 20%)
@@ -4057,8 +4063,17 @@ def create_pattern_fill(width, height, pattern_type='diagonal', color=(0, 0, 0),
     
     if pattern_type == 'diagonal':
         # Create diagonal stripes (top-left to bottom-right)
-        for i in range(-height, width, spacing):
-            cv2.line(pattern, (i, 0), (i + height, height), color, line_width)
+        # Draw from top-left to bottom-right diagonal lines
+        # OpenCV's line() function automatically clips to image bounds
+        for i in range(-height, width + height, spacing):
+            # Each line goes from one edge to another at 45 degrees
+            # Starting point on either top or left edge
+            x1 = i
+            y1 = 0
+            # Ending point on either bottom or right edge
+            x2 = i + height
+            y2 = height
+            cv2.line(pattern, (x1, y1), (x2, y2), color, line_width)
     
     elif pattern_type == 'horizontal':
         # Create horizontal stripes
@@ -4173,7 +4188,7 @@ def draw_intelligent_fill(
             print(f"  🎨 Detected fill color: {fill_color}")
         else:
             # Default to a light color for pattern visibility
-            fill_color = (200, 200, 200)  # Light gray
+            fill_color = INTELLIGENT_FILL_DEFAULT_COLOR
             print(f"  🎨 Using default fill color: {fill_color}")
     
     # Find contours in the stroke
@@ -4193,7 +4208,7 @@ def draw_intelligent_fill(
     for i, contour in enumerate(contours):
         # Skip very small contours (noise)
         area = cv2.contourArea(contour)
-        if area < 50:  # Minimum area threshold
+        if area < INTELLIGENT_FILL_MIN_CONTOUR_AREA:
             continue
         
         # Create individual mask for this contour
@@ -4289,12 +4304,9 @@ def draw_intelligent_fill(
     counter = 0
     total_pixels_filled = 0
     
-    FILL_MIN_SEGMENT_SIZE = 50
-    FILL_SEGMENTS_PER_BAND = 5
-    
     for band_idx, band in enumerate(sorted_bands):
         band_size = len(band)
-        segment_size = max(FILL_MIN_SEGMENT_SIZE, band_size // FILL_SEGMENTS_PER_BAND)
+        segment_size = max(INTELLIGENT_FILL_MIN_SEGMENT_SIZE, band_size // INTELLIGENT_FILL_SEGMENTS_PER_BAND)
         
         for segment_start in range(0, band_size, segment_size):
             segment_end = min(segment_start + segment_size, band_size)
