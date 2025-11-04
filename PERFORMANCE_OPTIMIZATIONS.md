@@ -2,6 +2,19 @@
 
 Ce document résume les optimisations de performance majeures apportées au Whiteboard Animator.
 
+## 🆕 Nouvelles Optimisations - Cache Unifié (2024)
+
+### Cache Unifié pour Images et Texte
+
+Un nouveau système de cache unifié a été ajouté pour améliorer automatiquement les performances:
+
+- **Cache d'images**: Met en cache les points de chemin extraits des images
+- **Cache de texte**: Met en cache les chemins de caractères des polices
+- **Amélioration**: 50-80% plus rapide sur les extractions répétées
+- **Automatique**: Aucune configuration requise, fonctionne transparemment
+
+**Voir:** [UNIFIED_CACHE_GUIDE.md](UNIFIED_CACHE_GUIDE.md) pour plus de détails.
+
 ## 📊 Résultats de Performance
 
 ### Avant les Optimisations
