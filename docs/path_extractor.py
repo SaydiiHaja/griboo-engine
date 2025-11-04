@@ -32,7 +32,8 @@ def parse_transform(transform_str):
     #                  [0 0 1]
     matrix_match = re.search(r'matrix\s*\(\s*([^)]+)\s*\)', transform_str)
     if matrix_match:
-        values = [float(v.strip()) for v in matrix_match.group(1).split(',')]
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', matrix_match.group(1).strip()) if v.strip()]
         if len(values) == 6:
             a, b, c, d, e, f = values
             matrix = np.array([
@@ -45,7 +46,8 @@ def parse_transform(transform_str):
     # Parse translate() - translate(tx [ty])
     translate_match = re.search(r'translate\s*\(\s*([^)]+)\s*\)', transform_str)
     if translate_match:
-        values = [float(v.strip()) for v in translate_match.group(1).split(',')]
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', translate_match.group(1).strip()) if v.strip()]
         tx = values[0]
         ty = values[1] if len(values) > 1 else 0
         translate_matrix = np.array([
@@ -58,7 +60,8 @@ def parse_transform(transform_str):
     # Parse scale() - scale(sx [sy])
     scale_match = re.search(r'scale\s*\(\s*([^)]+)\s*\)', transform_str)
     if scale_match:
-        values = [float(v.strip()) for v in scale_match.group(1).split(',')]
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', scale_match.group(1).strip()) if v.strip()]
         sx = values[0]
         sy = values[1] if len(values) > 1 else sx
         scale_matrix = np.array([
@@ -71,7 +74,8 @@ def parse_transform(transform_str):
     # Parse rotate() - rotate(angle [cx cy])
     rotate_match = re.search(r'rotate\s*\(\s*([^)]+)\s*\)', transform_str)
     if rotate_match:
-        values = [float(v.strip()) for v in rotate_match.group(1).split(',')]
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', rotate_match.group(1).strip()) if v.strip()]
         angle_deg = values[0]
         angle_rad = np.deg2rad(angle_deg)
         cos_a = np.cos(angle_rad)
@@ -145,8 +149,8 @@ def get_element_transform_chain(element, root):
     Returns:
         numpy array: 3x3 cumulative transformation matrix
     """
-    # Build parent chain
-    parent_map = {c: p for p in root.iter() for c in p}
+    # Build parent chain (more efficient than nested iteration)
+    parent_map = {child: parent for parent in root.iter() for child in parent}
     
     # Walk up from element to root, collecting transforms
     transforms = []
