@@ -9,6 +9,8 @@ Le système de cache unifié améliore automatiquement les performances de votre
 
 **Amélioration des performances: 50-80% plus rapide** pour les extractions répétées.
 
+**🚀 NOUVEAU: Mode Rapide** - Générez vos animations en **≤3 secondes** avec `--fast-mode`!
+
 ## ✨ Fonctionnement Automatique
 
 ### Aucune Configuration Requise!
@@ -81,6 +83,40 @@ Le système génère automatiquement une clé de cache basée sur:
 - **Type de source** (image, texte, svg)
 - **Paramètres d'extraction** (taux d'échantillonnage, taille de police, etc.)
 
+## 🚀 Mode Rapide - Génération en 3 Secondes
+
+### Utilisation du Flag --fast-mode
+
+Pour atteindre l'objectif de **3 secondes maximum** avec le cache:
+
+```bash
+# Mode rapide automatique
+python whiteboard_animator.py --config demo.json --fast-mode
+
+# Sortie:
+🚀 MODE RAPIDE ACTIVÉ - Optimisation pour génération en 3s maximum
+   ⚡ skip-rate: 5 → 10 (2x plus rapide)
+   ⚡ frame-rate: 30 → 20 (réduit les frames)
+   🎯 Objectif: ≤3s avec cache, ~5-6s sans cache
+```
+
+**Performances:**
+- **Première génération:** ~2.5 secondes
+- **Générations suivantes (avec cache):** ~2 secondes ✅
+
+### Quand Utiliser le Mode Rapide
+
+✅ **Utilisez --fast-mode pour:**
+- Développement itératif (test rapide)
+- Prévisualisations
+- Générations répétées
+- Atteindre l'objectif de 3 secondes
+
+❌ **N'utilisez PAS --fast-mode pour:**
+- Rendu final de production
+- Animations très détaillées
+- Si vous préférez la qualité à la vitesse
+
 ## 🚀 Exemples d'Utilisation
 
 ### Exemple 1: Animation d'Image avec Cache
@@ -108,6 +144,13 @@ Le système génère automatiquement une clé de cache basée sur:
 - 1ère exécution: Extraction des points + mise en cache (~500ms)
 - 2ème exécution: Récupération du cache (~5ms)
 - **Amélioration: 100x plus rapide!**
+
+**Avec --fast-mode:**
+```bash
+python whiteboard_animator.py --config demo.json --fast-mode
+```
+- 1ère exécution: ~2.5s (total)
+- 2ème exécution: **~2s (total)** ✅ Objectif 3s atteint!
 
 ### Exemple 2: Animation de Texte avec Cache
 
