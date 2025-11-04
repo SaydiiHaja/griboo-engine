@@ -1084,6 +1084,7 @@ def extract_character_paths(text, font_path, font_size):
     char_paths = None
     if UNIFIED_CACHE_AVAILABLE and font_path and os.path.exists(font_path):
         try:
+            print(f"  🔍 Checking cache for text paths: '{text[:30]}{'...' if len(text) > 30 else ''}' (font_size={font_size})")
             # Create cache parameters dict
             cache_params = {
                 'text': text,
@@ -1096,13 +1097,18 @@ def extract_character_paths(text, font_path, font_size):
             cached_data = unified_cache.get('text', font_path, cache_params)
             
             if cached_data:
-                print(f"  ⚡ Using cached text character paths (font_size={font_size})...")
+                print(f"  ⚡ Cache HIT! Using cached text character paths ({len(cached_data['points'])} chars)")
                 char_paths = cached_data['points']  # In this case, 'points' contains char_paths
                 return char_paths
+            else:
+                print(f"  ❌ Cache MISS - will extract and cache character paths...")
         except Exception as e:
             print(f"  ⚠️ Cache retrieval failed: {e}")
     
     try:
+        print(f"  🔧 Extracting character paths from font (this takes time)...")
+        extraction_start = time.time()
+        
         font = TTFont(font_path)
         glyf_table = font['glyf'] if 'glyf' in font else None
         cmap = font.getBestCmap()
@@ -1134,15 +1140,23 @@ def extract_character_paths(text, font_path, font_size):
                 'is_space': False
             })
         
+        extraction_time = time.time() - extraction_start
+        print(f"  ⏱️  Extraction time: {extraction_time*1000:.0f}ms")
+        
         # Store in cache for future use
         if UNIFIED_CACHE_AVAILABLE and char_paths and font_path and os.path.exists(font_path):
             try:
+                print(f"  💾 Storing {len(char_paths)} character paths in cache...")
                 cache_params = {
                     'text': text,
                     'font_size': font_size,
                     'extraction_type': 'text_character_paths'
                 }
-                unified_cache.put('text', font_path, cache_params, char_paths)
+                success = unified_cache.put('text', font_path, cache_params, char_paths)
+                if success:
+                    print(f"  ✅ Character paths cached successfully! Next run will be instant.")
+                else:
+                    print(f"  ⚠️ Cache storage failed")
             except Exception as e:
                 print(f"  ⚠️ Cache storage failed: {e}")
         
@@ -4364,43 +4378,67 @@ def draw_path_follow(
         
         # Try to get points from cache first for performance
         path_points = None
-        if UNIFIED_CACHE_AVAILABLE:
+        cached_data = None
+        
+        # Use image file path for caching if available, otherwise fallback to content hash
+        cache_source = None
+        if hasattr(variables, 'img_path') and variables.img_path and os.path.exists(variables.img_path):
+            cache_source = variables.img_path  # Use file path - persistent cache
+            print(f"    🔍 Using file-based cache for: {os.path.basename(cache_source)}")
+        
+        if UNIFIED_CACHE_AVAILABLE and cache_source:
             try:
-                # Create cache parameters dict
+                # Create cache parameters dict with image dimensions to detect resizing
                 cache_params = {
                     'sampling_rate': point_sampling,
-                    'extraction_type': 'image_path_follow'
+                    'extraction_type': 'image_path_follow',
+                    'img_width': variables.img_thresh.shape[1],
+                    'img_height': variables.img_thresh.shape[0]
                 }
                 
-                # Use image content as cache key
                 unified_cache = get_unified_cache()
-                cached_data = unified_cache.get('image', variables.img_thresh.tobytes(), cache_params)
+                cached_data = unified_cache.get('image', cache_source, cache_params)
                 
                 if cached_data:
-                    print(f"    ⚡ Using cached path points (sampling={point_sampling})...")
+                    print(f"    ⚡ Cache HIT! Using cached path points (sampling={point_sampling})...")
                     # Convert cached points back to tuple format
                     path_points = [(int(p['x']), int(p['y'])) for p in cached_data['points']]
+                else:
+                    print(f"    ❌ Cache MISS - will extract and cache points...")
             except Exception as e:
                 print(f"    ⚠️ Cache retrieval failed: {e}")
         
         # Extract path points if not in cache
         if path_points is None:
+            print(f"    🔧 Extracting path points (this takes time)...")
+            extraction_start = time.time()
+            
             path_points = extract_path_points(
                 variables.img_thresh, 
                 object_mask, 
                 sampling_rate=point_sampling
             )
             
+            extraction_time = time.time() - extraction_start
+            print(f"    ⏱️  Extraction time: {extraction_time*1000:.0f}ms")
+            
             # Store in cache for future use
-            if UNIFIED_CACHE_AVAILABLE and path_points:
+            if UNIFIED_CACHE_AVAILABLE and path_points and cache_source:
                 try:
+                    print(f"    💾 Storing {len(path_points)} points in cache...")
                     # Convert path points to dict format for caching
                     points_for_cache = [{'x': p[0], 'y': p[1]} for p in path_points]
                     cache_params = {
                         'sampling_rate': point_sampling,
-                        'extraction_type': 'image_path_follow'
+                        'extraction_type': 'image_path_follow',
+                        'img_width': variables.img_thresh.shape[1],
+                        'img_height': variables.img_thresh.shape[0]
                     }
-                    unified_cache.put('image', variables.img_thresh.tobytes(), cache_params, points_for_cache)
+                    success = unified_cache.put('image', cache_source, cache_params, points_for_cache)
+                    if success:
+                        print(f"    ✅ Points cached successfully! Next run will be instant.")
+                    else:
+                        print(f"    ⚠️ Cache storage failed")
                 except Exception as e:
                     print(f"    ⚠️ Cache storage failed: {e}")
         
@@ -4408,7 +4446,7 @@ def draw_path_follow(
             print("  ⚠️ No path points found")
             return
         
-        print(f"  📍 Found {len(path_points)} path points to follow")
+        print(f"  📍 Using {len(path_points)} path points to follow")
     
     # Initialize animation data if JSON export is enabled
     if variables.export_json:
@@ -5283,24 +5321,36 @@ def draw_layered_whiteboard_animations(
                         points = None
                         cached_data = None
                         if SVG_CACHE_AVAILABLE:
+                            print(f"    🔍 Checking cache for SVG: {os.path.basename(svg_path)} (sampling={sampling_rate}, reverse={reverse})")
                             svg_cache = get_svg_cache()
                             cached_data = svg_cache.get(svg_path, sampling_rate, reverse)
                             
                             if cached_data:
-                                print(f"    ⚡ Utilisation des points mis en cache (sampling={sampling_rate}, reverse={reverse})...")
+                                print(f"    ⚡ Cache HIT! Using cached SVG points ({len(cached_data['points'])} points)")
                                 points = cached_data['points'].copy()
                             else:
-                                print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                                print(f"    ❌ Cache MISS - will extract and cache SVG points...")
                         else:
-                            print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                            print(f"    🔍 Extracting SVG points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
                         
                         # Extract points if not in cache
                         if points is None:
+                            print(f"    🔧 Extracting SVG path points (this takes time)...")
+                            extraction_start = time.time()
+                            
                             points = extract_path_points(svg_path, sampling_rate, reverse)
+                            
+                            extraction_time = time.time() - extraction_start
+                            print(f"    ⏱️  Extraction time: {extraction_time*1000:.0f}ms")
                             
                             # Store in cache for future use (before any modifications like num_points sampling)
                             if SVG_CACHE_AVAILABLE and points:
-                                svg_cache.put(svg_path, sampling_rate, reverse, points)
+                                print(f"    💾 Storing {len(points)} SVG points in cache...")
+                                success = svg_cache.put(svg_path, sampling_rate, reverse, points)
+                                if success:
+                                    print(f"    ✅ SVG points cached successfully! Next run will be instant.")
+                                else:
+                                    print(f"    ⚠️ Cache storage failed")
                         
                         # Limit number of points if specified
                         if num_points and len(points) > num_points:
@@ -6626,6 +6676,7 @@ class AllVariables:
         self.img_gray = None
         self.img_thresh = None
         self.img = None
+        self.img_path = None  # Path to source image for caching
         self.hand_ht = None
         self.hand_wd = None
         self.hand = None
@@ -8680,6 +8731,9 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
             watermark_path=watermark_path, watermark_position=watermark_position,
             watermark_opacity=watermark_opacity, watermark_scale=watermark_scale
         )
+        
+        # Store image path for caching
+        variables.img_path = image_path
 
         draw_whiteboard_animations(
             image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
