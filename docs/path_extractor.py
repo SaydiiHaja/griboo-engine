@@ -272,53 +272,17 @@ def extract_svg_colors(svg_path):
     if paths:
         path_elem = paths[0]
         
-        # Build parent map for efficient traversal
-        parent_map = {c: p for p in root.iter() for c in p}
-        
-        # Collect inherited colors from parent elements
-        parent_colors = {'fill': None, 'stroke': None}
-        current = path_elem
-        while current in parent_map:
-            parent = parent_map[current]
-            
-            # Check parent's fill attribute
-            if not parent_colors['fill']:
-                parent_fill = parent.get('fill')
-                if parent_fill and parent_fill != 'none':
-                    parent_colors['fill'] = parent_fill
-            
-            # Check parent's stroke attribute
-            if not parent_colors['stroke']:
-                parent_stroke = parent.get('stroke')
-                if parent_stroke and parent_stroke != 'none':
-                    parent_colors['stroke'] = parent_stroke
-            
-            # Check parent's style attribute
-            parent_style = parent.get('style', '')
-            if parent_style:
-                for prop in parent_style.split(';'):
-                    if ':' in prop:
-                        key, value = prop.split(':', 1)
-                        key = key.strip()
-                        value = value.strip()
-                        if key == 'fill' and value != 'none' and not parent_colors['fill']:
-                            parent_colors['fill'] = value
-                        elif key == 'stroke' and value != 'none' and not parent_colors['stroke']:
-                            parent_colors['stroke'] = value
-            
-            current = parent
-        
-        # Chercher fill sur le path lui-même
+        # Chercher fill
         fill = path_elem.get('fill')
         if fill and fill != 'none':
             colors['fill'] = fill
         
-        # Chercher stroke sur le path lui-même
+        # Chercher stroke
         stroke = path_elem.get('stroke')
         if stroke and stroke != 'none':
             colors['stroke'] = stroke
         
-        # Chercher dans le style du path
+        # Chercher dans le style
         style = path_elem.get('style', '')
         if style:
             for prop in style.split(';'):
@@ -334,12 +298,6 @@ def extract_svg_colors(svg_path):
                         # If fill-rule is set, the shape should be filled even without explicit fill color
                         colors['has_fill_rule'] = True
         
-        # Apply inherited colors if path doesn't have its own
-        if not colors['fill'] and parent_colors['fill']:
-            colors['fill'] = parent_colors['fill']
-        if not colors['stroke'] and parent_colors['stroke']:
-            colors['stroke'] = parent_colors['stroke']
-        
         # If no explicit fill but has fill-rule, default to black fill
         if colors['has_fill_rule'] and not colors['fill']:
             colors['fill'] = '#000000'
@@ -351,96 +309,9 @@ def extract_svg_colors(svg_path):
     return colors if (colors['fill'] or colors['stroke']) else None
 
 
-def extract_from_svg_direct(svg_path, sampling_rate=5, reverse=False, render_scale=2.0):
-    """
-    Extract points from SVG by rendering to high-resolution PNG first, then extracting contours.
-    This method is more reliable and accurate than direct path parsing.
-    
-    Args:
-        svg_path: Path to the SVG file
-        sampling_rate: Sampling rate for point extraction (pixels between points)
-        reverse: Controls animation start point
-                 False = start at path beginning (e.g., arrow tail)
-                 True = start at path end (e.g., arrow tip)
-        render_scale: Scale factor for rendering (default: 2.0 for 2x resolution)
-        
-    Returns:
-        List of points [{"x": ..., "y": ...}, ...]
-    """
-    try:
-        import cairosvg
-        import tempfile
-        import os
-    except ImportError:
-        print("❌ La bibliothèque 'cairosvg' n'est pas installée.")
-        print("   Installe-la avec: pip install cairosvg")
-        print("   Fallback vers l'extraction directe des paths...")
-        return extract_from_svg(svg_path, sampling_rate, reverse)
-    
-    # Read SVG to get dimensions
-    tree = ET.parse(svg_path)
-    root = tree.getroot()
-    
-    # Get SVG dimensions
-    width = root.get('width')
-    height = root.get('height')
-    viewBox = root.get('viewBox')
-    
-    # Parse dimensions
-    if viewBox:
-        parts = viewBox.split()
-        if len(parts) == 4:
-            svg_width = float(parts[2])
-            svg_height = float(parts[3])
-        else:
-            svg_width, svg_height = 800, 600
-    elif width and height:
-        # Remove units and convert to float
-        svg_width = float(re.sub(r'[^0-9.]', '', width))
-        svg_height = float(re.sub(r'[^0-9.]', '', height))
-    else:
-        svg_width, svg_height = 800, 600
-    
-    # Calculate scaled dimensions
-    render_width = int(svg_width * render_scale)
-    render_height = int(svg_height * render_scale)
-    
-    print(f"  🎨 Rendering SVG à {render_width}x{render_height} (scale {render_scale}x)...")
-    
-    # Render SVG to PNG at high resolution
-    with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
-        tmp_path = tmp_file.name
-        try:
-            cairosvg.svg2png(
-                url=svg_path,
-                write_to=tmp_path,
-                output_width=render_width,
-                output_height=render_height
-            )
-            
-            # Extract points from rendered PNG
-            print(f"  📐 Extraction des contours depuis l'image rendue...")
-            points = extract_from_png(tmp_path, sampling_rate, reverse)
-            
-            # Scale points back to original size
-            if render_scale != 1.0:
-                points = [{"x": int(p["x"] / render_scale), "y": int(p["y"] / render_scale)} 
-                         for p in points]
-                print(f"  📏 Points mis à l'échelle vers {int(svg_width)}x{int(svg_height)}")
-            
-            return points
-            
-        finally:
-            # Clean up temporary file
-            try:
-                os.unlink(tmp_path)
-            except (OSError, FileNotFoundError):
-                pass  # File already deleted or couldn't be deleted
-
-
 def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
     """
-    Extract points from all SVG paths using direct path parsing.
+    Extract points from all SVG paths.
     
     Args:
         svg_path: Path to the SVG file
@@ -570,7 +441,7 @@ def extract_from_png(image_path, sampling_rate=5, reverse=False):
     return sampled_points
 
 
-def extract_path_points(file_path, sampling_rate=5, reverse=False, use_direct_render=True, render_scale=2.0):
+def extract_path_points(file_path, sampling_rate=5, reverse=False):
     """
     Extrait les points d'un fichier (PNG, JPG, ou SVG).
     
@@ -580,10 +451,6 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False, use_direct_re
         reverse: Contrôle le point de départ de l'animation
                  False = début du chemin (ex: queue de flèche)
                  True = fin du chemin (ex: pointe de flèche)
-        use_direct_render: Pour SVG, utiliser le rendu direct (plus précis) ou l'extraction de paths
-                          True = Rendu direct haute résolution (recommandé, par défaut)
-                          False = Extraction directe des paths SVG
-        render_scale: Facteur d'échelle pour le rendu (défaut: 2.0 pour 2x résolution)
     
     Returns:
         Liste de points [{"x": ..., "y": ...}, ...]
@@ -603,12 +470,7 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False, use_direct_re
     print(f"  Format détecté: {ext}")
     
     if ext == '.svg':
-        if use_direct_render:
-            print(f"  🎯 Méthode: Rendu direct haute résolution (avancé)")
-            points = extract_from_svg_direct(file_path, sampling_rate, reverse, render_scale)
-        else:
-            print(f"  📝 Méthode: Extraction directe des paths")
-            points = extract_from_svg(file_path, sampling_rate, reverse)
+        points = extract_from_svg(file_path, sampling_rate, reverse)
     elif ext in ['.png', '.jpg', '.jpeg']:
         points = extract_from_png(file_path, sampling_rate, reverse)
     else:
@@ -699,21 +561,16 @@ if __name__ == "__main__":
     
     # Vérifier les arguments
     if len(sys.argv) < 2:
-        print("Usage: python path_extractor.py <file> [sampling_rate] [OPTIONS]")
+        print("Usage: python path_extractor.py <file> [sampling_rate] [--reverse] [--num-points N]")
         print("\nExemples:")
         print("  python path_extractor.py arrow.svg")
         print("  python path_extractor.py arrow.png 5")
         print("  python path_extractor.py arrow.svg 3 --reverse")
         print("  python path_extractor.py arrow.svg 5 --num-points 100")
-        print("  python path_extractor.py arrow.svg --direct-render --scale 3.0")
-        print("  python path_extractor.py arrow.svg --path-method")
         print("\nOptions:")
         print("  sampling_rate: Taux d'échantillonnage (défaut: 5)")
         print("  --reverse: Inverser l'ordre des points")
         print("  --num-points N: Limiter à N points (échantillonnage uniforme)")
-        print("  --direct-render: Utiliser le rendu direct haute résolution (recommandé pour SVG, par défaut)")
-        print("  --path-method: Utiliser l'extraction directe des paths SVG (ancienne méthode)")
-        print("  --scale N: Facteur d'échelle pour le rendu (défaut: 2.0)")
         sys.exit(1)
     
     file_path = sys.argv[1]
@@ -722,8 +579,6 @@ if __name__ == "__main__":
     sampling_rate = 5
     reverse = False
     max_points = None
-    use_direct_render = True  # Par défaut, utiliser la nouvelle méthode avancée
-    render_scale = 2.0
     
     i = 2
     while i < len(sys.argv):
@@ -733,13 +588,6 @@ if __name__ == "__main__":
         elif arg == '--num-points' and i + 1 < len(sys.argv):
             max_points = int(sys.argv[i + 1])
             i += 1
-        elif arg == '--direct-render':
-            use_direct_render = True
-        elif arg == '--path-method':
-            use_direct_render = False
-        elif arg == '--scale' and i + 1 < len(sys.argv):
-            render_scale = float(sys.argv[i + 1])
-            i += 1
         elif arg.startswith('--'):
             pass  # Ignorer les options inconnues
         else:
@@ -748,7 +596,7 @@ if __name__ == "__main__":
     
     # Extraire les points
     try:
-        points = extract_path_points(file_path, sampling_rate, reverse, use_direct_render, render_scale)
+        points = extract_path_points(file_path, sampling_rate, reverse)
         original_count = len(points)
         
         # Limiter le nombre de points si demandé
