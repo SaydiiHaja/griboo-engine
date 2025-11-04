@@ -4,55 +4,206 @@ import json
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse, unquote
+import re
+
+
+def parse_transform(transform_str):
+    """
+    Parse SVG transform attribute and return a transformation matrix.
+    
+    Supports: matrix(), translate(), scale(), rotate()
+    Returns a 3x3 transformation matrix in homogeneous coordinates.
+    
+    Args:
+        transform_str: SVG transform attribute string (e.g., "matrix(...)" or "translate(...)")
+        
+    Returns:
+        numpy array: 3x3 transformation matrix
+    """
+    if not transform_str:
+        return np.eye(3)
+    
+    # Initialize with identity matrix
+    matrix = np.eye(3)
+    
+    # Parse matrix() - matrix(a, b, c, d, e, f)
+    # This represents: [a c e]
+    #                  [b d f]
+    #                  [0 0 1]
+    matrix_match = re.search(r'matrix\s*\(\s*([^)]+)\s*\)', transform_str)
+    if matrix_match:
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', matrix_match.group(1).strip()) if v.strip()]
+        if len(values) == 6:
+            a, b, c, d, e, f = values
+            matrix = np.array([
+                [a, c, e],
+                [b, d, f],
+                [0, 0, 1]
+            ])
+            return matrix
+    
+    # Parse translate() - translate(tx [ty])
+    translate_match = re.search(r'translate\s*\(\s*([^)]+)\s*\)', transform_str)
+    if translate_match:
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', translate_match.group(1).strip()) if v.strip()]
+        tx = values[0]
+        ty = values[1] if len(values) > 1 else 0
+        translate_matrix = np.array([
+            [1, 0, tx],
+            [0, 1, ty],
+            [0, 0, 1]
+        ])
+        matrix = translate_matrix @ matrix
+    
+    # Parse scale() - scale(sx [sy])
+    scale_match = re.search(r'scale\s*\(\s*([^)]+)\s*\)', transform_str)
+    if scale_match:
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', scale_match.group(1).strip()) if v.strip()]
+        sx = values[0]
+        sy = values[1] if len(values) > 1 else sx
+        scale_matrix = np.array([
+            [sx, 0, 0],
+            [0, sy, 0],
+            [0, 0, 1]
+        ])
+        matrix = scale_matrix @ matrix
+    
+    # Parse rotate() - rotate(angle [cx cy])
+    rotate_match = re.search(r'rotate\s*\(\s*([^)]+)\s*\)', transform_str)
+    if rotate_match:
+        # SVG values can be separated by commas and/or spaces
+        values = [float(v.strip()) for v in re.split(r'[,\s]+', rotate_match.group(1).strip()) if v.strip()]
+        angle_deg = values[0]
+        angle_rad = np.deg2rad(angle_deg)
+        cos_a = np.cos(angle_rad)
+        sin_a = np.sin(angle_rad)
+        
+        if len(values) >= 3:
+            # Rotate around point (cx, cy)
+            cx, cy = values[1], values[2]
+            # Translate to origin, rotate, translate back
+            rotate_matrix = np.array([
+                [cos_a, -sin_a, cx - cx * cos_a + cy * sin_a],
+                [sin_a, cos_a, cy - cx * sin_a - cy * cos_a],
+                [0, 0, 1]
+            ])
+        else:
+            # Rotate around origin
+            rotate_matrix = np.array([
+                [cos_a, -sin_a, 0],
+                [sin_a, cos_a, 0],
+                [0, 0, 1]
+            ])
+        matrix = rotate_matrix @ matrix
+    
+    return matrix
+
+
+def apply_transform_to_points(points, transform_matrix):
+    """
+    Apply a transformation matrix to a list of points.
+    
+    Args:
+        points: List of {"x": x, "y": y} dicts
+        transform_matrix: 3x3 transformation matrix
+        
+    Returns:
+        List of transformed points with same format
+    """
+    if len(points) == 0:
+        return points
+    
+    # Convert points to homogeneous coordinates
+    coords = np.array([[p["x"], p["y"], 1] for p in points])
+    
+    # Apply transformation: (matrix @ coords.T).T
+    transformed = (transform_matrix @ coords.T).T
+    
+    # Convert back to point format, preserving pen_up markers
+    result = []
+    for i, p in enumerate(points):
+        new_point = {
+            "x": int(round(transformed[i, 0])),
+            "y": int(round(transformed[i, 1]))
+        }
+        if "pen_up" in p:
+            new_point["pen_up"] = p["pen_up"]
+        result.append(new_point)
+    
+    return result
+
+
+def get_element_transform_chain(element, root):
+    """
+    Get the cumulative transformation matrix from root to element.
+    
+    This walks up the parent chain and accumulates all transformations.
+    
+    Args:
+        element: The target XML element
+        root: The SVG root element
+        
+    Returns:
+        numpy array: 3x3 cumulative transformation matrix
+    """
+    # Build parent chain (more efficient than nested iteration)
+    parent_map = {child: parent for parent in root.iter() for child in parent}
+    
+    # Walk up from element to root, collecting transforms
+    transforms = []
+    current = element
+    while current is not None and current != root:
+        transform_str = current.get('transform')
+        if transform_str:
+            transforms.append(parse_transform(transform_str))
+        current = parent_map.get(current)
+    
+    # Combine transforms (apply in reverse order: root to element)
+    cumulative = np.eye(3)
+    for transform in reversed(transforms):
+        cumulative = cumulative @ transform
+    
+    return cumulative
+
 
 def parse_svg_path(path_data, sampling_rate=5):
     """
     Parse un path SVG et extrait les points.
     Supporte les commandes M, L, C, Q, A, H, V, Z
-    Détecte les discontinuités (pen lifts) entre segments non connectés
+    
+    Détecte automatiquement les segments déconnectés (pen lifts) et ajoute des marqueurs pen_up.
     """
     from svg.path import parse_path
-    from svg.path.path import (
-        Line, CubicBezier, QuadraticBezier, Arc, Move, Close
-    )
-    
-    # Tolerance for detecting disconnections between segments
-    DISCONNECTION_TOLERANCE = 1e-6
+    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move
     
     points = []
     path = parse_path(path_data)
-    
-    prev_segment_drew = False  # Track if previous segment actually drew something
-    prev_end_point = None  # Track the end point of the previous drawing segment
+    prev_end = None
     
     # Pour chaque segment du path
     for segment in path:
-        segment_start = segment.start
-        segment_end = segment.end
-        
-        # Move segments represent pen lifts - they don't draw anything
-        # Close segments close a path by drawing back to start, but may represent pen up after
-        if isinstance(segment, (Move, Close)):
-            # Don't draw anything for Move/Close, but mark that pen should be lifted
-            # before the next drawing segment
-            prev_segment_drew = False
-            if isinstance(segment, Close):
-                # Close connects back to start, so update prev_end_point
-                prev_end_point = segment_end
+        # Check if this is a Move segment that indicates a pen lift
+        # Move segments reposition the pen without drawing (start == end)
+        # The destination becomes the start point of the next drawing segment
+        if isinstance(segment, Move):
+            # Move segments indicate a pen lift - mark the previous point if it exists
+            if points:
+                # Mark the last point as a pen_up point (pen lifts after this point)
+                points[-1]["pen_up"] = True
+            # Update prev_end to the Move destination for continuity checking
+            # The next drawing segment will automatically start at this position
+            prev_end = segment.end
             continue
         
-        # Check if this is the first drawing segment after a pen lift
-        # This happens when:
-        # 1. This is the very first segment (prev_segment_drew is False from init)
-        # 2. Previous segment was a Move (prev_segment_drew was set to False)
-        # 3. There's a disconnection from previous drawing segment
-        is_disconnected = not prev_segment_drew
-        
-        # Also check for spatial discontinuity from previous drawing segment
-        if prev_segment_drew and prev_end_point is not None:
-            distance = abs(segment_start - prev_end_point)
-            if distance > DISCONNECTION_TOLERANCE:
-                is_disconnected = True
+        # For drawing segments, check if there's a discontinuity
+        # This handles cases where Move segments might be missing but there's still a jump
+        if prev_end is not None and abs(segment.start - prev_end) > 0.1:
+            # Discontinuity detected - mark pen lift
+            if points:
+                points[-1]["pen_up"] = True
         
         if isinstance(segment, Line):
             # Ligne droite: interpoler
@@ -62,11 +213,7 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                point_dict = {"x": int(point.real), "y": int(point.imag)}
-                # Mark the first point of a disconnected segment as pen_up
-                if i == 0 and is_disconnected:
-                    point_dict["pen_up"] = True
-                points.append(point_dict)
+                points.append({"x": int(point.real), "y": int(point.imag)})
         
         elif isinstance(segment, (CubicBezier, QuadraticBezier)):
             # Courbe de Bézier: échantillonner
@@ -74,11 +221,7 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                point_dict = {"x": int(point.real), "y": int(point.imag)}
-                # Mark the first point of a disconnected segment as pen_up
-                if i == 0 and is_disconnected:
-                    point_dict["pen_up"] = True
-                points.append(point_dict)
+                points.append({"x": int(point.real), "y": int(point.imag)})
         
         elif isinstance(segment, Arc):
             # Arc: échantillonner
@@ -86,15 +229,10 @@ def parse_svg_path(path_data, sampling_rate=5):
             for i in range(num_points):
                 t = i / (num_points - 1)
                 point = segment.point(t)
-                point_dict = {"x": int(point.real), "y": int(point.imag)}
-                # Mark the first point of a disconnected segment as pen_up
-                if i == 0 and is_disconnected:
-                    point_dict["pen_up"] = True
-                points.append(point_dict)
+                points.append({"x": int(point.real), "y": int(point.imag)})
         
-        # Mark that we drew something and update previous end point
-        prev_segment_drew = True
-        prev_end_point = segment_end
+        # Update prev_end for next iteration
+        prev_end = segment.end
     
     return points
 
@@ -102,15 +240,15 @@ def parse_svg_path(path_data, sampling_rate=5):
 def extract_svg_colors(svg_path):
     """
     Extrait les couleurs de remplissage et de contour d'un SVG.
-    Cherche d'abord dans les éléments <path>, puis hérite des éléments parents.
     
     Returns:
-        dict: {'fill': color, 'stroke': color} ou None si pas de couleurs
+        dict: {'fill': color, 'stroke': color, 'has_fill_rule': bool}
+        Returns None only if no styling information is found
     """
     tree = ET.parse(svg_path)
     root = tree.getroot()
     
-    colors = {'fill': None, 'stroke': None}
+    colors = {'fill': None, 'stroke': None, 'has_fill_rule': False}
     
     # Chercher tous les éléments <path>
     paths = []
@@ -130,61 +268,21 @@ def extract_svg_colors(svg_path):
             if elem.tag.endswith('path'):
                 paths.append(elem)
     
-    # Build parent map once for efficiency (only if we have paths)
-    parent_map = None
-    if paths:
-        parent_map = {c: p for p in tree.iter() for c in p}
-    
-    # Extraire les couleurs du premier path et de ses parents
+    # Extraire les couleurs du premier path
     if paths:
         path_elem = paths[0]
         
-        # D'abord, vérifier les attributs héritables des éléments parents (svg, g, etc.)
-        # Remonter l'arbre depuis le path jusqu'à la racine pour collecter les couleurs héritées
-        parent_colors = {'fill': None, 'stroke': None}
-        current = path_elem
-        
-        # Chercher les parents jusqu'à la racine using the pre-built map
-        while current in parent_map:
-            parent = parent_map[current]
-            
-            # Vérifier les attributs du parent
-            parent_fill = parent.get('fill')
-            parent_stroke = parent.get('stroke')
-            
-            # Stocker les couleurs héritées (première trouvée = plus proche)
-            if parent_fill and parent_fill != 'none' and not parent_colors['fill']:
-                parent_colors['fill'] = parent_fill
-            if parent_stroke and parent_stroke != 'none' and not parent_colors['stroke']:
-                parent_colors['stroke'] = parent_stroke
-            
-            # Vérifier le style du parent
-            parent_style = parent.get('style', '')
-            if parent_style:
-                for prop in parent_style.split(';'):
-                    if ':' in prop:
-                        key, value = prop.split(':', 1)
-                        key = key.strip()
-                        value = value.strip()
-                        if key == 'fill' and value != 'none' and not parent_colors['fill']:
-                            parent_colors['fill'] = value
-                        elif key == 'stroke' and value != 'none' and not parent_colors['stroke']:
-                            parent_colors['stroke'] = value
-            
-            current = parent
-        
-        # Maintenant extraire les couleurs du path lui-même (priorité sur les couleurs héritées)
-        # Chercher fill sur le path
+        # Chercher fill
         fill = path_elem.get('fill')
         if fill and fill != 'none':
             colors['fill'] = fill
         
-        # Chercher stroke sur le path
+        # Chercher stroke
         stroke = path_elem.get('stroke')
         if stroke and stroke != 'none':
             colors['stroke'] = stroke
         
-        # Chercher dans le style du path
+        # Chercher dans le style
         style = path_elem.get('style', '')
         if style:
             for prop in style.split(';'):
@@ -196,12 +294,17 @@ def extract_svg_colors(svg_path):
                         colors['fill'] = value
                     elif key == 'stroke' and value != 'none':
                         colors['stroke'] = value
+                    elif key == 'fill-rule':
+                        # If fill-rule is set, the shape should be filled even without explicit fill color
+                        colors['has_fill_rule'] = True
         
-        # Appliquer les couleurs héritées si aucune couleur n'est définie sur le path
-        if not colors['fill'] and parent_colors['fill']:
-            colors['fill'] = parent_colors['fill']
-        if not colors['stroke'] and parent_colors['stroke']:
-            colors['stroke'] = parent_colors['stroke']
+        # If no explicit fill but has fill-rule, default to black fill
+        if colors['has_fill_rule'] and not colors['fill']:
+            colors['fill'] = '#000000'
+        
+        # If no explicit stroke but shape needs to be drawn, default to black stroke
+        if not colors['stroke'] and not colors['fill']:
+            colors['stroke'] = '#000000'
     
     return colors if (colors['fill'] or colors['stroke']) else None
 
@@ -264,6 +367,18 @@ def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
         if path_data:
             print(f"  Extraction du path {i+1}...")
             points = parse_svg_path(path_data, sampling_rate)
+            
+            # Apply transformations from parent elements
+            transform_matrix = get_element_transform_chain(path_elem, root)
+            if not np.allclose(transform_matrix, np.eye(3)):
+                print(f"    🔄 Application des transformations SVG...")
+                points = apply_transform_to_points(points, transform_matrix)
+            
+            # If we're adding to existing points and this is not the first path,
+            # mark the last point from the previous path with pen_up
+            if all_points and points:
+                all_points[-1]["pen_up"] = True
+            
             all_points.extend(points)
     
     # Reverse the order of points if requested to control animation direction
