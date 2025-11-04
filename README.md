@@ -58,9 +58,7 @@ Ce guide couvre :
 - ✅ **🆕 Modes d'Animation Multiples** - Draw, Erase, Flood Fill, Coloriage (NOUVEAU!)
 - ✅ **🆕 Mode Flood Fill** - Remplissage progressif par régions connectées (NOUVEAU!)
 - ✅ **🆕 Mode Coloriage 3 Patterns** - Coloriage horizontal, vertical ou diagonal zigzag (NOUVEAU!)
-- ✅ **🆕 Remplissage Intelligent** - Détection automatique de l'intérieur des tracés avec motifs stylisés (rayures, gradient) (NOUVEAU!)
 - ✅ **🆕 Path Follow Auto-Color** - Animation autonome: contours puis remplissage automatique (NOUVEAU!)
-- ✅ **🆕 Path Follow + Intelligent Fill** - Tracé de contours puis remplissage intelligent avec motifs pour SVG (NOUVEAU!)
 - ✅ **🆕 Animation Main Réaliste** - Mouvement de main plus fluide et naturel (AMÉLIORÉ!)
 - ✅ **🆕 Configuration de Polices Simplifiée** - Système de configuration centralisé pour les polices (NOUVEAU!)
 - ✅ **🆕 Effets de Particules** - Confettis, étincelles, explosions, fumée, magie (NOUVEAU!)
@@ -88,7 +86,7 @@ Ce guide couvre :
 
 ### 🎨 Modes d'Animation Multiples (NOUVEAU!)
 
-Choisissez parmi **huit styles d'animation** pour créer vos vidéos :
+Choisissez parmi **six styles d'animation** pour créer vos vidéos :
 
 | Mode | Description | Vitesse | Idéal pour |
 |------|-------------|---------|------------|
@@ -96,10 +94,8 @@ Choisissez parmi **huit styles d'animation** pour créer vos vidéos :
 | **`erase`** | Effacement tile par tile | Moyenne | Effets de révélation inverse |
 | **`flood_fill`** | Remplissage par régions connectées | Rapide | Logos, icônes, formes simples |
 | **`coloriage`** | Coloriage progressif (horizontal, vertical, diagonal) | Lente | Dessins à colorier, art coloré |
-| **`intelligent_fill`** | 🆕 Remplissage intelligent avec motifs (rayures, gradient) | Moyenne | Formes fermées, motifs stylisés |
 | **`path_follow`** | Animation point par point avec main naturelle | Variable | Signatures, calligraphie, dessins réalistes |
 | **`path_follow_then_color`** | Contours puis remplissage automatique | Variable | SVG, dessins colorés, fine animation |
-| **`path_follow_then_fill`** | 🆕 Contours puis remplissage intelligent avec motifs | Variable | SVG, dessins au trait, animations pro |
 | **`static`** | Affichage instantané | Instantanée | Watermarks, logos statiques |
 
 **Exemple de configuration :**
@@ -132,42 +128,6 @@ Choisissez parmi **huit styles d'animation** pour créer vos vidéos :
 ```
 
 **Documentation complète:** Voir [FLOOD_FILL_GUIDE.md](FLOOD_FILL_GUIDE.md)
-
-### 🎯 Remplissage Intelligent (NOUVEAU!)
-
-Détectez automatiquement l'intérieur des tracés et remplissez avec des motifs stylisés tout en préservant le contour:
-
-- **Détection automatique** - Identifie les formes fermées dans vos tracés
-- **4 styles de motifs** - Rayures diagonales, horizontales, verticales ou gradient
-- **Préservation du trait** - Le contour reste visible par-dessus le remplissage
-- **Compatible SVG** - Parfait pour les fichiers SVG avec tracés
-- **Deux modes** - Remplissage direct ou après tracé du contour
-
-```bash
-# Remplissage direct avec motif diagonal
-python whiteboard_animator.py shapes.png --mode intelligent_fill --fill-pattern diagonal
-
-# SVG: Tracer le contour puis remplir avec motif horizontal
-python whiteboard_animator.py drawing.svg --mode path_follow_then_fill --fill-pattern horizontal --pattern-spacing 8
-```
-
-**Exemple de configuration :**
-```json
-{
-  "layers": [
-    {
-      "image_path": "drawing.svg",
-      "mode": "path_follow_then_fill",
-      "fill_pattern": "horizontal",
-      "pattern_spacing": 8,
-      "pattern_line_width": 2,
-      "skip_rate": 3
-    }
-  ]
-}
-```
-
-**Documentation complète:** Voir [INTELLIGENT_FILL_GUIDE.md](INTELLIGENT_FILL_GUIDE.md)
 
 ### 🔤 Configuration de Polices Simplifiée (NOUVEAU!)
 
