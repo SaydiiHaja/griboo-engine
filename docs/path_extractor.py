@@ -272,17 +272,53 @@ def extract_svg_colors(svg_path):
     if paths:
         path_elem = paths[0]
         
-        # Chercher fill
+        # Build parent map for efficient traversal
+        parent_map = {c: p for p in root.iter() for c in p}
+        
+        # Collect inherited colors from parent elements
+        parent_colors = {'fill': None, 'stroke': None}
+        current = path_elem
+        while current in parent_map:
+            parent = parent_map[current]
+            
+            # Check parent's fill attribute
+            if not parent_colors['fill']:
+                parent_fill = parent.get('fill')
+                if parent_fill and parent_fill != 'none':
+                    parent_colors['fill'] = parent_fill
+            
+            # Check parent's stroke attribute
+            if not parent_colors['stroke']:
+                parent_stroke = parent.get('stroke')
+                if parent_stroke and parent_stroke != 'none':
+                    parent_colors['stroke'] = parent_stroke
+            
+            # Check parent's style attribute
+            parent_style = parent.get('style', '')
+            if parent_style:
+                for prop in parent_style.split(';'):
+                    if ':' in prop:
+                        key, value = prop.split(':', 1)
+                        key = key.strip()
+                        value = value.strip()
+                        if key == 'fill' and value != 'none' and not parent_colors['fill']:
+                            parent_colors['fill'] = value
+                        elif key == 'stroke' and value != 'none' and not parent_colors['stroke']:
+                            parent_colors['stroke'] = value
+            
+            current = parent
+        
+        # Chercher fill sur le path lui-même
         fill = path_elem.get('fill')
         if fill and fill != 'none':
             colors['fill'] = fill
         
-        # Chercher stroke
+        # Chercher stroke sur le path lui-même
         stroke = path_elem.get('stroke')
         if stroke and stroke != 'none':
             colors['stroke'] = stroke
         
-        # Chercher dans le style
+        # Chercher dans le style du path
         style = path_elem.get('style', '')
         if style:
             for prop in style.split(';'):
@@ -297,6 +333,12 @@ def extract_svg_colors(svg_path):
                     elif key == 'fill-rule':
                         # If fill-rule is set, the shape should be filled even without explicit fill color
                         colors['has_fill_rule'] = True
+        
+        # Apply inherited colors if path doesn't have its own
+        if not colors['fill'] and parent_colors['fill']:
+            colors['fill'] = parent_colors['fill']
+        if not colors['stroke'] and parent_colors['stroke']:
+            colors['stroke'] = parent_colors['stroke']
         
         # If no explicit fill but has fill-rule, default to black fill
         if colors['has_fill_rule'] and not colors['fill']:
