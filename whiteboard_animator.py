@@ -9352,6 +9352,12 @@ def main():
     )
     
     parser.add_argument(
+        '--fast-mode',
+        action='store_true',
+        help="Mode génération rapide pour atteindre 3s maximum. Optimise automatiquement skip-rate et frame-rate. Idéal avec le cache."
+    )
+    
+    parser.add_argument(
         '--mode',
         type=str,
         default='draw',
@@ -9649,6 +9655,25 @@ def main():
     )
 
     args = parser.parse_args()
+    
+    # Apply fast mode optimizations
+    if args.fast_mode:
+        print("\n🚀 MODE RAPIDE ACTIVÉ - Optimisation pour génération en 3s maximum")
+        original_skip = args.skip_rate
+        original_fps = args.frame_rate
+        
+        # Optimize skip_rate for faster generation
+        if args.skip_rate < 10:
+            args.skip_rate = 10
+            print(f"   ⚡ skip-rate: {original_skip} → {args.skip_rate} (2x plus rapide)")
+        
+        # Optimize frame_rate for faster generation
+        if args.frame_rate > 20:
+            args.frame_rate = 20
+            print(f"   ⚡ frame-rate: {original_fps} → {args.frame_rate} (réduit les frames)")
+        
+        print(f"   🎯 Objectif: ≤3s avec cache, ~5-6s sans cache")
+        print()
     
     # Handle SVG cache management commands
     if args.svg_cache_stats or args.svg_cache_clear or args.svg_cache_list:
