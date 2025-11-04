@@ -1771,7 +1771,10 @@ def generate_camera_sequence_frames(base_frame, cameras, frame_rate, target_widt
         
         # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
         if isinstance(camera_pos_raw, list):
-            camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+            if len(camera_pos_raw) >= 2:
+                camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+            else:
+                camera_pos = {'x': 0.5, 'y': 0.5}  # Default to center if list is invalid
         else:
             camera_pos = camera_pos_raw
         
@@ -7328,7 +7331,10 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
     
     # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
     if isinstance(camera_pos_raw, list):
-        camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+        if len(camera_pos_raw) >= 2:
+            camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+        else:
+            camera_pos = {'x': 0.5, 'y': 0.5}  # Default to center if list is invalid
     else:
         camera_pos = camera_pos_raw
     
@@ -7524,7 +7530,10 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 
                 # Normalize position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
                 if isinstance(position_raw, list):
-                    position = {'x': position_raw[0], 'y': position_raw[1]}
+                    if len(position_raw) >= 2:
+                        position = {'x': position_raw[0], 'y': position_raw[1]}
+                    else:
+                        position = {'x': 0, 'y': 0}  # Default to origin if list is invalid
                 else:
                     position = position_raw
                 
@@ -8070,7 +8079,10 @@ def export_scene_to_whiteboard_video(scene_config, output_path, fps=30,
                     
                     # Normalize position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
                     if isinstance(layer_pos_raw, list):
-                        layer_pos = {'x': layer_pos_raw[0], 'y': layer_pos_raw[1]}
+                        if len(layer_pos_raw) >= 2:
+                            layer_pos = {'x': layer_pos_raw[0], 'y': layer_pos_raw[1]}
+                        else:
+                            layer_pos = {'x': scene_width // 2, 'y': scene_height // 2}  # Default to center if list is invalid
                     else:
                         layer_pos = layer_pos_raw
                     
@@ -8079,7 +8091,10 @@ def export_scene_to_whiteboard_video(scene_config, output_path, fps=30,
                     
                     # Normalize camera position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
                     if isinstance(camera_pos_raw, list):
-                        camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+                        if len(camera_pos_raw) >= 2:
+                            camera_pos = {'x': camera_pos_raw[0], 'y': camera_pos_raw[1]}
+                        else:
+                            camera_pos = {'x': 0.5, 'y': 0.5}  # Default to center if list is invalid
                     else:
                         camera_pos = camera_pos_raw
                     

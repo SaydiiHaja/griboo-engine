@@ -13,7 +13,10 @@ def test_position_normalization_logic():
     # Test dict format (already correct)
     position_raw = {'x': 100, 'y': 200}
     if isinstance(position_raw, list):
-        position = {'x': position_raw[0], 'y': position_raw[1]}
+        if len(position_raw) >= 2:
+            position = {'x': position_raw[0], 'y': position_raw[1]}
+        else:
+            position = {'x': 0, 'y': 0}
     else:
         position = position_raw
     
@@ -25,7 +28,10 @@ def test_position_normalization_logic():
     # Test list format (needs conversion)
     position_raw = [300, 400]
     if isinstance(position_raw, list):
-        position = {'x': position_raw[0], 'y': position_raw[1]}
+        if len(position_raw) >= 2:
+            position = {'x': position_raw[0], 'y': position_raw[1]}
+        else:
+            position = {'x': 0, 'y': 0}
     else:
         position = position_raw
     
@@ -33,6 +39,32 @@ def test_position_normalization_logic():
     assert position['x'] == 300, "x coordinate should be accessible after conversion"
     assert position['y'] == 400, "y coordinate should be accessible after conversion"
     print("  ✅ List format converted correctly")
+    
+    # Test invalid list (too short)
+    position_raw = [100]
+    if isinstance(position_raw, list):
+        if len(position_raw) >= 2:
+            position = {'x': position_raw[0], 'y': position_raw[1]}
+        else:
+            position = {'x': 0, 'y': 0}
+    else:
+        position = position_raw
+    
+    assert position == {'x': 0, 'y': 0}, "Invalid list should use default"
+    print("  ✅ Invalid list handled correctly with default")
+    
+    # Test empty list
+    position_raw = []
+    if isinstance(position_raw, list):
+        if len(position_raw) >= 2:
+            position = {'x': position_raw[0], 'y': position_raw[1]}
+        else:
+            position = {'x': 0, 'y': 0}
+    else:
+        position = position_raw
+    
+    assert position == {'x': 0, 'y': 0}, "Empty list should use default"
+    print("  ✅ Empty list handled correctly with default")
     
     print("  ✅ Position normalization logic test passed")
     return True
