@@ -407,7 +407,7 @@ Performance Benefits:
         '--simplify',
         type=float,
         default=0.001,
-        help="Contour simplification factor (default: 0.001 = 0.1%% of perimeter)"
+        help="Contour simplification factor (default: 0.001 = 0.1% of perimeter)"
     )
     
     parser.add_argument(

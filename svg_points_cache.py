@@ -461,8 +461,8 @@ def scale_points(points: List[Dict], target_width: float, target_height: float,
         y_normalized = point['y'] - original_min_y
         
         scaled_point = {
-            'x': int(x_normalized * scale_x),
-            'y': int(y_normalized * scale_y)
+            'x': x_normalized * scale_x,
+            'y': y_normalized * scale_y
         }
         
         # Preserve pen_up marker if present

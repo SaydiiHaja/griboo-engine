@@ -5210,7 +5210,7 @@ def draw_layered_whiteboard_animations(
                             cached_data = svg_cache.get(svg_path, sampling_rate, reverse)
                             
                             if cached_data:
-                                print(f"    ⚡ Using cached points (sampling={sampling_rate}, reverse={reverse})...")
+                                print(f"    ⚡ Utilisation des points mis en cache (sampling={sampling_rate}, reverse={reverse})...")
                                 points = cached_data['points'].copy()
                             else:
                                 print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
@@ -5257,10 +5257,9 @@ def draw_layered_whiteboard_animations(
                             
                             # Prevent division by zero
                             if svg_width > 0 and svg_height > 0:
-                                print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, scaling to {layer_width:.1f}x{layer_height:.1f}")
-                                
                                 # Use the optimized scale_points function if available
                                 if SVG_CACHE_AVAILABLE and cached_data:
+                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f}")
                                     points = scale_points(
                                         points, layer_width, layer_height,
                                         svg_width, svg_height, svg_min_x, svg_min_y
@@ -5269,6 +5268,8 @@ def draw_layered_whiteboard_animations(
                                     # Fallback to inline scaling
                                     svg_scale_x = layer_width / svg_width
                                     svg_scale_y = layer_height / svg_height
+                                    
+                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
                                     
                                     # Translate to origin and scale to target dimensions
                                     # This normalizes the SVG to start at (0,0) and fit layer dimensions

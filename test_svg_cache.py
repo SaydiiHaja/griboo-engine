@@ -190,8 +190,9 @@ def test_point_scaling():
     
     print("\n3. Scaled points:")
     for i, p in enumerate(scaled):
-        print(f"   ({p['x']}, {p['y']}) - Expected: ({expected[i]['x']}, {expected[i]['y']})")
-        if p['x'] != expected[i]['x'] or p['y'] != expected[i]['y']:
+        print(f"   ({p['x']:.1f}, {p['y']:.1f}) - Expected: ({expected[i]['x']}, {expected[i]['y']})")
+        # Use approximate comparison for floats
+        if abs(p['x'] - expected[i]['x']) > 0.01 or abs(p['y'] - expected[i]['y']) > 0.01:
             print(f"   ❌ FAILED: Scaling incorrect")
             return False
     
@@ -218,8 +219,9 @@ def test_point_scaling():
     
     # Should normalize to 0,0 then scale
     for i, p in enumerate(scaled_offset):
-        print(f"   ({p['x']}, {p['y']}) - Expected: ({expected[i]['x']}, {expected[i]['y']})")
-        if p['x'] != expected[i]['x'] or p['y'] != expected[i]['y']:
+        print(f"   ({p['x']:.1f}, {p['y']:.1f}) - Expected: ({expected[i]['x']}, {expected[i]['y']})")
+        # Use approximate comparison for floats
+        if abs(p['x'] - expected[i]['x']) > 0.01 or abs(p['y'] - expected[i]['y']) > 0.01:
             print(f"   ❌ FAILED: Offset scaling incorrect")
             return False
     
