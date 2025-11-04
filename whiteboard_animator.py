@@ -30,6 +30,14 @@ except ImportError:
     CACHE_AVAILABLE = False
     print("⚠️ Warning: intelligent_cache module not available. Caching disabled.")
 
+# Import SVG points cache for performance optimization
+try:
+    from svg_points_cache import get_svg_cache, scale_points
+    SVG_CACHE_AVAILABLE = True
+except ImportError:
+    SVG_CACHE_AVAILABLE = False
+    print("⚠️ Warning: svg_points_cache module not available. SVG caching disabled.")
+
 # Import multithreading engine for parallel processing
 try:
     from multithread_engine import get_engine, shutdown_engine, batch_process_with_threads
@@ -5194,10 +5202,28 @@ def draw_layered_whiteboard_animations(
                         # This is useful for arrows pointing in different directions
                         reverse = layer.get('svg_reverse', False)
                         
-                        print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                        # Try to get points from cache first for performance
+                        points = None
+                        cached_data = None
+                        if SVG_CACHE_AVAILABLE:
+                            svg_cache = get_svg_cache()
+                            cached_data = svg_cache.get(svg_path, sampling_rate, reverse)
+                            
+                            if cached_data:
+                                print(f"    ⚡ Utilisation des points mis en cache (sampling={sampling_rate}, reverse={reverse})...")
+                                points = cached_data['points'].copy()
+                            else:
+                                print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                        else:
+                            print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
                         
-                        # Extract points (reverse parameter controls animation direction)
-                        points = extract_path_points(svg_path, sampling_rate, reverse)
+                        # Extract points if not in cache
+                        if points is None:
+                            points = extract_path_points(svg_path, sampling_rate, reverse)
+                            
+                            # Store in cache for future use (before any modifications like num_points sampling)
+                            if SVG_CACHE_AVAILABLE and points:
+                                svg_cache.put(svg_path, sampling_rate, reverse, points)
                         
                         # Limit number of points if specified
                         if num_points and len(points) > num_points:
@@ -5214,28 +5240,43 @@ def draw_layered_whiteboard_animations(
                         layer_height = layer.get('height', None)
                         
                         if layer_width is not None and layer_height is not None and len(points) > 0:
-                            # Calculate bounding box of extracted SVG points
-                            xs = [p['x'] for p in points]
-                            ys = [p['y'] for p in points]
-                            svg_min_x, svg_max_x = min(xs), max(xs)
-                            svg_min_y, svg_max_y = min(ys), max(ys)
-                            svg_width = svg_max_x - svg_min_x
-                            svg_height = svg_max_y - svg_min_y
+                            # Use cached dimensions if available for better performance
+                            if cached_data:
+                                svg_width = cached_data['original_width']
+                                svg_height = cached_data['original_height']
+                                svg_min_x = cached_data['original_min_x']
+                                svg_min_y = cached_data['original_min_y']
+                            else:
+                                # Calculate bounding box of extracted SVG points
+                                xs = [p['x'] for p in points]
+                                ys = [p['y'] for p in points]
+                                svg_min_x, svg_max_x = min(xs), max(xs)
+                                svg_min_y, svg_max_y = min(ys), max(ys)
+                                svg_width = svg_max_x - svg_min_x
+                                svg_height = svg_max_y - svg_min_y
                             
                             # Prevent division by zero
                             if svg_width > 0 and svg_height > 0:
-                                # Calculate scale factors to fit layer dimensions
-                                svg_scale_x = layer_width / svg_width
-                                svg_scale_y = layer_height / svg_height
-                                
-                                print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, scaling to {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
-                                
-                                # Translate to origin and scale to target dimensions
-                                # This normalizes the SVG to start at (0,0) and fit layer dimensions
-                                points = [{**p, 
-                                          'x': (p['x'] - svg_min_x) * svg_scale_x,
-                                          'y': (p['y'] - svg_min_y) * svg_scale_y} 
-                                         for p in points]
+                                # Use the optimized scale_points function if available
+                                if SVG_CACHE_AVAILABLE and cached_data:
+                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f}")
+                                    points = scale_points(
+                                        points, layer_width, layer_height,
+                                        svg_width, svg_height, svg_min_x, svg_min_y
+                                    )
+                                else:
+                                    # Fallback to inline scaling
+                                    svg_scale_x = layer_width / svg_width
+                                    svg_scale_y = layer_height / svg_height
+                                    
+                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
+                                    
+                                    # Translate to origin and scale to target dimensions
+                                    # This normalizes the SVG to start at (0,0) and fit layer dimensions
+                                    points = [{**p, 
+                                              'x': (p['x'] - svg_min_x) * svg_scale_x,
+                                              'y': (p['y'] - svg_min_y) * svg_scale_y} 
+                                             for p in points]
                         
                         # Calculate scaling factors for position adaptation if source dimensions are specified
                         # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
@@ -9431,8 +9472,41 @@ def main():
         default=None,
         help="Répertoire personnalisé pour sauvegarder les vidéos exportées (par défaut: save_videos)."
     )
+    
+    # SVG cache management arguments
+    parser.add_argument(
+        '--svg-cache-stats',
+        action='store_true',
+        help="Affiche les statistiques du cache SVG et quitte."
+    )
+    
+    parser.add_argument(
+        '--svg-cache-clear',
+        action='store_true',
+        help="Efface le cache SVG et quitte."
+    )
+    
+    parser.add_argument(
+        '--svg-cache-list',
+        action='store_true',
+        help="Liste tous les fichiers SVG en cache et quitte."
+    )
 
     args = parser.parse_args()
+    
+    # Handle SVG cache management commands
+    if args.svg_cache_stats or args.svg_cache_clear or args.svg_cache_list:
+        if SVG_CACHE_AVAILABLE:
+            svg_cache = get_svg_cache()
+            if args.svg_cache_stats:
+                svg_cache.print_stats()
+            elif args.svg_cache_list:
+                svg_cache.list_cached_files()
+            elif args.svg_cache_clear:
+                svg_cache.clear()
+        else:
+            print("❌ SVG cache module not available.")
+        return
     
     # Handle list presets command
     if args.list_presets:
