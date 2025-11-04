@@ -1,0 +1,58 @@
+{
+  "output_video": "intelligent_fill_patterns.mp4",
+  "background_color": [255, 255, 255],
+  "fps": 30,
+  "slides": [
+    {
+      "image_path": "demo/test_shapes.png",
+      "mode": "intelligent_fill",
+      "fill_pattern": "diagonal",
+      "pattern_spacing": 12,
+      "pattern_line_width": 2,
+      "duration": 5,
+      "skip_rate": 5
+    },
+    {
+      "image_path": "demo/test_shapes.png",
+      "mode": "intelligent_fill",
+      "fill_pattern": "horizontal",
+      "pattern_spacing": 10,
+      "pattern_line_width": 2,
+      "duration": 5,
+      "skip_rate": 5
+    },
+    {
+      "image_path": "demo/test_shapes.png",
+      "mode": "intelligent_fill",
+      "fill_pattern": "vertical",
+      "pattern_spacing": 10,
+      "pattern_line_width": 2,
+      "duration": 5,
+      "skip_rate": 5
+    },
+    {
+      "image_path": "demo/test_shapes.png",
+      "mode": "intelligent_fill",
+      "fill_pattern": "gradient",
+      "duration": 5,
+      "skip_rate": 5
+    }
+  ],
+  "transitions": [
+    {
+      "after_slide": 0,
+      "type": "fade",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 1,
+      "type": "fade",
+      "duration": 0.5
+    },
+    {
+      "after_slide": 2,
+      "type": "fade",
+      "duration": 0.5
+    }
+  ]
+}

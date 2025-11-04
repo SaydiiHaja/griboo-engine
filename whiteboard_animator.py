@@ -4373,6 +4373,85 @@ def draw_intelligent_fill(
     print(f"     Stroke preserved on top, {NUM_FINAL_FRAMES} final frames written")
 
 
+def draw_path_follow_then_fill(
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
+    jitter_amount=3, speed_variation=0.2, point_sampling=1,
+    fill_pattern='diagonal', fill_color=None, pattern_spacing=10, 
+    pattern_line_width=2, gradient_colors=None, path_config=None
+):
+    """
+    Autonomous path follow with intelligent fill.
+    
+    Phase 1: Draw outlines by following contours/paths (like path_follow mode)
+    Phase 2: Automatically fill interior with patterns using intelligent_fill mode
+    
+    This creates a two-phase animation:
+    1. Fine line drawing of outlines (stroke tracing)
+    2. Pattern fill of interior regions while preserving the stroke
+    
+    This is perfect for SVG files or any drawn outlines where you want to:
+    - First trace the outline
+    - Then fill the interior with patterns (diagonal, horizontal, vertical, gradient)
+    - Keep the original stroke visible on top
+    
+    Args:
+        variables: AllVariables object with image data
+        object_mask: Optional mask to limit drawing to specific region
+        skip_rate: Base frame skip rate for animation speed
+        black_pixel_threshold: Threshold for detecting drawn pixels
+        jitter_amount: Amount of random offset for natural hand movement (pixels)
+        speed_variation: Variation in drawing speed (0-1, where 0.2 = 20% variation)
+        point_sampling: Sample every Nth point (1=all points, 2=every other point, etc.)
+        fill_pattern: Pattern for filling phase ('diagonal', 'horizontal', 'vertical', 'gradient')
+        fill_color: Fill color for patterns (BGR tuple, auto-detected if None)
+        pattern_spacing: Spacing between pattern lines
+        pattern_line_width: Width of pattern lines
+        gradient_colors: List of colors for gradient pattern [(B,G,R), ...] or None
+        path_config: Optional dict with predefined path points
+    """
+    print(f"  🎨 Autonomous path follow with intelligent fill...")
+    
+    # Phase 1: Draw outlines using path_follow
+    print(f"  📝 Phase 1: Drawing outlines...")
+    
+    # Execute path follow to draw outlines
+    draw_path_follow(
+        variables=variables,
+        object_mask=object_mask,
+        skip_rate=skip_rate,
+        black_pixel_threshold=black_pixel_threshold,
+        eraser=None,
+        eraser_mask_inv=None,
+        eraser_ht=0,
+        eraser_wd=0,
+        jitter_amount=jitter_amount,
+        speed_variation=speed_variation,
+        point_sampling=point_sampling,
+        path_config=path_config
+    )
+    
+    print(f"  ✅ Phase 1 complete: Outlines drawn")
+    
+    # Phase 2: Apply intelligent fill to interior regions
+    print(f"  🎨 Phase 2: Intelligent fill of interior regions...")
+    
+    # Use intelligent fill to fill the interior with patterns
+    draw_intelligent_fill(
+        variables=variables,
+        object_mask=object_mask,
+        skip_rate=skip_rate,
+        black_pixel_threshold=black_pixel_threshold,
+        fill_pattern=fill_pattern,
+        fill_color=fill_color,
+        pattern_spacing=pattern_spacing,
+        pattern_line_width=pattern_line_width,
+        gradient_colors=gradient_colors
+    )
+    
+    print(f"  ✅ Phase 2 complete: Interior filled with {fill_pattern} pattern")
+    print(f"  ✅ Autonomous path follow with intelligent fill complete")
+
+
 def draw_eraser_zigzag(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10
 ):
@@ -4974,6 +5053,7 @@ def draw_masked_object(
             - 'intelligent_fill': intelligent fill with pattern detection
             - 'path_follow': point-by-point path animation
             - 'path_follow_then_color': autonomous path follow with auto-coloring
+            - 'path_follow_then_fill': autonomous path follow with intelligent fill
             - 'static': no animation
         eraser: Eraser image (deprecated, not used in zigzag mode)
         eraser_mask_inv: Inverted eraser mask (deprecated, not used in zigzag mode)
@@ -5021,6 +5101,22 @@ def draw_masked_object(
             skip_rate=skip_rate,
             black_pixel_threshold=black_pixel_threshold,
             coloriage_pattern=coloriage_pattern,
+            path_config=path_config
+        )
+        return
+    
+    # For path_follow_then_fill mode, use the autonomous path follow with intelligent fill
+    if mode == 'path_follow_then_fill':
+        draw_path_follow_then_fill(
+            variables=variables,
+            object_mask=object_mask,
+            skip_rate=skip_rate,
+            black_pixel_threshold=black_pixel_threshold,
+            fill_pattern=fill_pattern,
+            fill_color=fill_color,
+            pattern_spacing=pattern_spacing,
+            pattern_line_width=pattern_line_width,
+            gradient_colors=gradient_colors,
             path_config=path_config
         )
         return
@@ -9515,8 +9611,8 @@ def main():
         '--mode',
         type=str,
         default='draw',
-        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'intelligent_fill', 'path_follow', 'path_follow_then_color'],
-        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, intelligent_fill, path_follow, path_follow_then_color."
+        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'intelligent_fill', 'path_follow', 'path_follow_then_color', 'path_follow_then_fill'],
+        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, intelligent_fill, path_follow, path_follow_then_color, path_follow_then_fill."
     )
     
     parser.add_argument(

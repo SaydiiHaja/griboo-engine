@@ -1,0 +1,32 @@
+{
+  "output_video": "intelligent_fill_demo.mp4",
+  "background_color": [255, 255, 255],
+  "fps": 30,
+  "layers": [
+    {
+      "image_path": "demo/test_shapes.png",
+      "mode": "intelligent_fill",
+      "fill_pattern": "diagonal",
+      "pattern_spacing": 10,
+      "pattern_line_width": 2,
+      "duration": 6,
+      "skip_rate": 5,
+      "position": [50, 50],
+      "scale": 1.0,
+      "z_index": 1
+    },
+    {
+      "type": "text",
+      "text": "Intelligent Fill - Diagonal Pattern",
+      "duration": 8,
+      "text_config": {
+        "font": "Arial",
+        "font_size": 28,
+        "color": [0, 0, 0],
+        "animation_type": "static"
+      },
+      "position": [200, 30],
+      "z_index": 2
+    }
+  ]
+}

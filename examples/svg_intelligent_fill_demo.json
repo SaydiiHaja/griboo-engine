@@ -1,0 +1,35 @@
+{
+  "output_video": "svg_intelligent_fill_demo.mp4",
+  "background_color": [255, 255, 255],
+  "fps": 30,
+  "comment": "This example demonstrates path_follow_then_fill mode on SVG files",
+  "comment2": "Phase 1: Traces the outline following the path",
+  "comment3": "Phase 2: Fills interior with intelligent pattern detection",
+  "layers": [
+    {
+      "image_path": "doodle/arrow.svg",
+      "mode": "path_follow_then_fill",
+      "fill_pattern": "diagonal",
+      "pattern_spacing": 8,
+      "pattern_line_width": 2,
+      "duration": 8,
+      "skip_rate": 3,
+      "position": [100, 100],
+      "scale": 1.2,
+      "z_index": 1
+    },
+    {
+      "type": "text",
+      "text": "SVG with Path Follow + Intelligent Fill",
+      "duration": 10,
+      "text_config": {
+        "font": "Arial",
+        "font_size": 32,
+        "color": [0, 0, 0],
+        "animation_type": "static"
+      },
+      "position": [200, 30],
+      "z_index": 2
+    }
+  ]
+}
