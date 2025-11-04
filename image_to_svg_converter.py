@@ -10,15 +10,27 @@ Converting images to SVG provides significant performance benefits:
 4. Reduces memory usage during rendering
 
 The converter uses computer vision techniques to:
-- Detect edges and contours in the image
-- Simplify paths to reduce point count
-- Generate optimized SVG paths
+- Detect filled regions in the image (default mode)
+- Simplify paths to reduce point count and pixelation
+- Apply morphological operations for smoother edges
+- Generate optimized SVG paths with fill colors
 - Preserve visual quality while minimizing file size
+- Filter out background contours automatically
+
+Mode Selection:
+- Default (filled): Creates filled shapes from detected regions - best for drawings
+- Outline-only: Creates outlines only - use with --outline-only flag
+- Edge detection: Uses Canny or threshold methods - use --edge-method canny/threshold
 
 Usage:
+    # Default: filled shapes with smooth edges
     python image_to_svg_converter.py input.png output.svg
-    python image_to_svg_converter.py input.jpg output.svg --simplify 2
-    python image_to_svg_converter.py input.png output.svg --edge-method canny --threshold 127
+    
+    # Outline only (old behavior)
+    python image_to_svg_converter.py input.png output.svg --outline-only
+    
+    # Adjust smoothness
+    python image_to_svg_converter.py input.jpg output.svg --simplify 0.005
 """
 
 import os
@@ -74,7 +86,7 @@ def detect_edges_threshold(image: np.ndarray, threshold: int = 127) -> np.ndarra
 
 
 def detect_filled_regions(image: np.ndarray, threshold: int = 127, invert: bool = False,
-                         use_adaptive: bool = True) -> np.ndarray:
+                         use_adaptive: bool = False) -> np.ndarray:
     """
     Detect filled regions in an image using thresholding.
     This is used to create filled SVG paths instead of just outlines.
@@ -83,7 +95,7 @@ def detect_filled_regions(image: np.ndarray, threshold: int = 127, invert: bool 
         image: Input grayscale image
         threshold: Threshold value (0-255) - used only if use_adaptive is False
         invert: Whether to invert the binary result (for white backgrounds)
-        use_adaptive: Use adaptive thresholding for better quality (default: True)
+        use_adaptive: Use adaptive thresholding for better quality (default: False)
         
     Returns:
         Binary image with filled regions
@@ -139,9 +151,12 @@ def extract_contours(edges: np.ndarray, min_area: float = 100, return_hierarchy:
             filtered_contours.append(contour)
             filtered_indices.append(i)
     
-    if return_hierarchy and hierarchy is not None:
+    if return_hierarchy:
         # Filter hierarchy to match filtered contours
-        filtered_hierarchy = hierarchy[0][filtered_indices] if len(filtered_indices) > 0 else None
+        if hierarchy is not None and len(hierarchy) > 0 and len(filtered_indices) > 0:
+            filtered_hierarchy = hierarchy[0][filtered_indices]
+        else:
+            filtered_hierarchy = None
         return filtered_contours, filtered_hierarchy
     
     return filtered_contours
@@ -333,8 +348,8 @@ def convert_image_to_svg(input_path: str, output_path: str,
     # Detect edges or filled regions based on mode
     if filled or edge_method == 'filled':
         print(f"🔍 Detecting filled regions (threshold={threshold})...")
-        # Use simple thresholding (not adaptive) for more consistent results with filled regions
-        binary = detect_filled_regions(gray, threshold, invert=False, use_adaptive=False)
+        # Use simple thresholding for more consistent results with filled regions
+        binary = detect_filled_regions(gray, threshold, invert=False)
         
         # Apply morphological operations to clean up the binary image
         # Close small holes and smooth edges
@@ -513,16 +528,9 @@ Performance Benefits:
     )
     
     parser.add_argument(
-        '--filled',
-        action='store_true',
-        default=True,
-        help="Create filled shapes instead of just outlines (default: True)"
-    )
-    
-    parser.add_argument(
         '--outline-only',
         action='store_true',
-        help="Create outlines only without fill (overrides --filled)"
+        help="Create outlines only without fill (default is filled shapes)"
     )
     
     parser.add_argument(
