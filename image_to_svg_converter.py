@@ -10,15 +10,27 @@ Converting images to SVG provides significant performance benefits:
 4. Reduces memory usage during rendering
 
 The converter uses computer vision techniques to:
-- Detect edges and contours in the image
-- Simplify paths to reduce point count
-- Generate optimized SVG paths
+- Detect filled regions in the image (default mode)
+- Simplify paths to reduce point count and pixelation
+- Apply morphological operations for smoother edges
+- Generate optimized SVG paths with fill colors
 - Preserve visual quality while minimizing file size
+- Filter out background contours automatically
+
+Mode Selection:
+- Default (filled): Creates filled shapes from detected regions - best for drawings
+- Outline-only: Creates outlines only - use with --outline-only flag
+- Edge detection: Uses Canny or threshold methods - use --edge-method canny/threshold
 
 Usage:
+    # Default: filled shapes with smooth edges
     python image_to_svg_converter.py input.png output.svg
-    python image_to_svg_converter.py input.jpg output.svg --simplify 2
-    python image_to_svg_converter.py input.png output.svg --edge-method canny --threshold 127
+    
+    # Outline only (old behavior)
+    python image_to_svg_converter.py input.png output.svg --outline-only
+    
+    # Adjust smoothness
+    python image_to_svg_converter.py input.jpg output.svg --simplify 0.005
 """
 
 import os
@@ -73,28 +85,79 @@ def detect_edges_threshold(image: np.ndarray, threshold: int = 127) -> np.ndarra
     return edges
 
 
-def extract_contours(edges: np.ndarray, min_area: float = 100) -> List[np.ndarray]:
+def detect_filled_regions(image: np.ndarray, threshold: int = 127, invert: bool = False,
+                         use_adaptive: bool = False) -> np.ndarray:
+    """
+    Detect filled regions in an image using thresholding.
+    This is used to create filled SVG paths instead of just outlines.
+    
+    Args:
+        image: Input grayscale image
+        threshold: Threshold value (0-255) - used only if use_adaptive is False
+        invert: Whether to invert the binary result (for white backgrounds)
+        use_adaptive: Use adaptive thresholding for better quality (default: False)
+        
+    Returns:
+        Binary image with filled regions
+    """
+    if use_adaptive:
+        # Use adaptive thresholding for better quality
+        # This adjusts the threshold locally based on the neighborhood
+        binary = cv2.adaptiveThreshold(
+            image, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            cv2.THRESH_BINARY, 11, 2
+        )
+    else:
+        # Apply simple threshold to separate foreground from background
+        _, binary = cv2.threshold(image, threshold, 255, cv2.THRESH_BINARY)
+    
+    # Invert if requested (for images with dark content on white background)
+    if invert:
+        binary = 255 - binary
+    
+    return binary
+
+
+def extract_contours(edges: np.ndarray, min_area: float = 100, return_hierarchy: bool = False, 
+                    max_area_ratio: float = 0.95) -> List[np.ndarray]:
     """
     Extract contours from edge image.
     
     Args:
         edges: Binary edge image
         min_area: Minimum contour area to keep
+        return_hierarchy: Whether to return hierarchy information
+        max_area_ratio: Maximum contour area as ratio of image area (to filter background)
         
     Returns:
-        List of contours
+        List of contours (and optionally hierarchy)
     """
     # Find contours
     contours, hierarchy = cv2.findContours(
         edges, cv2.RETR_TREE, cv2.CHAIN_APPROX_SIMPLE
     )
     
+    # Calculate image area for filtering background
+    image_area = edges.shape[0] * edges.shape[1]
+    max_area = image_area * max_area_ratio
+    
     # Filter by area
     filtered_contours = []
-    for contour in contours:
+    filtered_indices = []
+    for i, contour in enumerate(contours):
         area = cv2.contourArea(contour)
-        if area >= min_area:
+        # Keep contours within min and max area bounds
+        if area >= min_area and area <= max_area:
             filtered_contours.append(contour)
+            filtered_indices.append(i)
+    
+    if return_hierarchy:
+        # Filter hierarchy to match filtered contours
+        if hierarchy is not None and len(hierarchy) > 0 and len(filtered_indices) > 0:
+            filtered_hierarchy = hierarchy[0][filtered_indices]
+        else:
+            filtered_hierarchy = None
+        return filtered_contours, filtered_hierarchy
     
     return filtered_contours
 
@@ -232,24 +295,26 @@ def create_svg(contours: List[np.ndarray], width: int, height: int,
 def convert_image_to_svg(input_path: str, output_path: str,
                         edge_method: str = 'canny',
                         threshold: int = 127,
-                        simplify_factor: float = 0.001,
+                        simplify_factor: float = 0.002,
                         min_area: float = 100,
                         stroke_width: int = 2,
                         extract_colors: bool = False,
-                        invert: bool = False) -> bool:
+                        invert: bool = False,
+                        filled: bool = True) -> bool:
     """
     Convert an image to SVG format.
     
     Args:
         input_path: Path to input image (PNG, JPG)
         output_path: Path to output SVG file
-        edge_method: Edge detection method ('canny' or 'threshold')
+        edge_method: Edge detection method ('canny', 'threshold', or 'filled')
         threshold: Threshold value for edge detection (0-255)
         simplify_factor: Contour simplification factor (0.001 = 0.1%)
         min_area: Minimum contour area to keep
         stroke_width: Width of strokes in SVG
         extract_colors: Extract colors from original image
         invert: Invert image before processing (for white backgrounds)
+        filled: Create filled shapes instead of just outlines (default: True)
         
     Returns:
         True if successful, False otherwise
@@ -280,17 +345,33 @@ def convert_image_to_svg(input_path: str, output_path: str,
     if invert:
         gray = 255 - gray
     
-    # Detect edges
-    print(f"🔍 Detecting edges using {edge_method} method...")
-    if edge_method == 'canny':
-        edges = detect_edges_canny(gray, threshold // 3, threshold)
+    # Detect edges or filled regions based on mode
+    if filled or edge_method == 'filled':
+        print(f"🔍 Detecting filled regions (threshold={threshold})...")
+        # Use simple thresholding for more consistent results with filled regions
+        binary = detect_filled_regions(gray, threshold, invert=False)
+        
+        # Apply morphological operations to clean up the binary image
+        # Close small holes and smooth edges
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+        binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel, iterations=2)
+        binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=1)
+        
+        # Extract contours from filled regions
+        print(f"📐 Extracting contours from filled regions (min_area={min_area})...")
+        contours = extract_contours(binary, min_area)
+        print(f"   Found {len(contours)} filled contours")
     else:
-        edges = detect_edges_threshold(gray, threshold)
-    
-    # Extract contours
-    print(f"📐 Extracting contours (min_area={min_area})...")
-    contours = extract_contours(edges, min_area)
-    print(f"   Found {len(contours)} contours")
+        print(f"🔍 Detecting edges using {edge_method} method...")
+        if edge_method == 'canny':
+            edges = detect_edges_canny(gray, threshold // 3, threshold)
+        else:
+            edges = detect_edges_threshold(gray, threshold)
+        
+        # Extract contours from edges
+        print(f"📐 Extracting contours (min_area={min_area})...")
+        contours = extract_contours(edges, min_area)
+        print(f"   Found {len(contours)} contours")
     
     if len(contours) == 0:
         print("⚠️  Warning: No contours found. Try adjusting threshold or min_area.")
@@ -311,14 +392,24 @@ def convert_image_to_svg(input_path: str, output_path: str,
     reduction = (1 - simplified_points / original_points) * 100
     print(f"   Reduced from {original_points} to {simplified_points} points ({reduction:.1f}% reduction)")
     
-    # Extract colors if requested
-    stroke_color = "#000000"
-    fill_color = "none"
+    # Extract colors or set defaults
+    if filled:
+        # For filled mode, default to black fill with thin black stroke
+        stroke_color = "#000000"
+        fill_color = "#000000"
+        stroke_width = 1  # Thin stroke for filled shapes
+    else:
+        # For outline mode, use stroke only
+        stroke_color = "#000000"
+        fill_color = "none"
     
     if extract_colors and len(image.shape) == 3:
         print("🎨 Extracting colors...")
-        # Create mask from edges
-        mask = cv2.dilate(edges, np.ones((5, 5), np.uint8), iterations=1)
+        # Create mask from the binary image
+        if filled or edge_method == 'filled':
+            mask = binary
+        else:
+            mask = cv2.dilate(edges, np.ones((5, 5), np.uint8), iterations=1)
         stroke_color, fill_color = get_image_colors(image, mask)
         print(f"   Stroke: {stroke_color}, Fill: {fill_color}")
     
@@ -391,9 +482,9 @@ Performance Benefits:
     
     parser.add_argument(
         '--edge-method',
-        choices=['canny', 'threshold'],
-        default='canny',
-        help="Edge detection method (default: canny)"
+        choices=['canny', 'threshold', 'filled'],
+        default='filled',
+        help="Detection method: 'filled' for solid shapes (default), 'canny' or 'threshold' for outlines only"
     )
     
     parser.add_argument(
@@ -406,8 +497,8 @@ Performance Benefits:
     parser.add_argument(
         '--simplify',
         type=float,
-        default=0.001,
-        help="Contour simplification factor (default: 0.001 = 0.1% of perimeter)"
+        default=0.002,
+        help="Contour simplification factor (default: 0.002 = 0.2% of perimeter, higher = smoother)"
     )
     
     parser.add_argument(
@@ -434,6 +525,12 @@ Performance Benefits:
         '--invert',
         action='store_true',
         help="Invert image before processing (useful for white backgrounds)"
+    )
+    
+    parser.add_argument(
+        '--outline-only',
+        action='store_true',
+        help="Create outlines only without fill (default is filled shapes)"
     )
     
     parser.add_argument(
@@ -467,7 +564,8 @@ Performance Benefits:
                 min_area=args.min_area,
                 stroke_width=args.stroke_width,
                 extract_colors=args.extract_colors,
-                invert=args.invert
+                invert=args.invert,
+                filled=not args.outline_only
             ):
                 success_count += 1
         
@@ -486,7 +584,8 @@ Performance Benefits:
         min_area=args.min_area,
         stroke_width=args.stroke_width,
         extract_colors=args.extract_colors,
-        invert=args.invert
+        invert=args.invert,
+        filled=not args.outline_only
     )
     
     sys.exit(0 if success else 1)
