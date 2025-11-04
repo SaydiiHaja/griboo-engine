@@ -1,0 +1,16 @@
+{
+  "output_video": "path_follow_diagonal_fill_demo.mp4",
+  "background_color": [255, 255, 255],
+  "fps": 30,
+  "layers": [
+    {
+      "image_path": "demo/1.png",
+      "mode": "path_follow",
+      "fill_pattern": "diagonal",
+      "duration": 12,
+      "skip_rate": 5,
+      "z_index": 1,
+      "comment": "Path follow with diagonal fill pattern - fills only shape interiors"
+    }
+  ]
+}
