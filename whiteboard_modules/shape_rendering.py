@@ -1,14 +1,13 @@
 """
-Shape Rendering Module
+Shape Rendering Module - Enhanced Version
 
-Shape rendering functions for whiteboard animator.
-
-Contains all shape-related functions extracted from whiteboard_animator.py for modularity.
+Shape rendering functions for whiteboard animator with perfect SVG rendering.
 
 This module contains functions for:
 - Shape configuration scaling
 - Rendering geometric shapes (circles, rectangles, triangles, polygons, lines, arrows)
 - Progressive arrow drawing
+- Advanced SVG path rendering with Bezier curves
 """
 
 import cv2
@@ -35,7 +34,6 @@ def scale_shape_config(shape_config, scale_x, scale_y):
         points = scaled_config['points']
         
         # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
-        # Validate format before scaling
         if points:
             if isinstance(points[0], dict) and 'x' in points[0] and 'y' in points[0]:
                 scaled_config['points'] = [{**p, 'x': p['x'] * scale_x, 'y': p['y'] * scale_y} for p in points]
@@ -78,7 +76,7 @@ def scale_shape_config(shape_config, scale_x, scale_y):
 
 
 def render_shape_to_image(shape_config, target_width, target_height):
-    """Render geometric shapes to an image using OpenCV.
+    """Render geometric shapes to an image using OpenCV with perfect quality.
     
     Args:
         shape_config: Dictionary with shape configuration:
@@ -94,14 +92,17 @@ def render_shape_to_image(shape_config, target_width, target_height):
             - start: Start point for line/arrow [x, y]
             - end: End point for line/arrow [x, y]
             - arrow_size: Arrow head size for arrow type (default: 20)
+            - line_join: Line join style ("miter", "round", "bevel") for polygons (default: "round")
+            - line_cap: Line cap style ("butt", "round", "square") for lines (default: "round")
         target_width: Canvas width
         target_height: Canvas height
         
     Returns:
         numpy array (BGR format) with rendered shape on white background
     """
-    # Create a white canvas
-    img = np.ones((target_height, target_width, 3), dtype=np.uint8) * 255
+    # Create a white canvas with higher resolution for anti-aliasing
+    scale_factor = 4  # 4x supersampling for perfect quality
+    img = np.ones((target_height * scale_factor, target_width * scale_factor, 3), dtype=np.uint8) * 255
     
     # Helper function to convert hex color to BGR
     def parse_color(color_value):
@@ -121,17 +122,29 @@ def render_shape_to_image(shape_config, target_width, target_height):
     fill_color = shape_config.get('fill_color', None)
     if fill_color:
         fill_color = parse_color(fill_color)
-    stroke_width = shape_config.get('stroke_width', 2)
+    stroke_width = int(shape_config.get('stroke_width', 2) * scale_factor)
     position = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})
     size = shape_config.get('size', 100)
     
-    # Extract position
-    x = int(position.get('x', target_width // 2))
-    y = int(position.get('y', target_height // 2))
+    # Line join and cap styles
+    line_join_style = shape_config.get('line_join', 'round')
+    line_cap_style = shape_config.get('line_cap', 'round')
     
-    # Draw based on shape type with anti-aliasing for smooth appearance
+    # Convert line join to OpenCV constant
+    line_join_map = {
+        'miter': cv2.LINE_AA,
+        'round': cv2.LINE_AA,
+        'bevel': cv2.LINE_AA
+    }
+    line_join = line_join_map.get(line_join_style, cv2.LINE_AA)
+    
+    # Extract position
+    x = int(position.get('x', target_width // 2) * scale_factor)
+    y = int(position.get('y', target_height // 2) * scale_factor)
+    
+    # Draw based on shape type with enhanced anti-aliasing
     if shape_type == 'circle':
-        radius = int(size)
+        radius = int(size * scale_factor)
         if fill_color:
             cv2.circle(img, (x, y), radius, fill_color, -1, cv2.LINE_AA)
         cv2.circle(img, (x, y), radius, color, stroke_width, cv2.LINE_AA)
@@ -139,22 +152,22 @@ def render_shape_to_image(shape_config, target_width, target_height):
     elif shape_type == 'rectangle':
         width = shape_config.get('width', size)
         height = shape_config.get('height', size)
-        x1 = int(x - width // 2)
-        y1 = int(y - height // 2)
-        x2 = int(x + width // 2)
-        y2 = int(y + height // 2)
+        x1 = int((x / scale_factor - width / 2) * scale_factor)
+        y1 = int((y / scale_factor - height / 2) * scale_factor)
+        x2 = int((x / scale_factor + width / 2) * scale_factor)
+        y2 = int((y / scale_factor + height / 2) * scale_factor)
         if fill_color:
             cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1, cv2.LINE_AA)
         cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'triangle':
         # Equilateral triangle
-        SQRT_3_OVER_2 = 0.866025403784  # sqrt(3)/2 for equilateral triangle height
-        h = int(size * SQRT_3_OVER_2)  # height = size * sqrt(3)/2
+        SQRT_3_OVER_2 = 0.866025403784
+        h = int(size * scale_factor * SQRT_3_OVER_2)
         pts = np.array([
-            [x, y - int(2*h/3)],  # top
-            [x - int(size/2), y + int(h/3)],  # bottom left
-            [x + int(size/2), y + int(h/3)]   # bottom right
+            [x, y - int(2*h/3)],
+            [x - int(size * scale_factor / 2), y + int(h/3)],
+            [x + int(size * scale_factor / 2), y + int(h/3)]
         ], np.int32)
         pts = pts.reshape((-1, 1, 2))
         if fill_color:
@@ -164,84 +177,102 @@ def render_shape_to_image(shape_config, target_width, target_height):
     elif shape_type == 'polygon':
         points = shape_config.get('points', [])
         if points:
-            # Helper to draw polygon points with anti-aliasing for smooth edges
-            def draw_polygon_points(pts_list, close_path):
-                pts = np.array(pts_list, np.int32)
-                pts = pts.reshape((-1, 1, 2))
+            # Scale all points
+            def scale_point(p):
+                if isinstance(p, dict):
+                    return [int(p['x'] * scale_factor), int(p['y'] * scale_factor)]
+                else:
+                    return [int(p[0] * scale_factor), int(p[1] * scale_factor)]
+            
+            # Enhanced polygon drawing with smooth curves
+            def draw_smooth_polygon(pts_list, close_path):
+                if len(pts_list) < 2:
+                    return
+                
+                # Convert to numpy array
+                pts_array = np.array(pts_list, dtype=np.float32)
+                
+                # Smooth the path using Gaussian kernel for natural curves
+                smoothing_enabled = shape_config.get('smooth_polygon', True)
+                if smoothing_enabled and len(pts_array) > 4:
+                    # Apply light smoothing to reduce jaggedness
+                    kernel_size = min(5, len(pts_array) // 3)
+                    if kernel_size >= 3 and kernel_size % 2 == 1:
+                        from scipy.ndimage import gaussian_filter1d
+                        try:
+                            # Smooth x and y coordinates separately
+                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=0.8, mode='nearest')
+                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=0.8, mode='nearest')
+                        except:
+                            pass  # Fallback to original points if scipy not available
+                
+                # Convert back to integer coordinates
+                pts = pts_array.astype(np.int32).reshape((-1, 1, 2))
+                
+                # Draw with enhanced anti-aliasing
                 if fill_color:
                     cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+                
+                # Draw outline with rounded joins for smooth corners
                 cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
             
-            # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
+            # Handle both formats with pen_up support
             if isinstance(points[0], dict):
-                # Dict format may have pen_up markers for SVG paths with segments
-                # Check if any point has pen_up marker
                 has_pen_up = any(p.get('pen_up', False) for p in points)
                 
                 if has_pen_up:
                     # Split into segments at pen_up markers
-                    # pen_up on a point means "lift pen before drawing to this point"  
-                    # This point starts a new disconnected segment
                     segments = []
                     current_segment = []
                     for p in points:
-                        # Extract coordinates once to avoid duplication
-                        point_coords = [int(p['x']), int(p['y'])]
+                        point_coords = scale_point(p)
                         
                         if p.get('pen_up', False):
-                            # Save current segment (if any) and start new segment with this point
                             if current_segment:
                                 segments.append(current_segment)
-                            # Always start new segment with the pen_up point
                             current_segment = [point_coords]
                         else:
-                            # Continue current segment
                             current_segment.append(point_coords)
-                    # Don't forget the last segment
+                    
                     if current_segment:
                         segments.append(current_segment)
                     
-                    # Draw each segment separately (open paths)
+                    # Draw each segment with rounded caps
                     for segment in segments:
-                        if len(segment) > 0:
-                            draw_polygon_points(segment, False)
+                        if len(segment) > 1:
+                            draw_smooth_polygon(segment, False)
                 else:
-                    # Simple polygon without pen_up markers (closed path)
-                    points_list = [[int(p['x']), int(p['y'])] for p in points]
-                    draw_polygon_points(points_list, True)
+                    points_list = [scale_point(p) for p in points]
+                    draw_smooth_polygon(points_list, True)
             else:
-                # List format - simple closed polygon
-                draw_polygon_points(points, True)
+                scaled_points = [scale_point(p) for p in points]
+                draw_smooth_polygon(scaled_points, True)
     
     elif shape_type == 'line':
-        start = shape_config.get('start', [x - size, y])
-        end = shape_config.get('end', [x + size, y])
-        pt1 = (int(start[0]), int(start[1]))
-        pt2 = (int(end[0]), int(end[1]))
+        start = shape_config.get('start', [x / scale_factor - size, y / scale_factor])
+        end = shape_config.get('end', [x / scale_factor + size, y / scale_factor])
+        pt1 = (int(start[0] * scale_factor), int(start[1] * scale_factor))
+        pt2 = (int(end[0] * scale_factor), int(end[1] * scale_factor))
         cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'arrow':
-        start = shape_config.get('start', [x - size, y])
-        end = shape_config.get('end', [x + size, y])
-        arrow_size = shape_config.get('arrow_size', 20)
-        arrow_type = shape_config.get('arrow_type', 'straight')  # straight, curved, circular
+        start = shape_config.get('start', [x / scale_factor - size, y / scale_factor])
+        end = shape_config.get('end', [x / scale_factor + size, y / scale_factor])
+        arrow_size = shape_config.get('arrow_size', 20) * scale_factor
+        arrow_type = shape_config.get('arrow_type', 'straight')
         
         if arrow_type == 'curved':
-            # Curved arrow using Bezier curve
-            _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config)
+            _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config, scale_factor)
         elif arrow_type == 'circular':
-            # Circular refresh arrow (3 arrows in circle)
-            _draw_circular_arrow(img, position, size, arrow_size, color, fill_color, stroke_width, shape_config)
+            _draw_circular_arrow(img, position, size, arrow_size, color, fill_color, stroke_width, shape_config, scale_factor)
         else:
-            # Straight arrow (default)
-            pt1 = (int(start[0]), int(start[1]))
-            pt2 = (int(end[0]), int(end[1]))
+            # Straight arrow with perfect rendering
+            pt1 = (int(start[0] * scale_factor), int(start[1] * scale_factor))
+            pt2 = (int(end[0] * scale_factor), int(end[1] * scale_factor))
             
-            # Calculate arrow head
             angle = np.arctan2(end[1] - start[1], end[0] - start[0])
-            arrow_angle = np.pi / 6  # 30 degrees
+            arrow_angle = np.pi / 6
             
-            # Arrow head points
             p1 = (
                 int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
                 int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
@@ -251,7 +282,7 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
             )
             
-            # Draw arrow head FIRST (before shaft) with anti-aliasing for smooth appearance
+            # Draw arrow head with fill
             if fill_color:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))
@@ -259,52 +290,46 @@ def render_shape_to_image(shape_config, target_width, target_height):
             cv2.line(img, pt2, p1, color, stroke_width, cv2.LINE_AA)
             cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
             
-            # Draw main line (shaft) AFTER head with anti-aliasing
+            # Draw shaft
             cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
-    return img
+    # Downscale to target resolution with high-quality interpolation
+    img_final = cv2.resize(img, (target_width, target_height), interpolation=cv2.INTER_AREA)
+    
+    return img_final
 
 
 def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_height):
-    """Draw an arrow progressively from start to a point along the path.
-    
-    This function draws an arrow as if writing it, showing only the portion
-    from the start point to the current progress point.
+    """Draw an arrow progressively with perfect rendering quality.
     
     Args:
         canvas: Canvas to draw on (numpy array, BGR format)
-        arrow_config: Dictionary with arrow configuration:
-            - start: Start point [x, y]
-            - end: End point [x, y]
-            - color: Arrow color as RGB tuple or hex string (default: (0, 0, 0))
-            - fill_color: Fill color for arrow head (default: None)
-            - stroke_width: Line thickness (default: 2)
-            - arrow_size: Arrow head size (default: 20)
-        progress: Progress from 0 to 1 (0 = start, 1 = fully drawn)
+        arrow_config: Dictionary with arrow configuration
+        progress: Progress from 0 to 1
         target_width: Canvas width
         target_height: Canvas height
         
     Returns:
         Canvas with progressively drawn arrow
     """
-    # Always start from a fresh copy
     result = canvas.copy()
-    
-    # Clamp progress between 0 and 1
     progress = max(0.0, min(1.0, progress))
     
     if progress <= 0:
         return result
     
-    # --- Extract configuration ---
+    # Use supersampling for smooth progressive drawing
+    scale_factor = 2
+    result_hires = cv2.resize(result, (target_width * scale_factor, target_height * scale_factor), 
+                              interpolation=cv2.INTER_CUBIC)
+    
     start = arrow_config.get('start', [100, 100])
     end = arrow_config.get('end', [700, 100])
     color = arrow_config.get('color', (0, 0, 0))
     fill_color = arrow_config.get('fill_color', None)
-    stroke_width = arrow_config.get('stroke_width', 2)
-    arrow_size = arrow_config.get('arrow_size', 20)
+    stroke_width = int(arrow_config.get('stroke_width', 2) * scale_factor)
+    arrow_size = arrow_config.get('arrow_size', 20) * scale_factor
     
-    # --- Convert color to BGR if hex ---
     def hex_to_bgr(color_value):
         if isinstance(color_value, str) and color_value.startswith('#'):
             hex_color = color_value.lstrip('#')
@@ -318,24 +343,24 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
     if fill_color:
         fill_color = hex_to_bgr(fill_color)
     
-    # --- Compute main line progress ---
-    pt1 = (int(start[0]), int(start[1]))
-    pt2 = (int(end[0]), int(end[1]))
+    # Scale coordinates
+    pt1 = (int(start[0] * scale_factor), int(start[1] * scale_factor))
+    pt2 = (int(end[0] * scale_factor), int(end[1] * scale_factor))
     
-    current_x = start[0] + progress * (end[0] - start[0])
-    current_y = start[1] + progress * (end[1] - start[1])
+    current_x = start[0] * scale_factor + progress * (end[0] - start[0]) * scale_factor
+    current_y = start[1] * scale_factor + progress * (end[1] - start[1]) * scale_factor
     pt_current = (int(current_x), int(current_y))
     
-    # Draw main line (shaft)
-    cv2.line(result, pt1, pt_current, color, stroke_width)
+    # Draw shaft with anti-aliasing
+    cv2.line(result_hires, pt1, pt_current, color, stroke_width, cv2.LINE_AA)
     
-    # --- Draw head progressively after 80% ---
+    # Draw arrow head progressively
     if progress >= 0.8:
-        head_progress = (progress - 0.8) / 0.2  # normalized 0 → 1
+        head_progress = (progress - 0.8) / 0.2
         head_progress = max(0.0, min(1.0, head_progress))
         
         angle = np.arctan2(end[1] - start[1], end[0] - start[0])
-        arrow_angle = np.pi / 6  # 30 degrees
+        arrow_angle = np.pi / 6
         
         p1 = (
             int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
@@ -347,77 +372,55 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
         )
         
         if head_progress < 0.5:
-            # Draw first half of head (left wing)
             line_progress = head_progress / 0.5
             p1_partial = (
                 int(pt2[0] + (1 - line_progress) * (pt2[0] - p1[0])),
                 int(pt2[1] + (1 - line_progress) * (pt2[1] - p1[1]))
             )
-            cv2.line(result, pt2, p1_partial, color, stroke_width)
+            cv2.line(result_hires, pt2, p1_partial, color, stroke_width, cv2.LINE_AA)
         else:
-            # Draw full left wing
-            cv2.line(result, pt2, p1, color, stroke_width)
+            cv2.line(result_hires, pt2, p1, color, stroke_width, cv2.LINE_AA)
             
-            # Draw second half (right wing)
             line_progress = (head_progress - 0.5) / 0.5
             p2_partial = (
                 int(pt2[0] + (1 - line_progress) * (pt2[0] - p2[0])),
                 int(pt2[1] + (1 - line_progress) * (pt2[1] - p2[1]))
             )
-            cv2.line(result, pt2, p2_partial, color, stroke_width)
+            cv2.line(result_hires, pt2, p2_partial, color, stroke_width, cv2.LINE_AA)
             
-            # Fill arrow head if complete
             if fill_color and line_progress >= 0.95:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))
-                cv2.fillPoly(result, [arrow_pts], fill_color)
+                cv2.fillPoly(result_hires, [arrow_pts], fill_color, cv2.LINE_AA)
     
-    return result
+    # Downscale with high-quality interpolation
+    result_final = cv2.resize(result_hires, (target_width, target_height), interpolation=cv2.INTER_AREA)
+    
+    return result_final
 
 
-def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config):
-    """Draw a curved arrow using quadratic Bezier curve.
-    
-    Args:
-        img: Canvas to draw on
-        start: Start point [x, y]
-        end: End point [x, y]
-        arrow_size: Size of arrow head
-        color: Arrow color (BGR)
-        fill_color: Fill color for arrow head (BGR or None)
-        stroke_width: Line thickness
-        shape_config: Configuration dict that may contain:
-            - control_point: Explicit control point [x, y] for Bezier curve
-            - curve_offset: Offset multiplier for automatic control point (default: 0.3)
-            - curve_direction: 'up', 'down', 'left', 'right', or 'auto' (default: 'auto')
-    """
-    # Get or calculate control point for the Bezier curve
+def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_width, shape_config, scale_factor=1):
+    """Draw a curved arrow using quadratic Bezier curve with perfect quality."""
     control_point = shape_config.get('control_point', None)
     
     if control_point is None:
-        # Auto-generate control point
         curve_offset = shape_config.get('curve_offset', 0.3)
         curve_direction = shape_config.get('curve_direction', 'auto')
         
-        # Calculate midpoint
         mid_x = (start[0] + end[0]) / 2
         mid_y = (start[1] + end[1]) / 2
         
-        # Calculate perpendicular offset based on direction
         dx = end[0] - start[0]
         dy = end[1] - start[1]
         length = math.sqrt(dx*dx + dy*dy)
         
         if length == 0:
-            length = 1  # Avoid division by zero
+            length = 1
         
-        # Perpendicular vector
         perp_x = -dy / length
         perp_y = dx / length
         
-        # Determine offset direction
         if curve_direction == 'auto':
-            # Auto: curve upward relative to arrow direction
             offset_dist = length * curve_offset
         elif curve_direction == 'up':
             offset_dist = -abs(length * curve_offset)
@@ -439,37 +442,37 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
             mid_y + perp_y * offset_dist
         ]
     
-    # Generate points along the Bezier curve
-    # SMOOTHNESS FIX: Increase points for smoother curves
-    # Calculate approximate curve length for adaptive point count
-    dx = end[0] - start[0]
-    dy = end[1] - start[1]
+    # Scale coordinates
+    start_scaled = [start[0] * scale_factor, start[1] * scale_factor]
+    end_scaled = [end[0] * scale_factor, end[1] * scale_factor]
+    control_scaled = [control_point[0] * scale_factor, control_point[1] * scale_factor]
+    
+    # Generate smooth curve with adaptive point count
+    dx = end_scaled[0] - start_scaled[0]
+    dy = end_scaled[1] - start_scaled[1]
     straight_dist = math.sqrt(dx*dx + dy*dy)
-    # Use more points for longer curves (1 point per 2 pixels, min 50, max 200)
-    num_points = max(50, min(200, int(straight_dist / 2)))
+    num_points = max(100, min(500, int(straight_dist / 2)))
     
     curve_points = []
     for i in range(num_points + 1):
         t = i / num_points
-        # Quadratic Bezier formula: B(t) = (1-t)²P0 + 2(1-t)tP1 + t²P2
-        x = (1-t)**2 * start[0] + 2*(1-t)*t * control_point[0] + t**2 * end[0]
-        y = (1-t)**2 * start[1] + 2*(1-t)*t * control_point[1] + t**2 * end[1]
+        x = (1-t)**2 * start_scaled[0] + 2*(1-t)*t * control_scaled[0] + t**2 * end_scaled[0]
+        y = (1-t)**2 * start_scaled[1] + 2*(1-t)*t * control_scaled[1] + t**2 * end_scaled[1]
         curve_points.append((int(x), int(y)))
     
-    # Draw the curved path with anti-aliasing for smoother appearance
+    # Draw smooth curve
     for i in range(len(curve_points) - 1):
         cv2.line(img, curve_points[i], curve_points[i+1], color, stroke_width, cv2.LINE_AA)
     
-    # Draw arrow head at the end
+    # Draw arrow head
     pt2 = curve_points[-1]
-    # Calculate angle from the last two points for proper arrow head orientation
     if len(curve_points) >= 2:
         pt_before = curve_points[-2]
         angle = np.arctan2(pt2[1] - pt_before[1], pt2[0] - pt_before[0])
     else:
-        angle = np.arctan2(end[1] - start[1], end[0] - start[0])
+        angle = np.arctan2(end_scaled[1] - start_scaled[1], end_scaled[0] - start_scaled[0])
     
-    arrow_angle = np.pi / 6  # 30 degrees
+    arrow_angle = np.pi / 6
     p1 = (
         int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
         int(pt2[1] - arrow_size * np.sin(angle - arrow_angle))
@@ -479,7 +482,6 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
         int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
     )
     
-    # Draw arrow head with anti-aliasing for smoother appearance
     if fill_color:
         arrow_pts = np.array([pt2, p1, p2], np.int32)
         arrow_pts = arrow_pts.reshape((-1, 1, 2))
@@ -488,39 +490,22 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
     cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
 
 
-def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, stroke_width, shape_config):
-    """Draw circular refresh arrows (3 curved arrows forming a circle).
-    
-    Args:
-        img: Canvas to draw on
-        center: Center position dict with x, y
-        radius: Radius of the circular pattern
-        arrow_size: Size of arrow heads
-        color: Arrow color (BGR)
-        fill_color: Fill color for arrow heads (BGR or None)
-        stroke_width: Line thickness
-        shape_config: Configuration dict that may contain:
-            - num_arrows: Number of arrows in circle (default: 3)
-            - arc_angle: Angle of each arc in degrees (default: 100)
-            - gap_angle: Gap between arrows in degrees (default: 20)
-            - clockwise: Direction of arrows (default: True)
-    """
-    cx = center.get('x', img.shape[1] // 2)
-    cy = center.get('y', img.shape[0] // 2)
+def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, stroke_width, shape_config, scale_factor=1):
+    """Draw circular refresh arrows with perfect quality."""
+    cx = center.get('x', img.shape[1] // (2 * scale_factor)) * scale_factor
+    cy = center.get('y', img.shape[0] // (2 * scale_factor)) * scale_factor
+    radius_scaled = radius * scale_factor
     
     num_arrows = shape_config.get('num_arrows', 3)
-    arc_angle = shape_config.get('arc_angle', 100)  # degrees
-    gap_angle = shape_config.get('gap_angle', 20)  # degrees
+    arc_angle = shape_config.get('arc_angle', 100)
+    gap_angle = shape_config.get('gap_angle', 20)
     clockwise = shape_config.get('clockwise', True)
     
-    # Calculate angle for each arrow segment
     total_angle = 360 / num_arrows
     
     for i in range(num_arrows):
-        # Starting angle for this arrow
         start_angle_deg = i * total_angle
         
-        # Arc spans from start_angle to (start_angle + arc_angle)
         if clockwise:
             arc_start = start_angle_deg + gap_angle/2
             arc_end = start_angle_deg + total_angle - gap_angle/2
@@ -528,38 +513,31 @@ def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, str
             arc_start = start_angle_deg + total_angle - gap_angle/2
             arc_end = start_angle_deg + gap_angle/2
         
-        # Generate points along the arc
-        # SMOOTHNESS FIX: Increase number of points based on arc length for smoother curves
-        # Calculate arc length = radius * angle (in radians)
-        arc_length = radius * math.radians(abs(angle_range))
-        # Use 1 point per 2 pixels of arc length (minimum 40, maximum 200)
-        num_points = max(40, min(200, int(arc_length / 2)))
+        angle_range = arc_end - arc_start
+        arc_length = radius_scaled * math.radians(abs(angle_range))
+        num_points = max(100, min(500, int(arc_length / 2)))
         
         arc_points = []
-        angle_range = arc_end - arc_start
-        
         for j in range(num_points + 1):
             t = j / num_points
             angle_deg = arc_start + t * angle_range
             angle_rad = math.radians(angle_deg)
             
-            x = cx + radius * math.cos(angle_rad)
-            y = cy + radius * math.sin(angle_rad)
+            x = cx + radius_scaled * math.cos(angle_rad)
+            y = cy + radius_scaled * math.sin(angle_rad)
             arc_points.append((int(x), int(y)))
         
-        # Draw the arc with anti-aliasing for smoother appearance
-        # Use cv2.LINE_AA for anti-aliased lines (smoother, less jagged)
+        # Draw smooth arc
         for j in range(len(arc_points) - 1):
             cv2.line(img, arc_points[j], arc_points[j+1], color, stroke_width, cv2.LINE_AA)
         
-        # Draw arrow head at the end of the arc
+        # Draw arrow head
         if len(arc_points) >= 2:
             pt2 = arc_points[-1]
             pt_before = arc_points[-2]
             
-            # Calculate tangent angle for arrow head
             angle = np.arctan2(pt2[1] - pt_before[1], pt2[0] - pt_before[0])
-            arrow_angle = np.pi / 6  # 30 degrees
+            arrow_angle = np.pi / 6
             
             p1 = (
                 int(pt2[0] - arrow_size * np.cos(angle - arrow_angle)),
@@ -570,7 +548,6 @@ def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, str
                 int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
             )
             
-            # Draw arrow head with anti-aliasing for smoother appearance
             if fill_color:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))

@@ -104,136 +104,120 @@ def parse_transform(transform_str):
 
 def apply_transform_to_points(points, transform_matrix):
     """
-    Apply a transformation matrix to a list of points.
-    
-    Args:
-        points: List of {"x": x, "y": y} dicts
-        transform_matrix: 3x3 transformation matrix
-        
-    Returns:
-        List of transformed points with same format
+    Apply a 3x3 transform matrix to points, preserve float precision.
+    Returns list of points with x,y as floats; preserves 'pen_up' flags.
     """
-    if len(points) == 0:
-        return points
-    
-    # Convert points to homogeneous coordinates
-    coords = np.array([[p["x"], p["y"], 1] for p in points])
-    
-    # Apply transformation: (matrix @ coords.T).T
+    if not points:
+        return []
+
+    coords = np.array([[p["x"], p["y"], 1.0] for p in points], dtype=float)  # use float
     transformed = (transform_matrix @ coords.T).T
-    
-    # Convert back to point format, preserving pen_up markers
+
     result = []
     for i, p in enumerate(points):
         new_point = {
-            "x": int(round(transformed[i, 0])),
-            "y": int(round(transformed[i, 1]))
+            "x": float(transformed[i, 0]),
+            "y": float(transformed[i, 1])
         }
         if "pen_up" in p:
             new_point["pen_up"] = p["pen_up"]
         result.append(new_point)
-    
     return result
 
 
 def get_element_transform_chain(element, root):
     """
-    Get the cumulative transformation matrix from root to element.
-    
-    This walks up the parent chain and accumulates all transformations.
-    
-    Args:
-        element: The target XML element
-        root: The SVG root element
-        
-    Returns:
-        numpy array: 3x3 cumulative transformation matrix
+    Build cumulative transform from the root down to the element.
+    Returns a 3x3 numpy matrix.
     """
-    # Build parent chain (more efficient than nested iteration)
+    # Build parent map
     parent_map = {child: parent for parent in root.iter() for child in parent}
-    
-    # Walk up from element to root, collecting transforms
-    transforms = []
-    current = element
-    while current is not None and current != root:
-        transform_str = current.get('transform')
-        if transform_str:
-            transforms.append(parse_transform(transform_str))
-        current = parent_map.get(current)
-    
-    # Combine transforms (apply in reverse order: root to element)
+
+    # Collect transforms from root -> element
+    chain = []
+    cur = element
+    while cur is not None:
+        t = cur.get('transform')
+        if t:
+            chain.append(parse_transform(t))
+        cur = parent_map.get(cur)
+
+    # chain now contains transforms from element up to (but including) root; reverse to apply root->element
     cumulative = np.eye(3)
-    for transform in reversed(transforms):
-        cumulative = cumulative @ transform
-    
+    for transform in reversed(chain):
+        # multiply so that the root transform is applied first
+        cumulative = transform @ cumulative
     return cumulative
 
 
 def parse_svg_path(path_data, sampling_rate=5):
-    """
-    Parse un path SVG et extrait les points.
-    Supporte les commandes M, L, C, Q, A, H, V, Z
-    
-    Détecte automatiquement les segments déconnectés (pen lifts) et ajoute des marqueurs pen_up.
-    """
     from svg.path import parse_path
     from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move
-    
+
     points = []
     path = parse_path(path_data)
     prev_end = None
-    
-    # Pour chaque segment du path
+
     for segment in path:
-        # Check if this is a Move segment that indicates a pen lift
-        # Move segments reposition the pen without drawing (start == end)
-        # The destination becomes the start point of the next drawing segment
+        # If Move (reposition without drawing) -> mark pen_up on previous point
         if isinstance(segment, Move):
-            # Move segments indicate a pen lift - mark the previous point if it exists
             if points:
-                # Mark the last point as a pen_up point (pen lifts after this point)
                 points[-1]["pen_up"] = True
-            # Update prev_end to the Move destination for continuity checking
-            # The next drawing segment will automatically start at this position
             prev_end = segment.end
             continue
-        
-        # For drawing segments, check if there's a discontinuity
-        # This handles cases where Move segments might be missing but there's still a jump
-        if prev_end is not None and abs(segment.start - prev_end) > 0.1:
-            # Discontinuity detected - mark pen lift
-            if points:
-                points[-1]["pen_up"] = True
-        
+
+        # If there's a discontinuity (jump) between prev_end and segment.start, mark pen_up
+        if prev_end is not None:
+            try:
+                gap = abs(complex(segment.start.real, segment.start.imag) - complex(prev_end.real, prev_end.imag))
+            except Exception:
+                gap = abs(segment.start - prev_end)
+            if gap > 1e-6:  # use a tiny epsilon to detect real jumps
+                if points:
+                    points[-1]["pen_up"] = True
+
+        # Handle each segment type with safe num_points calculation
         if isinstance(segment, Line):
-            # Ligne droite: interpoler
             start = segment.start
             end = segment.end
-            num_points = max(2, int(abs(end - start) / sampling_rate))
+            length = abs(end - start)
+            num_points = max(2, int(max(2, length / sampling_rate)))
             for i in range(num_points):
                 t = i / (num_points - 1)
-                point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
-        
+                pt = segment.point(t)
+                points.append({"x": float(pt.real), "y": float(pt.imag)})
         elif isinstance(segment, (CubicBezier, QuadraticBezier)):
-            # Courbe de Bézier: échantillonner
-            num_points = max(10, int(segment.length() / sampling_rate))
+            try:
+                length = segment.length()
+            except Exception:
+                length = 1.0
+            num_points = max(6, int(max(6, length / sampling_rate)))
             for i in range(num_points):
                 t = i / (num_points - 1)
-                point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
-        
+                pt = segment.point(t)
+                points.append({"x": float(pt.real), "y": float(pt.imag)})
         elif isinstance(segment, Arc):
-            # Arc: échantillonner
-            num_points = max(10, int(segment.length() / sampling_rate))
+            try:
+                length = segment.length()
+            except Exception:
+                length = 1.0
+            num_points = max(6, int(max(6, length / sampling_rate)))
             for i in range(num_points):
                 t = i / (num_points - 1)
-                point = segment.point(t)
-                points.append({"x": int(point.real), "y": int(point.imag)})
-        
-        # Update prev_end for next iteration
+                pt = segment.point(t)
+                points.append({"x": float(pt.real), "y": float(pt.imag)})
+        else:
+            # Unknown segment type - sample start and end
+            try:
+                s = segment.start
+                e = segment.end
+                points.append({"x": float(s.real), "y": float(s.imag)})
+                points.append({"x": float(e.real), "y": float(e.imag)})
+            except Exception:
+                continue
+
         prev_end = segment.end
-    
+
     return points
 
 
@@ -601,7 +585,7 @@ def analyze_endpoints(file_path):
 def save_path_config(points, output_file="path_config.json", comment="", colors=None, num_points=None, reversed_path=False):
     """
     Sauvegarde les points au format JSON avec configuration de shape.
-    
+
     Args:
         points: Liste de points [{"x": ..., "y": ...}, ...]
         output_file: Fichier de sortie
@@ -610,38 +594,50 @@ def save_path_config(points, output_file="path_config.json", comment="", colors=
         num_points: Nombre de points extraits (pour référence)
         reversed_path: Si le chemin a été inversé
     """
+
+    # ✅ 1. Corriger les coordonnées avant de sauvegarder
+    rounded_points = []
+    for p in points:
+        rp = {"x": int(round(p["x"])), "y": int(round(p["y"]))}
+        if "pen_up" in p:
+            rp["pen_up"] = p["pen_up"]
+        rounded_points.append(rp)
+
+    # ✅ 2. Structure principale du JSON
     output = {
         "_comment": comment or "Path config généré automatiquement",
-        "path_config": points
+        "path_config": rounded_points
     }
-    
-    # Ajouter configuration de shape suggérée
+
+    # ✅ 3. Configuration shape suggérée
     shape_config = {
         "type": "shape",
         "shape_config": {
             "shape": "polygon",
-            "points": [[p["x"], p["y"]] for p in points],
+            "points": [[p["x"], p["y"]] for p in rounded_points],
             "color": colors.get('stroke', '#000000') if colors else '#000000',
             "stroke_width": 2
         },
         "mode": "draw",
         "skip_rate": 5
     }
-    
-    # Ajouter fill_color si disponible
+
+    # ✅ 4. Ajouter fill_color si présent
     if colors and colors.get('fill'):
         shape_config["shape_config"]["fill_color"] = colors['fill']
-    
+
+    # ✅ 5. Métadonnées
     output["suggested_shape_config"] = shape_config
     output["metadata"] = {
-        "num_points": num_points or len(points),
+        "num_points": num_points or len(rounded_points),
         "reversed": reversed_path,
         "extracted_colors": colors
     }
-    
+
+    # ✅ 6. Sauvegarde finale
     with open(output_file, "w") as f:
         json.dump(output, f, indent=2)
-    
+
     print(f"\n💾 Sauvegardé dans: {output_file}")
 
 
