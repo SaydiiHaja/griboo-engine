@@ -161,6 +161,43 @@ PATH_FOLLOW_DEFAULT_JITTER = 2.0  # Default hand jitter amount in pixels
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # Default speed variation (0-1, where 0.2 = 20%)
 PATH_FOLLOW_DEFAULT_SAMPLING = 2  # Default point sampling rate (sample every Nth point)
 
+# Aspect ratio warning threshold for non-uniform scaling detection
+ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
+
+def check_aspect_ratio_and_warn(source_width, source_height, target_width, target_height, content_type="content"):
+    """
+    Check if scaling from source to target dimensions causes non-uniform scaling.
+    
+    Args:
+        source_width: Original width of the content
+        source_height: Original height of the content
+        target_width: Target width to scale to
+        target_height: Target height to scale to
+        content_type: Description of content being scaled (for warning message)
+        
+    Returns:
+        bool: True if aspect ratios differ significantly, False otherwise
+    """
+    if source_width <= 0 or source_height <= 0 or target_width <= 0 or target_height <= 0:
+        return False
+    
+    source_aspect = source_width / source_height
+    target_aspect = target_width / target_height
+    aspect_diff = abs(source_aspect - target_aspect) / source_aspect
+    
+    if aspect_diff > ASPECT_RATIO_WARNING_THRESHOLD:
+        # Calculate suggested dimensions to maintain aspect ratio
+        suggested_height = target_width / source_aspect
+        suggested_width = target_height * source_aspect
+        
+        print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: {content_type} aspect ratio {source_aspect:.2f} != target aspect ratio {target_aspect:.2f}")
+        print(f"        This will cause distortion. Consider using one of these dimensions:")
+        print(f"        - width: {target_width}, height: {suggested_height:.0f}")
+        print(f"        - width: {suggested_width:.0f}, height: {target_height}")
+        return True
+    
+    return False
+
 # Font configuration cache
 _FONT_CONFIG_CACHE = None
 _FONT_CONFIG_PATH = None
@@ -5154,8 +5191,11 @@ def draw_layered_whiteboard_animations(
                 shape_config = layer.get('shape_config', {})
                 
                 # Check if we need to auto-extract from SVG
+                # However, if path_config is provided, use it instead of extracting from SVG
                 svg_path = layer.get('svg_path', None)
-                if svg_path:
+                path_config_from_layer = layer.get('path_config', None)
+                
+                if svg_path and path_config_from_layer is None:
                     print(f"    📄 Auto-extraction depuis SVG: {svg_path}")
                     
                     # Handle URLs by downloading to temporary file
@@ -5278,6 +5318,9 @@ def draw_layered_whiteboard_animations(
                             
                             # Prevent division by zero
                             if svg_width > 0 and svg_height > 0:
+                                # Check for non-uniform scaling that may cause distortion
+                                check_aspect_ratio_and_warn(svg_width, svg_height, layer_width, layer_height, "SVG")
+                                
                                 # Use the optimized scale_points function if available
                                 if SVG_CACHE_AVAILABLE and cached_data:
                                     print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f}")
@@ -5377,7 +5420,96 @@ def draw_layered_whiteboard_animations(
                             except OSError:
                                 pass
                 
-                # If no SVG extraction, check that shape_config is valid
+                # If path_config is provided directly in the layer, use it instead of SVG extraction
+                # This allows users to provide pre-defined path points without needing an SVG file
+                elif path_config_from_layer:
+                    print(f"    📍 Using predefined path_config from layer configuration")
+                    
+                    # Process path_config to create shape_config with polygon
+                    points = []
+                    if isinstance(path_config_from_layer, list):
+                        # Direct array format: [{"x": 1, "y": 2}, ...]
+                        points = path_config_from_layer
+                    elif isinstance(path_config_from_layer, dict) and 'points' in path_config_from_layer:
+                        # Object format: {"points": [{"x": 1, "y": 2}, ...]}
+                        points = path_config_from_layer['points']
+                    
+                    if points:
+                        # Scale path_config points to match layer width/height if specified
+                        layer_width = layer.get('width', None)
+                        layer_height = layer.get('height', None)
+                        
+                        if layer_width is not None and layer_height is not None and len(points) > 0:
+                            # Calculate bounding box of path_config points
+                            xs = [p['x'] for p in points]
+                            ys = [p['y'] for p in points]
+                            path_min_x, path_max_x = min(xs), max(xs)
+                            path_min_y, path_max_y = min(ys), max(ys)
+                            path_width = path_max_x - path_min_x
+                            path_height = path_max_y - path_min_y
+                            
+                            # Prevent division by zero
+                            if path_width > 0 and path_height > 0:
+                                # Check for non-uniform scaling that may cause distortion
+                                check_aspect_ratio_and_warn(path_width, path_height, layer_width, layer_height, "path")
+                                
+                                # Scale to fit within specified layer dimensions
+                                path_scale_x = layer_width / path_width
+                                path_scale_y = layer_height / path_height
+                                
+                                print(f"    📏 Path bounding box: {path_width:.1f}x{path_height:.1f}, scaling to {layer_width:.1f}x{layer_height:.1f} (scale: {path_scale_x:.3f}, {path_scale_y:.3f})")
+                                
+                                # Translate to origin and scale to target dimensions
+                                points = [{**p, 
+                                          'x': (p['x'] - path_min_x) * path_scale_x,
+                                          'y': (p['y'] - path_min_y) * path_scale_y} 
+                                         for p in points]
+                        
+                        # Calculate scaling factors for position adaptation if source dimensions are specified
+                        source_width = layer.get('source_width', variables.resize_wd)
+                        source_height = layer.get('source_height', variables.resize_ht)
+                        
+                        # Validate source dimensions
+                        if source_width <= 0 or source_height <= 0:
+                            print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                            source_width = variables.resize_wd
+                            source_height = variables.resize_ht
+                        
+                        scale_x = variables.resize_wd / source_width
+                        scale_y = variables.resize_ht / source_height
+                        
+                        # Apply position offset if specified in layer
+                        layer_position = layer.get('position', None)
+                        if layer_position:
+                            offset_x = layer_position.get('x', 0) * scale_x
+                            offset_y = layer_position.get('y', 0) * scale_y
+                            print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f}")
+                            points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                        
+                        # Create shape_config from path_config points
+                        # Preserve existing shape_config properties and add/override with polygon data
+                        polygon_config = {
+                            'shape': 'polygon',
+                            'points': points
+                        }
+                        # Only set defaults if not already present in shape_config
+                        if 'color' not in shape_config:
+                            polygon_config['color'] = '#000000'
+                        if 'stroke_width' not in shape_config:
+                            polygon_config['stroke_width'] = 2
+                        
+                        # Update shape_config while preserving other properties like fill_color
+                        shape_config.update(polygon_config)
+                        
+                        # Store the shape_config back into the layer
+                        layer['shape_config'] = shape_config
+                        
+                        print(f"    ✅ {len(points)} points loaded from path_config")
+                    else:
+                        print(f"    ⚠️ path_config is empty or invalid")
+                        continue
+                
+                # If no SVG extraction or path_config, check that shape_config is valid
                 if not shape_config or 'shape' not in shape_config:
                     print(f"    ⚠️ Configuration de forme manquante ou invalide")
                     continue
