@@ -39,8 +39,12 @@ def detect_edges_sobel(image: np.ndarray, threshold: int = 128) -> np.ndarray:
     # Calculer la magnitude du gradient
     magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
     
-    # Normaliser à 0-255
-    magnitude = np.uint8(255 * magnitude / np.max(magnitude) if np.max(magnitude) > 0 else magnitude)
+    # Normaliser à 0-255 avec protection contre division par zéro
+    max_magnitude = np.max(magnitude)
+    if max_magnitude > 0:
+        magnitude = np.uint8(255 * magnitude / max_magnitude)
+    else:
+        magnitude = np.zeros_like(magnitude, dtype=np.uint8)
     
     # Appliquer un seuil
     _, edges = cv2.threshold(magnitude, threshold, 255, cv2.THRESH_BINARY)
@@ -256,6 +260,15 @@ def catmull_rom_spline(points: List[Dict[str, int]], num_samples: int = 10,
     return result
 
 
+def _triangle_area(p1: Tuple[int, int], p2: Tuple[int, int], 
+                   p3: Tuple[int, int]) -> float:
+    """Calcule l'aire d'un triangle formé par trois points."""
+    return abs(
+        (p2[0] - p1[0]) * (p3[1] - p1[1]) - 
+        (p3[0] - p1[0]) * (p2[1] - p1[1])
+    ) / 2.0
+
+
 def visvalingam_whyatt_simplify(points: List[Dict[str, int]], 
                                 target_points: int) -> List[Dict[str, int]]:
     """
@@ -274,14 +287,6 @@ def visvalingam_whyatt_simplify(points: List[Dict[str, int]],
     if len(points) <= target_points:
         return points
     
-    def triangle_area(p1: Tuple[int, int], p2: Tuple[int, int], 
-                     p3: Tuple[int, int]) -> float:
-        """Calcule l'aire d'un triangle formé par trois points."""
-        return abs(
-            (p2[0] - p1[0]) * (p3[1] - p1[1]) - 
-            (p3[0] - p1[0]) * (p2[1] - p1[1])
-        ) / 2.0
-    
     # Convertir en liste modifiable
     working_points = [(p['x'], p['y'], p.get('pen_up', False)) for p in points]
     
@@ -296,7 +301,7 @@ def visvalingam_whyatt_simplify(points: List[Dict[str, int]],
             if working_points[i][2]:
                 continue
             
-            area = triangle_area(
+            area = _triangle_area(
                 working_points[i-1][:2],
                 working_points[i][:2],
                 working_points[i+1][:2]
@@ -318,6 +323,34 @@ def visvalingam_whyatt_simplify(points: List[Dict[str, int]],
         result.append(point)
     
     return result
+
+
+def _calculate_curvature(p0: Tuple[int, int], p1: Tuple[int, int], 
+                         p2: Tuple[int, int]) -> float:
+    """Calcule la courbure en un point (angle entre segments)."""
+    # Vecteurs
+    v1 = (p1[0] - p0[0], p1[1] - p0[1])
+    v2 = (p2[0] - p1[0], p2[1] - p1[1])
+    
+    # Produit scalaire et magnitudes
+    dot = v1[0] * v2[0] + v1[1] * v2[1]
+    mag1 = math.sqrt(v1[0]**2 + v1[1]**2)
+    mag2 = math.sqrt(v2[0]**2 + v2[1]**2)
+    
+    if mag1 == 0 or mag2 == 0:
+        return 0
+    
+    # Angle entre vecteurs (courbure)
+    cos_angle = dot / (mag1 * mag2)
+    cos_angle = max(-1.0, min(1.0, cos_angle))  # Clamp
+    angle = math.acos(cos_angle)
+    
+    return angle
+
+
+def _distance(p1: Tuple[int, int], p2: Tuple[int, int]) -> float:
+    """Distance euclidienne entre deux points."""
+    return math.sqrt((p2[0] - p1[0])**2 + (p2[1] - p1[1])**2)
 
 
 def adaptive_sampling(points: List[Dict[str, int]], 
@@ -342,32 +375,6 @@ def adaptive_sampling(points: List[Dict[str, int]],
     if len(points) < 3:
         return points
     
-    def calculate_curvature(p0: Tuple[int, int], p1: Tuple[int, int], 
-                           p2: Tuple[int, int]) -> float:
-        """Calcule la courbure en un point (angle entre segments)."""
-        # Vecteurs
-        v1 = (p1[0] - p0[0], p1[1] - p0[1])
-        v2 = (p2[0] - p1[0], p2[1] - p1[1])
-        
-        # Produit scalaire et magnitudes
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        mag1 = math.sqrt(v1[0]**2 + v1[1]**2)
-        mag2 = math.sqrt(v2[0]**2 + v2[1]**2)
-        
-        if mag1 == 0 or mag2 == 0:
-            return 0
-        
-        # Angle entre vecteurs (courbure)
-        cos_angle = dot / (mag1 * mag2)
-        cos_angle = max(-1.0, min(1.0, cos_angle))  # Clamp
-        angle = math.acos(cos_angle)
-        
-        return angle
-    
-    def distance(p1: Tuple[int, int], p2: Tuple[int, int]) -> float:
-        """Distance euclidienne entre deux points."""
-        return math.sqrt((p2[0] - p1[0])**2 + (p2[1] - p1[1])**2)
-    
     result = [points[0]]  # Toujours garder le premier point
     
     for i in range(1, len(points) - 1):
@@ -376,10 +383,10 @@ def adaptive_sampling(points: List[Dict[str, int]],
         next_point = (points[i + 1]['x'], points[i + 1]['y'])
         
         # Calculer la courbure
-        curvature = calculate_curvature(prev_point, curr_point, next_point)
+        curvature = _calculate_curvature(prev_point, curr_point, next_point)
         
         # Calculer la distance depuis le dernier point gardé
-        dist = distance(prev_point, curr_point)
+        dist = _distance(prev_point, curr_point)
         
         # Décider si on garde le point
         keep_point = False

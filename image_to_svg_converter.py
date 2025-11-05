@@ -280,34 +280,6 @@ def chaikin_smooth(contour: np.ndarray, iterations: int = 2) -> np.ndarray:
     return np.array(points, dtype=np.float32).reshape(-1, 1, 2).astype(np.int32)
 
 
-def fit_bezier_curve(points: np.ndarray) -> List[Tuple[float, float]]:
-    """
-    Fit a cubic Bézier curve to a set of points.
-    
-    Args:
-        points: Array of points to fit
-        
-    Returns:
-        List of control points for Bézier curve
-    """
-    if len(points) < 4:
-        return points.reshape(-1, 2).tolist()
-    
-    # Simple implementation: use every 3rd point as control points
-    # For better results, use least-squares fitting
-    control_points = []
-    points_2d = points.reshape(-1, 2)
-    
-    # Take evenly spaced points as control points
-    n = len(points_2d)
-    indices = [0, n//3, 2*n//3, n-1]
-    
-    for idx in indices:
-        control_points.append(tuple(points_2d[idx]))
-    
-    return control_points
-
-
 def catmull_rom_spline(points: np.ndarray, num_samples: int = 10) -> np.ndarray:
     """
     Apply Catmull-Rom spline interpolation for smooth curves.

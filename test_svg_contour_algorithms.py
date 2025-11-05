@@ -10,21 +10,35 @@ import sys
 import numpy as np
 import cv2
 
-# Ajouter le répertoire docs au path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'docs'))
-
-from svg_contour_algorithms import (
-    detect_edges_sobel,
-    detect_edges_laplacian_of_gaussian,
-    chaikin_smooth,
-    catmull_rom_spline,
-    visvalingam_whyatt_simplify,
-    adaptive_sampling,
-    apply_morphological_operations,
-    non_maximum_suppression,
-    adaptive_gaussian_blur,
-    improve_contour_quality
-)
+# Import depuis le module docs avec gestion d'erreur
+try:
+    from docs.svg_contour_algorithms import (
+        detect_edges_sobel,
+        detect_edges_laplacian_of_gaussian,
+        chaikin_smooth,
+        catmull_rom_spline,
+        visvalingam_whyatt_simplify,
+        adaptive_sampling,
+        apply_morphological_operations,
+        non_maximum_suppression,
+        adaptive_gaussian_blur,
+        improve_contour_quality
+    )
+except ImportError:
+    # Fallback pour exécution depuis différents répertoires
+    sys.path.insert(0, os.path.join(os.path.dirname(__file__), 'docs'))
+    from svg_contour_algorithms import (
+        detect_edges_sobel,
+        detect_edges_laplacian_of_gaussian,
+        chaikin_smooth,
+        catmull_rom_spline,
+        visvalingam_whyatt_simplify,
+        adaptive_sampling,
+        apply_morphological_operations,
+        non_maximum_suppression,
+        adaptive_gaussian_blur,
+        improve_contour_quality
+    )
 
 
 def test_edge_detection():
