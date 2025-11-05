@@ -5287,8 +5287,13 @@ def draw_layered_whiteboard_animations(
                                 aspect_diff = abs(svg_aspect - layer_aspect) / svg_aspect
                                 
                                 if aspect_diff > 0.05:  # More than 5% difference in aspect ratio
+                                    # Calculate suggested dimensions to maintain aspect ratio
+                                    suggested_height = layer_width / svg_aspect
+                                    suggested_width = layer_height * svg_aspect
                                     print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: SVG aspect ratio {svg_aspect:.2f} != layer aspect ratio {layer_aspect:.2f}")
-                                    print(f"        This will cause distortion. Consider adjusting width/height to maintain aspect ratio.")
+                                    print(f"        This will cause distortion. Consider using one of these dimensions:")
+                                    print(f"        - width: {layer_width}, height: {suggested_height:.0f}")
+                                    print(f"        - width: {suggested_width:.0f}, height: {layer_height}")
                                 
                                 # Use the optimized scale_points function if available
                                 if SVG_CACHE_AVAILABLE and cached_data:
@@ -5425,8 +5430,13 @@ def draw_layered_whiteboard_animations(
                                 aspect_diff = abs(path_aspect - layer_aspect) / path_aspect
                                 
                                 if aspect_diff > 0.05:  # More than 5% difference in aspect ratio
+                                    # Calculate suggested dimensions to maintain aspect ratio
+                                    suggested_height = layer_width / path_aspect
+                                    suggested_width = layer_height * path_aspect
                                     print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: path aspect ratio {path_aspect:.2f} != layer aspect ratio {layer_aspect:.2f}")
-                                    print(f"        This will cause distortion. Consider adjusting width/height to maintain aspect ratio.")
+                                    print(f"        This will cause distortion. Consider using one of these dimensions:")
+                                    print(f"        - width: {layer_width}, height: {suggested_height:.0f}")
+                                    print(f"        - width: {suggested_width:.0f}, height: {layer_height}")
                                 
                                 # Scale to fit within specified layer dimensions
                                 path_scale_x = layer_width / path_width
@@ -5462,12 +5472,15 @@ def draw_layered_whiteboard_animations(
                             points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
                         # Create shape_config from path_config points
-                        shape_config = {
+                        # Preserve existing shape_config properties and add/override with polygon data
+                        polygon_config = {
                             'shape': 'polygon',
                             'points': points,
                             'color': shape_config.get('color', '#000000'),
                             'stroke_width': shape_config.get('stroke_width', 2)
                         }
+                        # Update shape_config while preserving other properties like fill_color
+                        shape_config.update(polygon_config)
                         
                         # Store the shape_config back into the layer
                         layer['shape_config'] = shape_config
