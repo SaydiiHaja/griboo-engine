@@ -395,9 +395,20 @@ def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
     return all_points
 
 
-def extract_from_png(image_path, sampling_rate=5, reverse=False):
+def extract_from_png(image_path, sampling_rate=5, reverse=False, edge_method='canny', 
+                     use_advanced_algorithms=True):
     """
     Extrait les points d'une image PNG/JPG via détection de contours.
+    
+    Args:
+        image_path: Chemin vers l'image
+        sampling_rate: Taux d'échantillonnage
+        reverse: Inverser l'ordre des points
+        edge_method: Méthode de détection ('canny', 'sobel', 'log', 'threshold')
+        use_advanced_algorithms: Utiliser les algorithmes avancés de lissage
+        
+    Returns:
+        Liste de points extraits
     """
     img = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
     
@@ -413,8 +424,42 @@ def extract_from_png(image_path, sampling_rate=5, reverse=False):
     else:
         gray = img
     
-    # Binariser
-    _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+    # Détection de contours avec algorithmes avancés
+    if use_advanced_algorithms:
+        try:
+            from svg_contour_algorithms import (
+                detect_edges_sobel, detect_edges_laplacian_of_gaussian,
+                apply_morphological_operations, adaptive_gaussian_blur
+            )
+            
+            # Appliquer un flou adaptatif pour réduire le bruit
+            gray = adaptive_gaussian_blur(gray, sigma_small=0.5, sigma_large=1.5)
+            
+            # Choisir la méthode de détection
+            if edge_method == 'sobel':
+                print(f"  🔍 Utilisation de Sobel pour la détection de contours")
+                binary = detect_edges_sobel(gray, threshold=128)
+            elif edge_method == 'log':
+                print(f"  🔍 Utilisation de Laplacian of Gaussian pour la détection de contours")
+                binary = detect_edges_laplacian_of_gaussian(gray, sigma=1.4)
+            elif edge_method == 'canny':
+                print(f"  🔍 Utilisation de Canny pour la détection de contours")
+                # Appliquer Gaussian blur puis Canny
+                blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+                binary = cv2.Canny(blurred, 50, 150)
+            else:  # threshold
+                _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+            
+            # Nettoyer avec opérations morphologiques
+            binary = apply_morphological_operations(binary, 'close', kernel_size=3, iterations=2)
+            binary = apply_morphological_operations(binary, 'open', kernel_size=3, iterations=1)
+            
+        except ImportError:
+            print(f"  ⚠️ Algorithmes avancés non disponibles, utilisation de la méthode classique")
+            _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
+    else:
+        # Méthode classique
+        _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
     
     # Trouver les contours
     contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
@@ -434,6 +479,20 @@ def extract_from_png(image_path, sampling_rate=5, reverse=False):
     # Échantillonner
     sampled_points = all_points[::sampling_rate]
     
+    # Appliquer les algorithmes avancés de lissage si demandé
+    if use_advanced_algorithms and len(sampled_points) > 10:
+        try:
+            from svg_contour_algorithms import improve_contour_quality
+            print(f"  ✨ Application des algorithmes d'amélioration...")
+            sampled_points = improve_contour_quality(
+                sampled_points, 
+                smooth_iterations=2,
+                simplify_target=None,  # Pas de simplification supplémentaire
+                use_spline=False
+            )
+        except ImportError:
+            pass
+    
     # Reverse points to control animation start direction (same as SVG)
     if reverse:
         sampled_points = sampled_points[::-1]
@@ -441,9 +500,11 @@ def extract_from_png(image_path, sampling_rate=5, reverse=False):
     return sampled_points
 
 
-def extract_path_points(file_path, sampling_rate=5, reverse=False):
+def extract_path_points(file_path, sampling_rate=5, reverse=False, 
+                       edge_method='canny', smooth_contours=True,
+                       simplify_target=None):
     """
-    Extrait les points d'un fichier (PNG, JPG, ou SVG).
+    Extrait les points d'un fichier (PNG, JPG, ou SVG) avec algorithmes avancés.
     
     Args:
         file_path: Chemin vers le fichier ou URL
@@ -451,6 +512,9 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False):
         reverse: Contrôle le point de départ de l'animation
                  False = début du chemin (ex: queue de flèche)
                  True = fin du chemin (ex: pointe de flèche)
+        edge_method: Méthode de détection pour PNG/JPG ('canny', 'sobel', 'log', 'threshold')
+        smooth_contours: Appliquer les algorithmes de lissage avancés
+        simplify_target: Nombre cible de points après simplification (None = pas de simplification)
     
     Returns:
         Liste de points [{"x": ..., "y": ...}, ...]
@@ -471,8 +535,34 @@ def extract_path_points(file_path, sampling_rate=5, reverse=False):
     
     if ext == '.svg':
         points = extract_from_svg(file_path, sampling_rate, reverse)
+        
+        # Appliquer le lissage aux points SVG si demandé
+        if smooth_contours and len(points) > 10:
+            try:
+                from svg_contour_algorithms import improve_contour_quality
+                print(f"  ✨ Application des algorithmes d'amélioration SVG...")
+                points = improve_contour_quality(
+                    points,
+                    smooth_iterations=1,  # Moins agressif pour SVG (déjà vectoriel)
+                    simplify_target=simplify_target,
+                    use_spline=True  # Utiliser Catmull-Rom pour SVG
+                )
+            except ImportError:
+                print(f"  ⚠️ Algorithmes avancés non disponibles")
     elif ext in ['.png', '.jpg', '.jpeg']:
-        points = extract_from_png(file_path, sampling_rate, reverse)
+        points = extract_from_png(
+            file_path, sampling_rate, reverse, 
+            edge_method=edge_method,
+            use_advanced_algorithms=smooth_contours
+        )
+        
+        # La simplification est déjà appliquée dans extract_from_png si demandée
+        if simplify_target and len(points) > simplify_target:
+            try:
+                from svg_contour_algorithms import visvalingam_whyatt_simplify
+                points = visvalingam_whyatt_simplify(points, simplify_target)
+            except ImportError:
+                pass
     else:
         raise ValueError(f"Format non supporté: {ext} (supportés: .svg, .png, .jpg)")
     
@@ -561,16 +651,20 @@ if __name__ == "__main__":
     
     # Vérifier les arguments
     if len(sys.argv) < 2:
-        print("Usage: python path_extractor.py <file> [sampling_rate] [--reverse] [--num-points N]")
+        print("Usage: python path_extractor.py <file> [sampling_rate] [options]")
         print("\nExemples:")
         print("  python path_extractor.py arrow.svg")
         print("  python path_extractor.py arrow.png 5")
         print("  python path_extractor.py arrow.svg 3 --reverse")
         print("  python path_extractor.py arrow.svg 5 --num-points 100")
+        print("  python path_extractor.py image.png --edge-method sobel --smooth")
         print("\nOptions:")
         print("  sampling_rate: Taux d'échantillonnage (défaut: 5)")
         print("  --reverse: Inverser l'ordre des points")
-        print("  --num-points N: Limiter à N points (échantillonnage uniforme)")
+        print("  --num-points N: Limiter à N points (simplification)")
+        print("  --edge-method METHOD: Méthode de détection pour PNG/JPG (canny, sobel, log, threshold)")
+        print("  --smooth: Appliquer les algorithmes de lissage avancés")
+        print("  --no-smooth: Désactiver le lissage (plus rapide)")
         sys.exit(1)
     
     file_path = sys.argv[1]
@@ -579,6 +673,8 @@ if __name__ == "__main__":
     sampling_rate = 5
     reverse = False
     max_points = None
+    edge_method = 'canny'
+    smooth_contours = True  # Activé par défaut
     
     i = 2
     while i < len(sys.argv):
@@ -588,6 +684,13 @@ if __name__ == "__main__":
         elif arg == '--num-points' and i + 1 < len(sys.argv):
             max_points = int(sys.argv[i + 1])
             i += 1
+        elif arg == '--edge-method' and i + 1 < len(sys.argv):
+            edge_method = sys.argv[i + 1]
+            i += 1
+        elif arg == '--smooth':
+            smooth_contours = True
+        elif arg == '--no-smooth':
+            smooth_contours = False
         elif arg.startswith('--'):
             pass  # Ignorer les options inconnues
         else:
@@ -596,14 +699,16 @@ if __name__ == "__main__":
     
     # Extraire les points
     try:
-        points = extract_path_points(file_path, sampling_rate, reverse)
+        points = extract_path_points(
+            file_path, sampling_rate, reverse,
+            edge_method=edge_method,
+            smooth_contours=smooth_contours,
+            simplify_target=max_points
+        )
         original_count = len(points)
         
-        # Limiter le nombre de points si demandé
-        if max_points and len(points) > max_points:
-            step = len(points) / max_points
-            points = [points[int(i * step)] for i in range(max_points)]
-            print(f"  📉 Échantillonnage: {original_count} → {len(points)} points")
+        # La simplification est maintenant gérée dans extract_path_points
+        # via l'algorithme Visvalingam-Whyatt qui préserve mieux la forme
         
         # Analyser
         analyze_endpoints(file_path)
