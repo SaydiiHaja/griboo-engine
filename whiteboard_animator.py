@@ -161,6 +161,43 @@ PATH_FOLLOW_DEFAULT_JITTER = 2.0  # Default hand jitter amount in pixels
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # Default speed variation (0-1, where 0.2 = 20%)
 PATH_FOLLOW_DEFAULT_SAMPLING = 2  # Default point sampling rate (sample every Nth point)
 
+# Aspect ratio warning threshold for non-uniform scaling detection
+ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
+
+def check_aspect_ratio_and_warn(source_width, source_height, target_width, target_height, content_type="content"):
+    """
+    Check if scaling from source to target dimensions causes non-uniform scaling.
+    
+    Args:
+        source_width: Original width of the content
+        source_height: Original height of the content
+        target_width: Target width to scale to
+        target_height: Target height to scale to
+        content_type: Description of content being scaled (for warning message)
+        
+    Returns:
+        bool: True if aspect ratios differ significantly, False otherwise
+    """
+    if source_width <= 0 or source_height <= 0 or target_width <= 0 or target_height <= 0:
+        return False
+    
+    source_aspect = source_width / source_height
+    target_aspect = target_width / target_height
+    aspect_diff = abs(source_aspect - target_aspect) / source_aspect
+    
+    if aspect_diff > ASPECT_RATIO_WARNING_THRESHOLD:
+        # Calculate suggested dimensions to maintain aspect ratio
+        suggested_height = target_width / source_aspect
+        suggested_width = target_height * source_aspect
+        
+        print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: {content_type} aspect ratio {source_aspect:.2f} != target aspect ratio {target_aspect:.2f}")
+        print(f"        This will cause distortion. Consider using one of these dimensions:")
+        print(f"        - width: {target_width}, height: {suggested_height:.0f}")
+        print(f"        - width: {suggested_width:.0f}, height: {target_height}")
+        return True
+    
+    return False
+
 # Font configuration cache
 _FONT_CONFIG_CACHE = None
 _FONT_CONFIG_PATH = None
@@ -5158,7 +5195,7 @@ def draw_layered_whiteboard_animations(
                 svg_path = layer.get('svg_path', None)
                 path_config_from_layer = layer.get('path_config', None)
                 
-                if svg_path and not path_config_from_layer:
+                if svg_path and path_config_from_layer is None:
                     print(f"    📄 Auto-extraction depuis SVG: {svg_path}")
                     
                     # Handle URLs by downloading to temporary file
@@ -5282,18 +5319,7 @@ def draw_layered_whiteboard_animations(
                             # Prevent division by zero
                             if svg_width > 0 and svg_height > 0:
                                 # Check for non-uniform scaling that may cause distortion
-                                svg_aspect = svg_width / svg_height
-                                layer_aspect = layer_width / layer_height
-                                aspect_diff = abs(svg_aspect - layer_aspect) / svg_aspect
-                                
-                                if aspect_diff > 0.05:  # More than 5% difference in aspect ratio
-                                    # Calculate suggested dimensions to maintain aspect ratio
-                                    suggested_height = layer_width / svg_aspect
-                                    suggested_width = layer_height * svg_aspect
-                                    print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: SVG aspect ratio {svg_aspect:.2f} != layer aspect ratio {layer_aspect:.2f}")
-                                    print(f"        This will cause distortion. Consider using one of these dimensions:")
-                                    print(f"        - width: {layer_width}, height: {suggested_height:.0f}")
-                                    print(f"        - width: {suggested_width:.0f}, height: {layer_height}")
+                                check_aspect_ratio_and_warn(svg_width, svg_height, layer_width, layer_height, "SVG")
                                 
                                 # Use the optimized scale_points function if available
                                 if SVG_CACHE_AVAILABLE and cached_data:
@@ -5425,18 +5451,7 @@ def draw_layered_whiteboard_animations(
                             # Prevent division by zero
                             if path_width > 0 and path_height > 0:
                                 # Check for non-uniform scaling that may cause distortion
-                                path_aspect = path_width / path_height
-                                layer_aspect = layer_width / layer_height
-                                aspect_diff = abs(path_aspect - layer_aspect) / path_aspect
-                                
-                                if aspect_diff > 0.05:  # More than 5% difference in aspect ratio
-                                    # Calculate suggested dimensions to maintain aspect ratio
-                                    suggested_height = layer_width / path_aspect
-                                    suggested_width = layer_height * path_aspect
-                                    print(f"    ⚠️  NON-UNIFORM SCALING DETECTED: path aspect ratio {path_aspect:.2f} != layer aspect ratio {layer_aspect:.2f}")
-                                    print(f"        This will cause distortion. Consider using one of these dimensions:")
-                                    print(f"        - width: {layer_width}, height: {suggested_height:.0f}")
-                                    print(f"        - width: {suggested_width:.0f}, height: {layer_height}")
+                                check_aspect_ratio_and_warn(path_width, path_height, layer_width, layer_height, "path")
                                 
                                 # Scale to fit within specified layer dimensions
                                 path_scale_x = layer_width / path_width
@@ -5475,10 +5490,14 @@ def draw_layered_whiteboard_animations(
                         # Preserve existing shape_config properties and add/override with polygon data
                         polygon_config = {
                             'shape': 'polygon',
-                            'points': points,
-                            'color': shape_config.get('color', '#000000'),
-                            'stroke_width': shape_config.get('stroke_width', 2)
+                            'points': points
                         }
+                        # Only set defaults if not already present in shape_config
+                        if 'color' not in shape_config:
+                            polygon_config['color'] = '#000000'
+                        if 'stroke_width' not in shape_config:
+                            polygon_config['stroke_width'] = 2
+                        
                         # Update shape_config while preserving other properties like fill_color
                         shape_config.update(polygon_config)
                         
