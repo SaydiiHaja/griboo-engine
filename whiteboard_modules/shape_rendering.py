@@ -129,12 +129,12 @@ def render_shape_to_image(shape_config, target_width, target_height):
     x = int(position.get('x', target_width // 2))
     y = int(position.get('y', target_height // 2))
     
-    # Draw based on shape type
+    # Draw based on shape type with anti-aliasing for smooth appearance
     if shape_type == 'circle':
         radius = int(size)
         if fill_color:
-            cv2.circle(img, (x, y), radius, fill_color, -1)
-        cv2.circle(img, (x, y), radius, color, stroke_width)
+            cv2.circle(img, (x, y), radius, fill_color, -1, cv2.LINE_AA)
+        cv2.circle(img, (x, y), radius, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'rectangle':
         width = shape_config.get('width', size)
@@ -144,8 +144,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
         x2 = int(x + width // 2)
         y2 = int(y + height // 2)
         if fill_color:
-            cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1)
-        cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width)
+            cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1, cv2.LINE_AA)
+        cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'triangle':
         # Equilateral triangle
@@ -158,19 +158,19 @@ def render_shape_to_image(shape_config, target_width, target_height):
         ], np.int32)
         pts = pts.reshape((-1, 1, 2))
         if fill_color:
-            cv2.fillPoly(img, [pts], fill_color)
-        cv2.polylines(img, [pts], True, color, stroke_width)
+            cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+        cv2.polylines(img, [pts], True, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'polygon':
         points = shape_config.get('points', [])
         if points:
-            # Helper to draw polygon points
+            # Helper to draw polygon points with anti-aliasing for smooth edges
             def draw_polygon_points(pts_list, close_path):
                 pts = np.array(pts_list, np.int32)
                 pts = pts.reshape((-1, 1, 2))
                 if fill_color:
-                    cv2.fillPoly(img, [pts], fill_color)
-                cv2.polylines(img, [pts], close_path, color, stroke_width)
+                    cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+                cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
             
             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
             if isinstance(points[0], dict):
@@ -218,7 +218,7 @@ def render_shape_to_image(shape_config, target_width, target_height):
         end = shape_config.get('end', [x + size, y])
         pt1 = (int(start[0]), int(start[1]))
         pt2 = (int(end[0]), int(end[1]))
-        cv2.line(img, pt1, pt2, color, stroke_width)
+        cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'arrow':
         start = shape_config.get('start', [x - size, y])
@@ -251,16 +251,16 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
             )
             
-            # Draw arrow head FIRST (before shaft)
+            # Draw arrow head FIRST (before shaft) with anti-aliasing for smooth appearance
             if fill_color:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))
-                cv2.fillPoly(img, [arrow_pts], fill_color)
-            cv2.line(img, pt2, p1, color, stroke_width)
-            cv2.line(img, pt2, p2, color, stroke_width)
+                cv2.fillPoly(img, [arrow_pts], fill_color, cv2.LINE_AA)
+            cv2.line(img, pt2, p1, color, stroke_width, cv2.LINE_AA)
+            cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
             
-            # Draw main line (shaft) AFTER head
-            cv2.line(img, pt1, pt2, color, stroke_width)
+            # Draw main line (shaft) AFTER head with anti-aliasing
+            cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
     return img
 
@@ -440,7 +440,14 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
         ]
     
     # Generate points along the Bezier curve
-    num_points = 50
+    # SMOOTHNESS FIX: Increase points for smoother curves
+    # Calculate approximate curve length for adaptive point count
+    dx = end[0] - start[0]
+    dy = end[1] - start[1]
+    straight_dist = math.sqrt(dx*dx + dy*dy)
+    # Use more points for longer curves (1 point per 2 pixels, min 50, max 200)
+    num_points = max(50, min(200, int(straight_dist / 2)))
+    
     curve_points = []
     for i in range(num_points + 1):
         t = i / num_points
@@ -449,9 +456,9 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
         y = (1-t)**2 * start[1] + 2*(1-t)*t * control_point[1] + t**2 * end[1]
         curve_points.append((int(x), int(y)))
     
-    # Draw the curved path
+    # Draw the curved path with anti-aliasing for smoother appearance
     for i in range(len(curve_points) - 1):
-        cv2.line(img, curve_points[i], curve_points[i+1], color, stroke_width)
+        cv2.line(img, curve_points[i], curve_points[i+1], color, stroke_width, cv2.LINE_AA)
     
     # Draw arrow head at the end
     pt2 = curve_points[-1]
@@ -472,13 +479,13 @@ def _draw_curved_arrow(img, start, end, arrow_size, color, fill_color, stroke_wi
         int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
     )
     
-    # Draw arrow head
+    # Draw arrow head with anti-aliasing for smoother appearance
     if fill_color:
         arrow_pts = np.array([pt2, p1, p2], np.int32)
         arrow_pts = arrow_pts.reshape((-1, 1, 2))
-        cv2.fillPoly(img, [arrow_pts], fill_color)
-    cv2.line(img, pt2, p1, color, stroke_width)
-    cv2.line(img, pt2, p2, color, stroke_width)
+        cv2.fillPoly(img, [arrow_pts], fill_color, cv2.LINE_AA)
+    cv2.line(img, pt2, p1, color, stroke_width, cv2.LINE_AA)
+    cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
 
 
 def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, stroke_width, shape_config):
@@ -522,7 +529,12 @@ def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, str
             arc_end = start_angle_deg + gap_angle/2
         
         # Generate points along the arc
-        num_points = 40
+        # SMOOTHNESS FIX: Increase number of points based on arc length for smoother curves
+        # Calculate arc length = radius * angle (in radians)
+        arc_length = radius * math.radians(abs(angle_range))
+        # Use 1 point per 2 pixels of arc length (minimum 40, maximum 200)
+        num_points = max(40, min(200, int(arc_length / 2)))
+        
         arc_points = []
         angle_range = arc_end - arc_start
         
@@ -535,9 +547,10 @@ def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, str
             y = cy + radius * math.sin(angle_rad)
             arc_points.append((int(x), int(y)))
         
-        # Draw the arc
+        # Draw the arc with anti-aliasing for smoother appearance
+        # Use cv2.LINE_AA for anti-aliased lines (smoother, less jagged)
         for j in range(len(arc_points) - 1):
-            cv2.line(img, arc_points[j], arc_points[j+1], color, stroke_width)
+            cv2.line(img, arc_points[j], arc_points[j+1], color, stroke_width, cv2.LINE_AA)
         
         # Draw arrow head at the end of the arc
         if len(arc_points) >= 2:
@@ -557,13 +570,13 @@ def _draw_circular_arrow(img, center, radius, arrow_size, color, fill_color, str
                 int(pt2[1] - arrow_size * np.sin(angle + arrow_angle))
             )
             
-            # Draw arrow head
+            # Draw arrow head with anti-aliasing for smoother appearance
             if fill_color:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))
-                cv2.fillPoly(img, [arrow_pts], fill_color)
-            cv2.line(img, pt2, p1, color, stroke_width)
-            cv2.line(img, pt2, p2, color, stroke_width)
+                cv2.fillPoly(img, [arrow_pts], fill_color, cv2.LINE_AA)
+            cv2.line(img, pt2, p1, color, stroke_width, cv2.LINE_AA)
+            cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
 
 
 __all__ = [

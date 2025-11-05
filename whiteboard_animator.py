@@ -4574,6 +4574,9 @@ def draw_path_follow_then_color(
     # Save the current drawn_frame state before path follow
     frame_before_path = variables.drawn_frame.copy()
     
+    # Save the original img before path_follow for later masking
+    img_original = variables.img.copy()
+    
     # Execute path follow to draw outlines
     draw_path_follow(
         variables=variables,
@@ -4591,6 +4594,24 @@ def draw_path_follow_then_color(
     )
     
     print(f"  ✅ Phase 1 complete: Outlines drawn")
+    
+    # CRITICAL FIX: Update variables.img to only contain pixels that were actually drawn
+    # This prevents coloriage from coloring areas that should remain white due to pen_up
+    # The path_follow function has already masked drawn_frame, now we need to mask img too
+    # Create a mask from drawn_frame: any non-white pixel was actually drawn
+    actually_drawn_mask = np.any(variables.drawn_frame < 255, axis=2)
+    
+    # Create a new img that only has content in the drawn areas
+    # Start with white background and copy only the pixels from original img where content was drawn
+    img_masked = np.full_like(img_original, 255, dtype=np.uint8)
+    img_masked[actually_drawn_mask] = img_original[actually_drawn_mask]
+    
+    # Update variables.img to the masked version
+    variables.img = img_masked
+    
+    # Regenerate img_thresh from the masked img
+    # This ensures coloriage only sees pixels that were actually drawn
+    variables.img_thresh = cv2.cvtColor(variables.img, cv2.COLOR_BGR2GRAY)
     
     # Phase 2: Check if image has colors and fill them
     print(f"  🎨 Phase 2: Checking for colors to fill...")
