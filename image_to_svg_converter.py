@@ -183,13 +183,294 @@ def simplify_contour(contour: np.ndarray, epsilon_factor: float = 0.001) -> np.n
     return simplified
 
 
-def contour_to_svg_path(contour: np.ndarray, close_path: bool = True) -> str:
+def detect_edges_sobel(image: np.ndarray, threshold: int = 128) -> np.ndarray:
+    """
+    Detect edges using Sobel operator for gradient calculation.
+    
+    Args:
+        image: Input grayscale image
+        threshold: Threshold for edge magnitude (0-255)
+        
+    Returns:
+        Binary edge image
+    """
+    # Calculate gradients in x and y directions
+    sobel_x = cv2.Sobel(image, cv2.CV_64F, 1, 0, ksize=3)
+    sobel_y = cv2.Sobel(image, cv2.CV_64F, 0, 1, ksize=3)
+    
+    # Calculate gradient magnitude
+    magnitude = np.sqrt(sobel_x**2 + sobel_y**2)
+    
+    # Normalize to 0-255
+    magnitude = np.uint8(255 * magnitude / np.max(magnitude))
+    
+    # Apply threshold
+    _, edges = cv2.threshold(magnitude, threshold, 255, cv2.THRESH_BINARY)
+    
+    return edges
+
+
+def detect_edges_laplacian_of_gaussian(image: np.ndarray, sigma: float = 1.4) -> np.ndarray:
+    """
+    Detect edges using Laplacian of Gaussian (LoG).
+    Combines Gaussian blur and Laplacian edge detection.
+    
+    Args:
+        image: Input grayscale image
+        sigma: Standard deviation for Gaussian blur
+        
+    Returns:
+        Binary edge image
+    """
+    # Apply Gaussian blur
+    blurred = cv2.GaussianBlur(image, (0, 0), sigma)
+    
+    # Apply Laplacian
+    laplacian = cv2.Laplacian(blurred, cv2.CV_64F)
+    
+    # Find zero crossings (edges)
+    # Use a simple threshold on absolute value
+    edges = np.uint8(np.abs(laplacian))
+    
+    # Normalize and threshold
+    edges = cv2.normalize(edges, None, 0, 255, cv2.NORM_MINMAX)
+    _, edges = cv2.threshold(edges, 20, 255, cv2.THRESH_BINARY)
+    
+    return edges
+
+
+def chaikin_smooth(contour: np.ndarray, iterations: int = 2) -> np.ndarray:
+    """
+    Apply Chaikin's corner cutting algorithm to smooth a contour.
+    Creates smoother curves by iteratively cutting corners.
+    
+    Args:
+        contour: Input contour array
+        iterations: Number of smoothing iterations
+        
+    Returns:
+        Smoothed contour
+    """
+    # Convert contour to simple list of points
+    points = contour.reshape(-1, 2).tolist()
+    
+    for _ in range(iterations):
+        smoothed = []
+        n = len(points)
+        
+        for i in range(n):
+            p0 = points[i]
+            p1 = points[(i + 1) % n]
+            
+            # Create two new points: one at 1/4 and one at 3/4 along the segment
+            q = [
+                0.75 * p0[0] + 0.25 * p1[0],
+                0.75 * p0[1] + 0.25 * p1[1]
+            ]
+            r = [
+                0.25 * p0[0] + 0.75 * p1[0],
+                0.25 * p0[1] + 0.75 * p1[1]
+            ]
+            
+            smoothed.extend([q, r])
+        
+        points = smoothed
+    
+    # Convert back to contour format
+    return np.array(points, dtype=np.float32).reshape(-1, 1, 2).astype(np.int32)
+
+
+def fit_bezier_curve(points: np.ndarray) -> List[Tuple[float, float]]:
+    """
+    Fit a cubic Bézier curve to a set of points.
+    
+    Args:
+        points: Array of points to fit
+        
+    Returns:
+        List of control points for Bézier curve
+    """
+    if len(points) < 4:
+        return points.reshape(-1, 2).tolist()
+    
+    # Simple implementation: use every 3rd point as control points
+    # For better results, use least-squares fitting
+    control_points = []
+    points_2d = points.reshape(-1, 2)
+    
+    # Take evenly spaced points as control points
+    n = len(points_2d)
+    indices = [0, n//3, 2*n//3, n-1]
+    
+    for idx in indices:
+        control_points.append(tuple(points_2d[idx]))
+    
+    return control_points
+
+
+def catmull_rom_spline(points: np.ndarray, num_samples: int = 10) -> np.ndarray:
+    """
+    Apply Catmull-Rom spline interpolation for smooth curves.
+    
+    Args:
+        points: Input points
+        num_samples: Number of samples between each pair of points
+        
+    Returns:
+        Interpolated smooth curve
+    """
+    points_2d = points.reshape(-1, 2)
+    
+    if len(points_2d) < 4:
+        return points
+    
+    interpolated = []
+    
+    # Add first point
+    interpolated.append(points_2d[0])
+    
+    # Process each segment
+    for i in range(len(points_2d) - 1):
+        # Get 4 control points for Catmull-Rom
+        p0 = points_2d[max(0, i - 1)]
+        p1 = points_2d[i]
+        p2 = points_2d[min(len(points_2d) - 1, i + 1)]
+        p3 = points_2d[min(len(points_2d) - 1, i + 2)]
+        
+        # Interpolate between p1 and p2
+        for t in np.linspace(0, 1, num_samples):
+            t2 = t * t
+            t3 = t2 * t
+            
+            # Catmull-Rom formula
+            x = 0.5 * (
+                (2 * p1[0]) +
+                (-p0[0] + p2[0]) * t +
+                (2*p0[0] - 5*p1[0] + 4*p2[0] - p3[0]) * t2 +
+                (-p0[0] + 3*p1[0] - 3*p2[0] + p3[0]) * t3
+            )
+            
+            y = 0.5 * (
+                (2 * p1[1]) +
+                (-p0[1] + p2[1]) * t +
+                (2*p0[1] - 5*p1[1] + 4*p2[1] - p3[1]) * t2 +
+                (-p0[1] + 3*p1[1] - 3*p2[1] + p3[1]) * t3
+            )
+            
+            interpolated.append([x, y])
+    
+    # Add last point
+    interpolated.append(points_2d[-1])
+    
+    return np.array(interpolated, dtype=np.float32).reshape(-1, 1, 2).astype(np.int32)
+
+
+def visvalingam_whyatt_simplify(contour: np.ndarray, target_points: int) -> np.ndarray:
+    """
+    Simplify contour using Visvalingam-Whyatt algorithm.
+    Removes points based on their effective area (triangle area with neighbors).
+    
+    Args:
+        contour: Input contour
+        target_points: Target number of points to keep
+        
+    Returns:
+        Simplified contour
+    """
+    points = contour.reshape(-1, 2).tolist()
+    
+    if len(points) <= target_points:
+        return contour
+    
+    def triangle_area(p1, p2, p3):
+        """Calculate area of triangle formed by three points."""
+        return abs(
+            (p2[0] - p1[0]) * (p3[1] - p1[1]) - 
+            (p3[0] - p1[0]) * (p2[1] - p1[1])
+        ) / 2.0
+    
+    # Keep removing points until we reach target
+    while len(points) > target_points:
+        min_area = float('inf')
+        min_idx = 1  # Don't remove first or last point
+        
+        # Find point with minimum effective area
+        for i in range(1, len(points) - 1):
+            area = triangle_area(points[i-1], points[i], points[i+1])
+            if area < min_area:
+                min_area = area
+                min_idx = i
+        
+        # Remove point with minimum area
+        points.pop(min_idx)
+    
+    return np.array(points, dtype=np.float32).reshape(-1, 1, 2).astype(np.int32)
+
+
+def apply_morphological_operations(binary: np.ndarray, operation: str = 'close', 
+                                   kernel_size: int = 3, iterations: int = 1) -> np.ndarray:
+    """
+    Apply morphological operations for image cleaning.
+    
+    Args:
+        binary: Binary image
+        operation: 'open', 'close', 'dilate', 'erode', 'gradient'
+        kernel_size: Size of structuring element
+        iterations: Number of times to apply operation
+        
+    Returns:
+        Processed image
+    """
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    
+    if operation == 'open':
+        result = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=iterations)
+    elif operation == 'close':
+        result = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel, iterations=iterations)
+    elif operation == 'dilate':
+        result = cv2.dilate(binary, kernel, iterations=iterations)
+    elif operation == 'erode':
+        result = cv2.erode(binary, kernel, iterations=iterations)
+    elif operation == 'gradient':
+        result = cv2.morphologyEx(binary, cv2.MORPH_GRADIENT, kernel)
+    else:
+        result = binary
+    
+    return result
+
+
+def adaptive_gaussian_blur(image: np.ndarray, sigma_small: float = 0.5, 
+                           sigma_large: float = 2.0) -> np.ndarray:
+    """
+    Apply adaptive Gaussian blur with multiple scales.
+    Combines multiple blur levels for better noise reduction.
+    
+    Args:
+        image: Input grayscale image
+        sigma_small: Small sigma for fine details
+        sigma_large: Large sigma for coarse features
+        
+    Returns:
+        Blurred image
+    """
+    # Apply blur at different scales
+    blur_small = cv2.GaussianBlur(image, (0, 0), sigma_small)
+    blur_large = cv2.GaussianBlur(image, (0, 0), sigma_large)
+    
+    # Combine with weighted average
+    result = cv2.addWeighted(blur_small, 0.7, blur_large, 0.3, 0)
+    
+    return result
+
+
+def contour_to_svg_path(contour: np.ndarray, close_path: bool = True, use_curves: bool = False) -> str:
     """
     Convert OpenCV contour to SVG path string.
     
     Args:
         contour: OpenCV contour array
         close_path: Whether to close the path with 'Z'
+        use_curves: Whether to use smooth curves (quadratic Bézier) instead of lines
         
     Returns:
         SVG path string
@@ -197,13 +478,28 @@ def contour_to_svg_path(contour: np.ndarray, close_path: bool = True) -> str:
     if len(contour) == 0:
         return ""
     
-    # Start with Move command
-    path_parts = [f"M {contour[0][0][0]} {contour[0][0][1]}"]
+    points = contour.reshape(-1, 2)
     
-    # Add Line commands for remaining points
-    for point in contour[1:]:
-        x, y = point[0]
-        path_parts.append(f"L {x} {y}")
+    # Start with Move command
+    path_parts = [f"M {points[0][0]} {points[0][1]}"]
+    
+    if use_curves and len(points) >= 3:
+        # Use quadratic Bézier curves for smoother paths
+        for i in range(1, len(points) - 1, 2):
+            if i + 1 < len(points):
+                # Control point and end point
+                cx, cy = points[i]
+                ex, ey = points[i + 1]
+                path_parts.append(f"Q {cx} {cy} {ex} {ey}")
+            else:
+                # Last point as line
+                x, y = points[i]
+                path_parts.append(f"L {x} {y}")
+    else:
+        # Add Line commands for remaining points
+        for point in points[1:]:
+            x, y = point
+            path_parts.append(f"L {x} {y}")
     
     # Close path if requested
     if close_path:
