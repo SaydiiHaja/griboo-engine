@@ -152,15 +152,14 @@ SYNTHETIC_BOLD_STROKE_DIVISOR = 20  # Divide font size by this to get stroke wid
 SYNTHETIC_ITALIC_SHEAR_ANGLE = -15  # Shear angle in degrees for italic effect (negative = rightward slant)
 
 # Path follow animation constants
-PATH_FOLLOW_PIXEL_THRESHOLD = 250  # Pixel intensity threshold for path detection (0-255, higher = lighter)
-PATH_FOLLOW_VERTICAL_BAND_SIZE = 50  # Vertical band height in pixels for natural path ordering
-PATH_FOLLOW_DRAW_RADIUS = 2  # Radius in pixels around each path point to draw
-PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # Additional pixels for final mask dilation beyond draw radius
-PATH_FOLLOW_PROGRESS_INTERVAL = 500  # Number of points between progress reports
-PATH_FOLLOW_DEFAULT_JITTER = 2.0  # Default hand jitter amount in pixels
-PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # Default speed variation (0-1, where 0.2 = 20%)
-PATH_FOLLOW_DEFAULT_SAMPLING = 2  # Default point sampling rate (sample every Nth point)
-
+PATH_FOLLOW_PIXEL_THRESHOLD = 250  # OK, garde ça
+PATH_FOLLOW_VERTICAL_BAND_SIZE = 50  # OK
+PATH_FOLLOW_DRAW_RADIUS = 3  # ← AUGMENTE de 1 à 3 ou 4
+PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # OK
+PATH_FOLLOW_PROGRESS_INTERVAL = 500  # OK
+PATH_FOLLOW_DEFAULT_JITTER = 2.0  # OK
+PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # OK
+PATH_FOLLOW_DEFAULT_SAMPLING = 3  # ← RÉDUIS de 12 à 3 ou 4 max
 # Aspect ratio warning threshold for non-uniform scaling detection
 ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
 
@@ -4242,50 +4241,6 @@ def draw_eraser_zigzag(
     print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés, {NUM_FINAL_FRAMES} final frames written")
 
 
-def extract_path_points(img_thresh, object_mask=None, sampling_rate=1):
-    """
-    Extract path points from drawing contours for point-by-point animation.
-    
-    Args:
-        img_thresh: Thresholded grayscale image
-        object_mask: Optional mask to limit extraction to specific region
-        sampling_rate: Point sampling rate (1 = all points, 2 = every other point, etc.)
-        
-    Returns:
-        List of (x, y) tuples representing the path points
-    """
-    # Apply mask if provided
-    img_to_process = img_thresh.copy()
-    if object_mask is not None:
-        object_mask_black_ind = np.where(object_mask == 0)
-        img_to_process[object_mask_black_ind] = 255
-    
-    # Find contours in the image
-    contours, _ = cv2.findContours(
-        (img_to_process < PATH_FOLLOW_PIXEL_THRESHOLD).astype(np.uint8),
-        cv2.RETR_EXTERNAL,
-        cv2.CHAIN_APPROX_NONE  # Get all points
-    )
-    
-    # Extract all points from contours
-    path_points = []
-    for contour in contours:
-        # Flatten contour array and extract points
-        for point in contour:
-            x, y = point[0]
-            path_points.append((int(x), int(y)))
-    
-    # Sample points based on sampling_rate
-    if sampling_rate > 1:
-        path_points = path_points[::sampling_rate]
-    
-    # Sort points to create a drawing path (left to right, top to bottom)
-    # Group by vertical bands (PATH_FOLLOW_VERTICAL_BAND_SIZE pixels each),
-    # then sort horizontally within each band for natural drawing order
-    path_points.sort(key=lambda p: (p[1] // PATH_FOLLOW_VERTICAL_BAND_SIZE, p[0]))
-    
-    return path_points
-
 
 def draw_path_follow(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
@@ -4325,7 +4280,7 @@ def draw_path_follow(
                 print(f"  🎨 Path follow mode: using predefined path points from config (array format)...")
                 path_points = []
                 for i, p in enumerate(path_config):
-                    path_points.append((int(p['x']), int(p['y'])))
+                    path_points.append((int(round(p['x'])), int(round(p['y']))))
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
@@ -4337,7 +4292,7 @@ def draw_path_follow(
                 print(f"  🎨 Path follow mode: using predefined path points from config (object format)...")
                 path_points = []
                 for i, p in enumerate(path_config['points']):
-                    path_points.append((int(p['x']), int(p['y'])))
+                    path_points.append((int(round(p['x'])), int(round(p['y']))))
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
@@ -4356,7 +4311,7 @@ def draw_path_follow(
     if not path_config:
         print(f"  🎨 Path follow mode: extracting path points from image...")
         pen_up_markers = set()  # No path breaks when extracting from image
-        
+        from path_extractor import extract_path_points
         # Extract path points from the drawing
         path_points = extract_path_points(
             variables.img_thresh, 
@@ -4370,6 +4325,7 @@ def draw_path_follow(
         
         print(f"  📍 Found {len(path_points)} path points to follow")
     
+    
     # Initialize animation data if JSON export is enabled
     if variables.export_json:
         variables.animation_data = {
@@ -4377,7 +4333,8 @@ def draw_path_follow(
             "frames_written": [],
             "path_points": [[int(p[0]), int(p[1])] for p in path_points]
         }
-    
+  
+   
     # For each path point, draw progressively and move hand
     counter = 0
     drawn_points = set()  # Track which points we've already drawn
@@ -4393,11 +4350,9 @@ def draw_path_follow(
         if (px, py) in drawn_points:
             continue
         
-        # Check if we should lift the pen before this point (path break)
-        # This happens when:
-        # 1. prev_point is None (first point or after a previous pen lift)
-        # 2. Current point has a pen_up marker (from SVG path discontinuity)
-        should_lift_pen = (prev_point is None) or (idx in pen_up_markers)
+        # CORRECTION: Only lift pen if this is the first point or prev_point is None
+        # Don't check pen_up_markers here - we want to draw the line TO the pen_up point
+        should_lift_pen = (prev_point is None)
         
         # Draw continuous line from previous point to current point (not dotted)
         # But only if pen was not lifted (no path break)
@@ -4454,9 +4409,8 @@ def draw_path_follow(
             for ly, lx in zip(content_y, content_x):
                 drawn_points.add((lx, ly))
         
-        # Update previous point for next iteration
-        # IMPORTANT: If current point has pen_up marker, reset prev_point to None
-        # This prevents drawing a line FROM this lifted point TO the next point
+        # CORRECTION: Lift pen AFTER drawing this point (not before)
+        # This ensures the line TO this point is drawn, then we lift for the next segment
         if idx in pen_up_markers:
             prev_point = None  # Lift pen - next point starts a new segment
         else:
@@ -4572,7 +4526,6 @@ def draw_path_follow(
         variables.frames_written += 1
     
     print(f"  ✅ Path follow complete: {len(path_points)} points traced, {NUM_FINAL_FRAMES} final frames written")
-
 
 def draw_path_follow_then_color(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
@@ -5376,6 +5329,8 @@ def draw_layered_whiteboard_animations(
                             'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                             'stroke_width': shape_config.get('stroke_width', 2)
                         }
+
+                       
                         
                         # Add fill color if available
                         if colors and colors.get('fill'):
@@ -5667,7 +5622,7 @@ def draw_layered_whiteboard_animations(
                                         os.unlink(svg_temp_file)
                                     except OSError:
                                         pass
-            
+
             # Calculer les facteurs d'échelle pour la projection
             # Si les layers sont définis pour une résolution source différente
             source_width = layer.get('source_width', variables.resize_wd)

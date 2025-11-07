@@ -5,76 +5,49 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 from urllib.parse import urlparse, unquote
 import re
+import uuid
+
+# Constants for path extraction
+SUBPATH_DISTANCE_THRESHOLD = 0.01  # Maximum distance to consider segments as connected
 
 
 def parse_transform(transform_str):
-    """
-    Parse SVG transform attribute and return a transformation matrix.
-    
-    Supports: matrix(), translate(), scale(), rotate()
-    Returns a 3x3 transformation matrix in homogeneous coordinates.
-    
-    Args:
-        transform_str: SVG transform attribute string (e.g., "matrix(...)" or "translate(...)")
-        
-    Returns:
-        numpy array: 3x3 transformation matrix
-    """
+    """Parse SVG transform attribute and return a transformation matrix."""
     if not transform_str:
         return np.eye(3)
     
-    # Initialize with identity matrix
     matrix = np.eye(3)
     
-    # Parse matrix() - matrix(a, b, c, d, e, f)
-    # This represents: [a c e]
-    #                  [b d f]
-    #                  [0 0 1]
+    # Parse matrix()
     matrix_match = re.search(r'matrix\s*\(\s*([^)]+)\s*\)', transform_str)
     if matrix_match:
-        # SVG values can be separated by commas and/or spaces
         values = [float(v.strip()) for v in re.split(r'[,\s]+', matrix_match.group(1).strip()) if v.strip()]
         if len(values) == 6:
             a, b, c, d, e, f = values
-            matrix = np.array([
-                [a, c, e],
-                [b, d, f],
-                [0, 0, 1]
-            ])
+            matrix = np.array([[a, c, e], [b, d, f], [0, 0, 1]])
             return matrix
     
-    # Parse translate() - translate(tx [ty])
+    # Parse translate()
     translate_match = re.search(r'translate\s*\(\s*([^)]+)\s*\)', transform_str)
     if translate_match:
-        # SVG values can be separated by commas and/or spaces
         values = [float(v.strip()) for v in re.split(r'[,\s]+', translate_match.group(1).strip()) if v.strip()]
         tx = values[0]
         ty = values[1] if len(values) > 1 else 0
-        translate_matrix = np.array([
-            [1, 0, tx],
-            [0, 1, ty],
-            [0, 0, 1]
-        ])
+        translate_matrix = np.array([[1, 0, tx], [0, 1, ty], [0, 0, 1]])
         matrix = translate_matrix @ matrix
     
-    # Parse scale() - scale(sx [sy])
+    # Parse scale()
     scale_match = re.search(r'scale\s*\(\s*([^)]+)\s*\)', transform_str)
     if scale_match:
-        # SVG values can be separated by commas and/or spaces
         values = [float(v.strip()) for v in re.split(r'[,\s]+', scale_match.group(1).strip()) if v.strip()]
         sx = values[0]
         sy = values[1] if len(values) > 1 else sx
-        scale_matrix = np.array([
-            [sx, 0, 0],
-            [0, sy, 0],
-            [0, 0, 1]
-        ])
+        scale_matrix = np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1]])
         matrix = scale_matrix @ matrix
     
-    # Parse rotate() - rotate(angle [cx cy])
+    # Parse rotate()
     rotate_match = re.search(r'rotate\s*\(\s*([^)]+)\s*\)', transform_str)
     if rotate_match:
-        # SVG values can be separated by commas and/or spaces
         values = [float(v.strip()) for v in re.split(r'[,\s]+', rotate_match.group(1).strip()) if v.strip()]
         angle_deg = values[0]
         angle_rad = np.deg2rad(angle_deg)
@@ -82,58 +55,42 @@ def parse_transform(transform_str):
         sin_a = np.sin(angle_rad)
         
         if len(values) >= 3:
-            # Rotate around point (cx, cy)
             cx, cy = values[1], values[2]
-            # Translate to origin, rotate, translate back
             rotate_matrix = np.array([
                 [cos_a, -sin_a, cx - cx * cos_a + cy * sin_a],
                 [sin_a, cos_a, cy - cx * sin_a - cy * cos_a],
                 [0, 0, 1]
             ])
         else:
-            # Rotate around origin
-            rotate_matrix = np.array([
-                [cos_a, -sin_a, 0],
-                [sin_a, cos_a, 0],
-                [0, 0, 1]
-            ])
+            rotate_matrix = np.array([[cos_a, -sin_a, 0], [sin_a, cos_a, 0], [0, 0, 1]])
         matrix = rotate_matrix @ matrix
     
     return matrix
 
 
 def apply_transform_to_points(points, transform_matrix):
-    """
-    Apply a 3x3 transform matrix to points, preserve float precision.
-    Returns list of points with x,y as floats; preserves 'pen_up' flags.
-    """
+    """Apply transformation matrix to points, preserving metadata."""
     if not points:
         return []
 
-    coords = np.array([[p["x"], p["y"], 1.0] for p in points], dtype=float)  # use float
+    coords = np.array([[p["x"], p["y"], 1.0] for p in points], dtype=float)
     transformed = (transform_matrix @ coords.T).T
 
     result = []
     for i, p in enumerate(points):
-        new_point = {
-            "x": float(transformed[i, 0]),
-            "y": float(transformed[i, 1])
-        }
+        new_point = {"x": float(transformed[i, 0]), "y": float(transformed[i, 1])}
         if "pen_up" in p:
             new_point["pen_up"] = p["pen_up"]
+        if "path_id" in p:
+            new_point["path_id"] = p["path_id"]
         result.append(new_point)
     return result
 
 
 def get_element_transform_chain(element, root):
-    """
-    Build cumulative transform from the root down to the element.
-    Returns a 3x3 numpy matrix.
-    """
-    # Build parent map
+    """Build cumulative transform from root to element."""
     parent_map = {child: parent for parent in root.iter() for child in parent}
 
-    # Collect transforms from root -> element
     chain = []
     cur = element
     while cur is not None:
@@ -142,99 +99,95 @@ def get_element_transform_chain(element, root):
             chain.append(parse_transform(t))
         cur = parent_map.get(cur)
 
-    # chain now contains transforms from element up to (but including) root; reverse to apply root->element
     cumulative = np.eye(3)
     for transform in reversed(chain):
-        # multiply so that the root transform is applied first
         cumulative = transform @ cumulative
     return cumulative
 
 
-def parse_svg_path(path_data, sampling_rate=5):
-    from svg.path import parse_path
-    from svg.path.path import Line, CubicBezier, QuadraticBezier, Arc, Move
-
-    points = []
-    path = parse_path(path_data)
-    prev_end = None
-
-    for segment in path:
-        # If Move (reposition without drawing) -> mark pen_up on previous point
-        if isinstance(segment, Move):
-            if points:
-                points[-1]["pen_up"] = True
-            prev_end = segment.end
-            continue
-
-        # If there's a discontinuity (jump) between prev_end and segment.start, mark pen_up
-        if prev_end is not None:
-            try:
-                gap = abs(complex(segment.start.real, segment.start.imag) - complex(prev_end.real, prev_end.imag))
-            except Exception:
-                gap = abs(segment.start - prev_end)
-            if gap > 1e-6:  # use a tiny epsilon to detect real jumps
-                if points:
-                    points[-1]["pen_up"] = True
-
-        # Handle each segment type with safe num_points calculation
-        if isinstance(segment, Line):
-            start = segment.start
-            end = segment.end
-            length = abs(end - start)
-            num_points = max(2, int(max(2, length / sampling_rate)))
-            for i in range(num_points):
-                t = i / (num_points - 1)
-                pt = segment.point(t)
-                points.append({"x": float(pt.real), "y": float(pt.imag)})
-        elif isinstance(segment, (CubicBezier, QuadraticBezier)):
-            try:
-                length = segment.length()
-            except Exception:
-                length = 1.0
-            num_points = max(6, int(max(6, length / sampling_rate)))
-            for i in range(num_points):
-                t = i / (num_points - 1)
-                pt = segment.point(t)
-                points.append({"x": float(pt.real), "y": float(pt.imag)})
-        elif isinstance(segment, Arc):
-            try:
-                length = segment.length()
-            except Exception:
-                length = 1.0
-            num_points = max(6, int(max(6, length / sampling_rate)))
-            for i in range(num_points):
-                t = i / (num_points - 1)
-                pt = segment.point(t)
-                points.append({"x": float(pt.real), "y": float(pt.imag)})
+def simplify_points_rdp(points, epsilon=2.0):
+    """
+    Simplifie les points avec l'algorithme Ramer-Douglas-Peucker.
+    Réduit considérablement le nombre de points tout en préservant la forme.
+    Préserve les marqueurs pen_up pour les sous-chemins séparés.
+    
+    Args:
+        points: Liste de points [{"x": ..., "y": ...}, ...]
+        epsilon: Distance maximale tolérée (plus grand = plus simple)
+                 Recommandé: 1.0-3.0 pour des formes détaillées
+                            3.0-10.0 pour des formes plus simples
+    """
+    if len(points) < 3:
+        return points
+    
+    # Séparer les sous-chemins basés sur les marqueurs pen_up
+    subpaths = []
+    current_subpath = []
+    
+    for i, p in enumerate(points):
+        if i > 0 and points[i-1].get('pen_up', False):
+            # Commencer un nouveau sous-chemin
+            if current_subpath:
+                subpaths.append(current_subpath)
+            current_subpath = [p]
         else:
-            # Unknown segment type - sample start and end
-            try:
-                s = segment.start
-                e = segment.end
-                points.append({"x": float(s.real), "y": float(s.imag)})
-                points.append({"x": float(e.real), "y": float(e.imag)})
-            except Exception:
-                continue
-
-        prev_end = segment.end
-
-    return points
+            current_subpath.append(p)
+    
+    if current_subpath:
+        subpaths.append(current_subpath)
+    
+    # Simplifier chaque sous-chemin séparément
+    result = []
+    total_before = len(points)
+    
+    for subpath_idx, subpath in enumerate(subpaths):
+        if len(subpath) < 3:
+            result.extend(subpath)
+            continue
+        
+        # Extraire le path_id du premier point (tous les points du subpath ont le même path_id)
+        path_id = subpath[0].get("path_id")
+        
+        # Convertir en format OpenCV
+        pts = np.array([[p["x"], p["y"]] for p in subpath], dtype=np.float32)
+        
+        # Appliquer RDP
+        simplified = cv2.approxPolyDP(pts, epsilon, closed=False)
+        
+        # Reconvertir en préservant la structure et path_id
+        for idx, pt in enumerate(simplified):
+            p = {"x": float(pt[0][0]), "y": float(pt[0][1])}
+            
+            # Préserver le path_id si présent
+            if path_id is not None:
+                p["path_id"] = path_id
+            
+            # Ajouter pen_up au dernier point du sous-chemin (sauf pour le dernier sous-chemin)
+            if idx == len(simplified) - 1 and subpath_idx < len(subpaths) - 1:
+                p["pen_up"] = True
+            
+            result.append(p)
+    
+    print(f"  📉 Simplification RDP: {total_before} → {len(result)} points ({len(subpaths)} sous-chemins, epsilon={epsilon})")
+    return result
 
 
 def extract_svg_colors(svg_path):
-    """
-    Extrait les couleurs de remplissage et de contour d'un SVG.
-    
-    Returns:
-        dict: {'fill': color, 'stroke': color, 'has_fill_rule': bool}
-        Returns None only if no styling information is found
-    """
+    """Extrait les couleurs de remplissage et de contour d'un SVG."""
     tree = ET.parse(svg_path)
     root = tree.getroot()
     
     colors = {'fill': None, 'stroke': None, 'has_fill_rule': False}
     
-    # Chercher tous les éléments <path>
+    # First, check the root SVG element for default colors
+    root_fill = root.get('fill')
+    if root_fill and root_fill != 'none':
+        colors['fill'] = root_fill
+    
+    root_stroke = root.get('stroke')
+    if root_stroke and root_stroke != 'none':
+        colors['stroke'] = root_stroke
+    
     paths = []
     for ns in ['svg:path', 'path', './/path', './/{http://www.w3.org/2000/svg}path']:
         try:
@@ -252,21 +205,18 @@ def extract_svg_colors(svg_path):
             if elem.tag.endswith('path'):
                 paths.append(elem)
     
-    # Extraire les couleurs du premier path
     if paths:
         path_elem = paths[0]
         
-        # Chercher fill
+        # Path-level colors override root-level colors
         fill = path_elem.get('fill')
         if fill and fill != 'none':
             colors['fill'] = fill
         
-        # Chercher stroke
         stroke = path_elem.get('stroke')
         if stroke and stroke != 'none':
             colors['stroke'] = stroke
         
-        # Chercher dans le style
         style = path_elem.get('style', '')
         if style:
             for prop in style.split(';'):
@@ -279,342 +229,267 @@ def extract_svg_colors(svg_path):
                     elif key == 'stroke' and value != 'none':
                         colors['stroke'] = value
                     elif key == 'fill-rule':
-                        # If fill-rule is set, the shape should be filled even without explicit fill color
                         colors['has_fill_rule'] = True
         
-        # If no explicit fill but has fill-rule, default to black fill
         if colors['has_fill_rule'] and not colors['fill']:
             colors['fill'] = '#000000'
         
-        # If no explicit stroke but shape needs to be drawn, default to black stroke
         if not colors['stroke'] and not colors['fill']:
             colors['stroke'] = '#000000'
     
     return colors if (colors['fill'] or colors['stroke']) else None
 
 
-def extract_from_svg(svg_path, sampling_rate=5, reverse=False):
+def extract_svg_viewbox(svg_path):
+    """Extrait le viewBox et les dimensions du SVG original."""
+    try:
+        tree = ET.parse(svg_path)
+        root = tree.getroot()
+        
+        viewbox_str = root.get('viewBox')
+        width = root.get('width')
+        height = root.get('height')
+        
+        viewbox = None
+        if viewbox_str:
+            parts = viewbox_str.replace(',', ' ').split()
+            if len(parts) == 4:
+                viewbox = [float(p) for p in parts]
+        
+        return {
+            'viewBox': viewbox,
+            'width': width,
+            'height': height
+        }
+    except Exception:
+        return None
+
+
+def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
     """
-    Extract points from all SVG paths.
+    Extrait les points d'un SVG avec simplification automatique.
+    Détecte automatiquement les sous-chemins séparés (multiples M commands).
     
     Args:
-        svg_path: Path to the SVG file
-        sampling_rate: Sampling rate for point extraction (pixels between points)
-        reverse: Controls animation start point
-                 False = start at path beginning (e.g., arrow tail)
-                 True = start at path end (e.g., arrow tip)
-        
-    Returns:
-        List of points [{"x": ..., "y": ...}, ...]
+        sampling_rate: Distance minimale entre points (10-20 recommandé)
+        simplify_epsilon: Facteur de simplification RDP (2.0-5.0 recommandé)
     """
     try:
-        from svg.path import parse_path
+        from svgpathtools import svg2paths, parse_path, Path as SVGPath
+        tree = ET.parse(svg_path)
+        root = tree.getroot()
     except ImportError:
-        print("❌ La bibliothèque 'svg.path' n'est pas installée.")
-        print("   Installe-la avec: pip install svg.path")
+        print("⚠️  svgpathtools non disponible")
+        return []
+    except FileNotFoundError:
+        print(f"❌ Fichier SVG introuvable: {svg_path}")
         return []
     
-    tree = ET.parse(svg_path)
-    root = tree.getroot()
+    paths_and_elements = []
+    for elem in root.iter():
+        if elem.tag.endswith('path'):
+            path_data = elem.get('d')
+            if path_data:
+                paths_and_elements.append((parse_path(path_data), elem))
     
-    # Namespaces SVG
-    namespaces = {
-        'svg': 'http://www.w3.org/2000/svg',
-        '': 'http://www.w3.org/2000/svg'
-    }
+    if not paths_and_elements:
+        print("⚠️  Aucun chemin trouvé")
+        return []
+    
+    print(f"  Trouvé {len(paths_and_elements)} path(s) SVG")
     
     all_points = []
     
-    # Chercher tous les éléments <path>
-    for ns in ['svg:path', 'path', './/path', './/{http://www.w3.org/2000/svg}path']:
-        try:
-            paths = root.findall(ns, namespaces)
-            if paths:
-                break
-        except (AttributeError, KeyError):
+    for path_index, (path, path_elem) in enumerate(paths_and_elements):
+        path_length = path.length()
+        if path_length == 0:
             continue
-    
-    # Fallback: chercher sans namespace
-    if not paths:
-        paths = root.findall('.//path')
-    
-    if not paths:
-        # Essayer de chercher sans namespaces
-        for elem in root.iter():
-            if elem.tag.endswith('path'):
-                paths.append(elem)
-    
-    print(f"  Trouvé {len(paths)} path(s) SVG")
-    
-    for i, path_elem in enumerate(paths):
-        path_data = path_elem.get('d')
-        if path_data:
-            print(f"  Extraction du path {i+1}...")
-            points = parse_svg_path(path_data, sampling_rate)
+        
+        # Détecter les sous-chemins continus dans ce path
+        # svgpathtools crée un Path qui peut contenir plusieurs segments déconnectés
+        continuous_groups = []
+        current_group = []
+        
+        for seg_idx, segment in enumerate(path):
+            if seg_idx == 0:
+                current_group.append(segment)
+            else:
+                # Vérifier si ce segment est connecté au précédent
+                prev_end = path[seg_idx - 1].end
+                curr_start = segment.start
+                
+                # Si la distance est très petite, ils sont connectés
+                dist = abs(curr_start - prev_end)
+                if dist < SUBPATH_DISTANCE_THRESHOLD:
+                    current_group.append(segment)
+                else:
+                    # Déconnecté - commencer un nouveau groupe
+                    if current_group:
+                        continuous_groups.append(current_group)
+                    current_group = [segment]
+        
+        if current_group:
+            continuous_groups.append(current_group)
+        
+        print(f"  Extraction du path {path_index+1}... ({len(continuous_groups)} sous-chemins continus)")
+        
+        # Traiter chaque sous-chemin continu séparément
+        for group_idx, group in enumerate(continuous_groups):
+            # Créer un nouveau Path pour ce groupe
+            subpath = SVGPath(*group)
             
-            # Apply transformations from parent elements
+            subpath_length = subpath.length()
+            num_samples = max(10, int(np.ceil(subpath_length / sampling_rate)))
+            
+            print(f"    Sous-chemin {group_idx+1}: longueur {subpath_length:.1f}px, {num_samples} points")
+            
+            t_values = np.linspace(0, 1, num_samples)
+            path_points = []
+            
+            for i, t in enumerate(t_values):
+                complex_point = subpath.point(t)
+                point = {
+                    "x": float(complex_point.real),
+                    "y": float(complex_point.imag),
+                    "path_id": path_index  # Track which path element this belongs to
+                }
+                path_points.append(point)
+            
+            # Appliquer transformations
             transform_matrix = get_element_transform_chain(path_elem, root)
             if not np.allclose(transform_matrix, np.eye(3)):
-                print(f"    🔄 Application des transformations SVG...")
-                points = apply_transform_to_points(points, transform_matrix)
+                path_points = apply_transform_to_points(path_points, transform_matrix)
             
-            # If we're adding to existing points and this is not the first path,
-            # mark the last point from the previous path with pen_up
-            if all_points and points:
+            # Marquer la fin de ce sous-chemin (sauf pour le tout dernier)
+            if len(all_points) > 0:
                 all_points[-1]["pen_up"] = True
             
-            all_points.extend(points)
+            all_points.extend(path_points)
+
+    # SIMPLIFICATION AVEC RDP
+    if simplify_epsilon > 0 and len(all_points) > 20:
+        all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
     
-    # Reverse the order of points if requested to control animation direction
-    # This changes where the animation starts:
-    #   - reverse=False: animation starts at path beginning (e.g., arrow tail)
-    #   - reverse=True: animation starts at path end (e.g., arrow tip)
-    # Useful for: 
-    #   - Adapting animation to arrow direction (left/right/curved arrows)
-    #   - Controlling signature writing direction
-    #   - Making animation follow visual flow naturally
+    if reverse:
+        all_points = all_points[::-1]
+    
+    # Arrondir à 2 décimales
+    final_points = []
+    for p in all_points:
+        rp = {"x": round(p["x"], 2), "y": round(p["y"], 2)}
+        if "pen_up" in p:
+            rp["pen_up"] = p["pen_up"]
+        if "path_id" in p:
+            rp["path_id"] = p["path_id"]
+        final_points.append(rp)
+        
+    return final_points
+
+
+def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
+    """Extrait les points d'une image PNG/JPG avec simplification."""
+    img = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
+    
+    if img is None:
+        raise ValueError(f"Impossible de charger: {image_path}")
+    
+    # Convertir en niveaux de gris
+    if len(img.shape) == 3:
+        if img.shape[2] == 4:
+            gray = 255 - img[:, :, 3]
+        else:
+            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
+    else:
+        gray = img
+    
+    # Détection de contours
+    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+    binary = cv2.Canny(blurred, 50, 150)
+    
+    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    
+    if len(contours) == 0:
+        raise ValueError("Aucun contour trouvé")
+    
+    largest_contour = max(contours, key=cv2.contourArea)
+    
+    # Extraire avec échantillonnage
+    all_points = []
+    for i, point in enumerate(largest_contour):
+        if i % sampling_rate == 0:  # Échantillonner directement
+            x, y = point[0]
+            all_points.append({"x": int(x), "y": int(y)})
+    
+    # Simplification RDP
+    if simplify_epsilon > 0 and len(all_points) > 20:
+        all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
+    
     if reverse:
         all_points = all_points[::-1]
     
     return all_points
 
 
-def extract_from_png(image_path, sampling_rate=5, reverse=False, edge_method='canny', 
-                     use_advanced_algorithms=True):
+def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
     """
-    Extrait les points d'une image PNG/JPG via détection de contours.
+    Extrait les points avec simplification automatique.
     
     Args:
-        image_path: Chemin vers l'image
-        sampling_rate: Taux d'échantillonnage
-        reverse: Inverser l'ordre des points
-        edge_method: Méthode de détection ('canny', 'sobel', 'log', 'threshold')
-        use_advanced_algorithms: Utiliser les algorithmes avancés de lissage
-        
-    Returns:
-        Liste de points extraits
+        sampling_rate: Distance entre points (10-20 = fluide, 5 = détaillé)
+        simplify_epsilon: Simplification RDP (2-5 = équilibré, 0 = désactivé)
     """
-    img = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
-    
-    if img is None:
-        raise ValueError(f"Impossible de charger l'image: {image_path}")
-    
-    # Convertir en niveaux de gris
-    if len(img.shape) == 3:
-        if img.shape[2] == 4:  # RGBA
-            gray = 255 - img[:, :, 3]
-        else:  # RGB
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    else:
-        gray = img
-    
-    # Détection de contours avec algorithmes avancés
-    if use_advanced_algorithms:
-        try:
-            from svg_contour_algorithms import (
-                detect_edges_sobel, detect_edges_laplacian_of_gaussian,
-                apply_morphological_operations, adaptive_gaussian_blur
-            )
-            
-            # Appliquer un flou adaptatif pour réduire le bruit
-            gray = adaptive_gaussian_blur(gray, sigma_small=0.5, sigma_large=1.5)
-            
-            # Choisir la méthode de détection
-            if edge_method == 'sobel':
-                print(f"  🔍 Utilisation de Sobel pour la détection de contours")
-                binary = detect_edges_sobel(gray, threshold=128)
-            elif edge_method == 'log':
-                print(f"  🔍 Utilisation de Laplacian of Gaussian pour la détection de contours")
-                binary = detect_edges_laplacian_of_gaussian(gray, sigma=1.4)
-            elif edge_method == 'canny':
-                print(f"  🔍 Utilisation de Canny pour la détection de contours")
-                # Appliquer Gaussian blur puis Canny
-                blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-                binary = cv2.Canny(blurred, 50, 150)
-            else:  # threshold
-                _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
-            
-            # Nettoyer avec opérations morphologiques
-            binary = apply_morphological_operations(binary, 'close', kernel_size=3, iterations=2)
-            binary = apply_morphological_operations(binary, 'open', kernel_size=3, iterations=1)
-            
-        except ImportError:
-            print(f"  ⚠️ Algorithmes avancés non disponibles, utilisation de la méthode classique")
-            _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
-    else:
-        # Méthode classique
-        _, binary = cv2.threshold(gray, 127, 255, cv2.THRESH_BINARY_INV)
-    
-    # Trouver les contours
-    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
-    
-    if len(contours) == 0:
-        raise ValueError("Aucun contour trouvé dans l'image")
-    
-    # Prendre le plus grand contour
-    largest_contour = max(contours, key=cv2.contourArea)
-    
-    # Extraire tous les points
-    all_points = []
-    for point in largest_contour:
-        x, y = point[0]
-        all_points.append({"x": int(x), "y": int(y)})
-    
-    # Échantillonner
-    sampled_points = all_points[::sampling_rate]
-    
-    # Appliquer les algorithmes avancés de lissage si demandé
-    if use_advanced_algorithms and len(sampled_points) > 10:
-        try:
-            from svg_contour_algorithms import improve_contour_quality
-            print(f"  ✨ Application des algorithmes d'amélioration...")
-            sampled_points = improve_contour_quality(
-                sampled_points, 
-                smooth_iterations=2,
-                simplify_target=None,  # Pas de simplification supplémentaire
-                use_spline=False
-            )
-        except ImportError:
-            pass
-    
-    # Reverse points to control animation start direction (same as SVG)
-    if reverse:
-        sampled_points = sampled_points[::-1]
-    
-    return sampled_points
-
-
-def extract_path_points(file_path, sampling_rate=5, reverse=False, 
-                       edge_method='canny', smooth_contours=True,
-                       simplify_target=None):
-    """
-    Extrait les points d'un fichier (PNG, JPG, ou SVG) avec algorithmes avancés.
-    
-    Args:
-        file_path: Chemin vers le fichier ou URL
-        sampling_rate: Échantillonnage (distance entre points)
-        reverse: Contrôle le point de départ de l'animation
-                 False = début du chemin (ex: queue de flèche)
-                 True = fin du chemin (ex: pointe de flèche)
-        edge_method: Méthode de détection pour PNG/JPG ('canny', 'sobel', 'log', 'threshold')
-        smooth_contours: Appliquer les algorithmes de lissage avancés
-        simplify_target: Nombre cible de points après simplification (None = pas de simplification)
-    
-    Returns:
-        Liste de points [{"x": ..., "y": ...}, ...]
-    """
-    # Handle URLs with query parameters by extracting the path component
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
-        # Parse URL to get the path component without query parameters
         parsed_url = urlparse(file_path)
         path_component = unquote(parsed_url.path)
         ext = Path(path_component).suffix.lower()
     else:
-        # Regular file path
-        path = Path(file_path)
-        ext = path.suffix.lower()
+        ext = Path(file_path).suffix.lower()
     
-    print(f"📸 Analyse de: {file_path}")
-    print(f"  Format détecté: {ext}")
+    print(f"📸 Analyse: {file_path}")
+    print(f"  Format: {ext}")
+    print(f"  Sampling: {sampling_rate}px, Simplification: {simplify_epsilon}")
     
     if ext == '.svg':
-        points = extract_from_svg(file_path, sampling_rate, reverse)
-        
-        # Appliquer le lissage aux points SVG si demandé
-        if smooth_contours and len(points) > 10:
-            try:
-                from svg_contour_algorithms import improve_contour_quality
-                print(f"  ✨ Application des algorithmes d'amélioration SVG...")
-                points = improve_contour_quality(
-                    points,
-                    smooth_iterations=1,  # Moins agressif pour SVG (déjà vectoriel)
-                    simplify_target=simplify_target,
-                    use_spline=True  # Utiliser Catmull-Rom pour SVG
-                )
-            except ImportError:
-                print(f"  ⚠️ Algorithmes avancés non disponibles")
+        points = extract_from_svg(file_path, sampling_rate, reverse, simplify_epsilon)
     elif ext in ['.png', '.jpg', '.jpeg']:
-        points = extract_from_png(
-            file_path, sampling_rate, reverse, 
-            edge_method=edge_method,
-            use_advanced_algorithms=smooth_contours
-        )
-        
-        # La simplification est déjà appliquée dans extract_from_png si demandée
-        if simplify_target and len(points) > simplify_target:
-            try:
-                from svg_contour_algorithms import visvalingam_whyatt_simplify
-                points = visvalingam_whyatt_simplify(points, simplify_target)
-            except ImportError:
-                pass
+        points = extract_from_png(file_path, sampling_rate, reverse, simplify_epsilon)
     else:
-        raise ValueError(f"Format non supporté: {ext} (supportés: .svg, .png, .jpg)")
+        raise ValueError(f"Format non supporté: {ext}")
     
+
     if not points:
         raise ValueError("Aucun point extrait")
     
-    print(f"\n✅ {len(points)} points extraits")
-    print(f"  Premier point: x={points[0]['x']}, y={points[0]['y']}")
-    print(f"  Dernier point: x={points[-1]['x']}, y={points[-1]['y']}")
-    
+    print(f"\n✅ {len(points)} points extraits (optimisé)")
+    print(f"  Premier: x={points[0]['x']}, y={points[0]['y']}")
+    print(f"  Dernier: x={points[-1]['x']}, y={points[-1]['y']}")
+  
     return points
 
 
-def analyze_endpoints(file_path):
-    """
-    Analyse et affiche les extrémités du dessin.
-    """
-    points = extract_path_points(file_path, sampling_rate=1)
+def save_path_config(points, colors=None, num_points=None, reversed_path=False, viewbox_info=None):
+    """Sauvegarde avec nom aléatoire."""
+    output_file = f"path_{uuid.uuid4().hex[:12]}.json"
     
-    if len(points) < 2:
-        return
-    
-    print(f"\n📍 Extrémités du chemin:")
-    print(f"  Début: x={points[0]['x']}, y={points[0]['y']}")
-    print(f"  Fin: x={points[-1]['x']}, y={points[-1]['y']}")
-    
-    # Trouver les points aux coins
-    xs = [p['x'] for p in points]
-    ys = [p['y'] for p in points]
-    
-    print(f"\n📐 Limites du dessin:")
-    print(f"  En haut à gauche: x={min(xs)}, y={min(ys)}")
-    print(f"  En bas à droite: x={max(xs)}, y={max(ys)}")
-
-
-def save_path_config(points, output_file="path_config.json", comment="", colors=None, num_points=None, reversed_path=False):
-    """
-    Sauvegarde les points au format JSON avec configuration de shape.
-
-    Args:
-        points: Liste de points [{"x": ..., "y": ...}, ...]
-        output_file: Fichier de sortie
-        comment: Commentaire à ajouter
-        colors: Dict avec 'fill' et 'stroke' colors du SVG
-        num_points: Nombre de points extraits (pour référence)
-        reversed_path: Si le chemin a été inversé
-    """
-
-    # ✅ 1. Corriger les coordonnées avant de sauvegarder
-    rounded_points = []
+    float_points = []
     for p in points:
-        rp = {"x": int(round(p["x"])), "y": int(round(p["y"]))}
+        fp = {"x": float(p["x"]), "y": float(p["y"])}
         if "pen_up" in p:
-            rp["pen_up"] = p["pen_up"]
-        rounded_points.append(rp)
+            fp["pen_up"] = p["pen_up"]
+        if "path_id" in p:
+            fp["path_id"] = p["path_id"]
+        float_points.append(fp)
 
-    # ✅ 2. Structure principale du JSON
     output = {
-        "_comment": comment or "Path config généré automatiquement",
-        "path_config": rounded_points
+        "_comment": "Path config optimisé avec simplification RDP",
+        "path_config": float_points
     }
 
-    # ✅ 3. Configuration shape suggérée
     shape_config = {
         "type": "shape",
         "shape_config": {
             "shape": "polygon",
-            "points": [[p["x"], p["y"]] for p in rounded_points],
+            "points": [[p["x"], p["y"]] for p in float_points],
             "color": colors.get('stroke', '#000000') if colors else '#000000',
             "stroke_width": 2
         },
@@ -622,125 +497,95 @@ def save_path_config(points, output_file="path_config.json", comment="", colors=
         "skip_rate": 5
     }
 
-    # ✅ 4. Ajouter fill_color si présent
     if colors and colors.get('fill'):
         shape_config["shape_config"]["fill_color"] = colors['fill']
 
-    # ✅ 5. Métadonnées
     output["suggested_shape_config"] = shape_config
     output["metadata"] = {
-        "num_points": num_points or len(rounded_points),
+        "num_points": num_points or len(float_points),
         "reversed": reversed_path,
         "extracted_colors": colors
     }
+    
+    # Ajouter le viewBox si disponible
+    if viewbox_info:
+        output["metadata"]["original_viewbox"] = viewbox_info
 
-    # ✅ 6. Sauvegarde finale
     with open(output_file, "w") as f:
         json.dump(output, f, indent=2)
 
-    print(f"\n💾 Sauvegardé dans: {output_file}")
+    print(f"\n💾 Sauvegardé: {output_file}")
+    return output_file
 
 
 # EXEMPLE D'UTILISATION
 if __name__ == "__main__":
     import sys
     
-    # Vérifier les arguments
     if len(sys.argv) < 2:
-        print("Usage: python path_extractor.py <file> [sampling_rate] [options]")
+        print("Usage: python path_extractor.py <file> [options]")
         print("\nExemples:")
         print("  python path_extractor.py arrow.svg")
-        print("  python path_extractor.py arrow.png 5")
-        print("  python path_extractor.py arrow.svg 3 --reverse")
-        print("  python path_extractor.py arrow.svg 5 --num-points 100")
-        print("  python path_extractor.py image.png --edge-method sobel --smooth")
+        print("  python path_extractor.py arrow.svg --sampling 15 --simplify 3.0")
+        print("  python path_extractor.py arrow.png --reverse")
         print("\nOptions:")
-        print("  sampling_rate: Taux d'échantillonnage (défaut: 5)")
+        print("  --sampling N: Distance entre points (défaut: 10, recommandé: 10-20)")
+        print("  --simplify N: Facteur de simplification (défaut: 2.0, recommandé: 2-5)")
         print("  --reverse: Inverser l'ordre des points")
-        print("  --num-points N: Limiter à N points (simplification)")
-        print("  --edge-method METHOD: Méthode de détection pour PNG/JPG (canny, sobel, log, threshold)")
-        print("  --smooth: Appliquer les algorithmes de lissage avancés")
-        print("  --no-smooth: Désactiver le lissage (plus rapide)")
+        print("\nConseils:")
+        print("  - Plus le sampling est élevé, moins il y a de points")
+        print("  - Plus le simplify est élevé, plus la forme est simplifiée")
+        print("  - Pour un tracé très fluide: --sampling 20 --simplify 5.0")
         sys.exit(1)
     
     file_path = sys.argv[1]
-    
-    # Parser les arguments
-    sampling_rate = 5
+    sampling_rate = 10
+    simplify_epsilon = 3.0
     reverse = False
-    max_points = None
-    edge_method = 'canny'
-    smooth_contours = True  # Activé par défaut
     
     i = 2
     while i < len(sys.argv):
         arg = sys.argv[i]
         if arg == '--reverse':
             reverse = True
-        elif arg == '--num-points' and i + 1 < len(sys.argv):
-            max_points = int(sys.argv[i + 1])
+        elif arg == '--sampling' and i + 1 < len(sys.argv):
+            sampling_rate = int(sys.argv[i + 1])
             i += 1
-        elif arg == '--edge-method' and i + 1 < len(sys.argv):
-            edge_method = sys.argv[i + 1]
+        elif arg == '--simplify' and i + 1 < len(sys.argv):
+            simplify_epsilon = float(sys.argv[i + 1])
             i += 1
-        elif arg == '--smooth':
-            smooth_contours = True
-        elif arg == '--no-smooth':
-            smooth_contours = False
-        elif arg.startswith('--'):
-            pass  # Ignorer les options inconnues
-        else:
-            sampling_rate = int(arg)
         i += 1
     
-    # Extraire les points
     try:
-        points = extract_path_points(
-            file_path, sampling_rate, reverse,
-            edge_method=edge_method,
-            smooth_contours=smooth_contours,
-            simplify_target=max_points
-        )
-        original_count = len(points)
+        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon)
         
-        # La simplification est maintenant gérée dans extract_path_points
-        # via l'algorithme Visvalingam-Whyatt qui préserve mieux la forme
-        
-        # Analyser
-        analyze_endpoints(file_path)
-        
-        # Extraire les couleurs pour les SVG
         colors = None
+        viewbox_info = None
         if Path(file_path).suffix.lower() == '.svg':
             colors = extract_svg_colors(file_path)
             if colors:
                 print(f"\n🎨 Couleurs extraites:")
                 if colors.get('fill'):
-                    print(f"  Remplissage (fill): {colors['fill']}")
+                    print(f"  Remplissage: {colors['fill']}")
                 if colors.get('stroke'):
-                    print(f"  Contour (stroke): {colors['stroke']}")
+                    print(f"  Contour: {colors['stroke']}")
+            
+            viewbox_info = extract_svg_viewbox(file_path)
+            if viewbox_info and viewbox_info.get('viewBox'):
+                vb = viewbox_info['viewBox']
+                print(f"\n📐 ViewBox original: {vb[0]}, {vb[1]}, {vb[2]}, {vb[3]}")
         
-        # Sauvegarder
-        output_name = Path(file_path).stem + "_path_config.json"
-        comment = f"Extrait de {file_path} (sampling={sampling_rate}"
-        if reverse:
-            comment += ", reversed"
-        if max_points:
-            comment += f", limited to {max_points} points"
-        comment += ")"
+        output_file = save_path_config(points, colors, len(points), reverse, viewbox_info)
         
-        save_path_config(points, output_name, comment, colors, original_count, reverse)
-        
-        # Aperçu
         print(f"\n📋 Aperçu des 10 premiers points:")
         for i, p in enumerate(points[:10]):
             print(f"  {i+1}. x={p['x']}, y={p['y']}")
         if len(points) > 10:
-            print(f"  ... et {len(points) - 10} points de plus")
+            print(f"  ... et {len(points) - 10} autres points")
         
-        print(f"\n✨ Configuration shape suggérée incluse dans '{output_name}'!")
-        print(f"   Tu peux utiliser 'suggested_shape_config' pour type shape avec couleurs extraites.")
-        
+        print(f"\n✨ Fichier généré avec nom aléatoire!")
+        print(f"   Utilise '{output_file}' dans ta config")
+
     except Exception as e:
         print(f"\n❌ Erreur: {e}")
         import traceback
