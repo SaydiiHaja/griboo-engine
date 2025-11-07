@@ -4382,21 +4382,28 @@ def draw_path_follow(
             for ly, lx in zip(content_y, content_x):
                 drawn_points.add((lx, ly))
         else:
-            # Pour le premier point, dessiner un petit cercle autour (vectorisé)
-            y_range = np.arange(max(0, py - PATH_FOLLOW_DRAW_RADIUS),
-                                min(variables.resize_ht, py + PATH_FOLLOW_DRAW_RADIUS + 1))
-            x_range = np.arange(max(0, px - PATH_FOLLOW_DRAW_RADIUS),
-                                min(variables.resize_wd, px + PATH_FOLLOW_DRAW_RADIUS + 1))
+            # Pour le premier point (ou après pen_up), dessiner un cercle avec rayon augmenté
+            # pour assurer une bonne couverture au début du segment
+            cap_radius = PATH_FOLLOW_DRAW_RADIUS + 2  # Rayon augmenté pour meilleure couverture
+            y_range = np.arange(max(0, py - cap_radius),
+                                min(variables.resize_ht, py + cap_radius + 1))
+            x_range = np.arange(max(0, px - cap_radius),
+                                min(variables.resize_wd, px + cap_radius + 1))
 
             # Créer des grilles de coordonnées
             yy, xx = np.meshgrid(y_range, x_range, indexing='ij')
+            
+            # Créer un masque circulaire pour un dessin plus naturel
+            distances = np.sqrt((xx - px)**2 + (yy - py)**2)
+            circle_mask = distances <= cap_radius
 
-            # Vérifier quels pixels sont du contenu
+            # Vérifier quels pixels sont du contenu et dans le cercle
             is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
+            final_mask = circle_mask & is_content
 
-            # Dessiner les pixels de contenu
-            content_y = yy[is_content]
-            content_x = xx[is_content]
+            # Dessiner les pixels de contenu dans le cercle
+            content_y = yy[final_mask]
+            content_x = xx[final_mask]
             variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
 
             # Mettre à jour les points dessinés
@@ -4409,6 +4416,34 @@ def draw_path_follow(
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
+            # Dessiner un cercle supplémentaire au point pen_up pour assurer une couverture complète
+            # Utiliser un rayon plus grand pour éliminer complètement les gaps au dernier point avant la levée de crayon
+            cap_radius = PATH_FOLLOW_DRAW_RADIUS + 2  # Rayon augmenté pour meilleure couverture
+            y_range = np.arange(max(0, py - cap_radius),
+                                min(variables.resize_ht, py + cap_radius + 1))
+            x_range = np.arange(max(0, px - cap_radius),
+                                min(variables.resize_wd, px + cap_radius + 1))
+            
+            # Créer des grilles de coordonnées
+            yy, xx = np.meshgrid(y_range, x_range, indexing='ij')
+            
+            # Créer un masque circulaire pour un dessin plus naturel
+            distances = np.sqrt((xx - px)**2 + (yy - py)**2)
+            circle_mask = distances <= cap_radius
+            
+            # Vérifier quels pixels sont du contenu et dans le cercle
+            is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
+            final_mask = circle_mask & is_content
+            
+            # Dessiner les pixels de contenu dans le cercle
+            content_y = yy[final_mask]
+            content_x = xx[final_mask]
+            variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
+            
+            # Mettre à jour les points dessinés
+            for ly, lx in zip(content_y, content_x):
+                drawn_points.add((lx, ly))
+            
             # Le crayon sera levé - le prochain segment commencera de zéro
             prev_point = None
 
