@@ -463,6 +463,18 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"\n✅ {len(points)} points extraits (optimisé)")
     print(f"  Premier: x={points[0]['x']}, y={points[0]['y']}")
     print(f"  Dernier: x={points[-1]['x']}, y={points[-1]['y']}")
+    
+    # Analyze and display connectivity information
+    pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
+    if pen_up_count > 0:
+        segment_count = pen_up_count + 1
+        print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
+        print(f"     - Nombre de segments: {segment_count}")
+        print(f"     - Marqueurs pen_up: {pen_up_count}")
+        print(f"     💡 Cette forme contient plusieurs tracés séparés")
+    else:
+        print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
+        print(f"     💡 Cette forme peut être remplie ou fermée")
   
     return points
 
@@ -501,10 +513,24 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
         shape_config["shape_config"]["fill_color"] = colors['fill']
 
     output["suggested_shape_config"] = shape_config
+    
+    # Analyze connectivity
+    pen_up_count = sum(1 for p in float_points if p.get('pen_up', False))
+    is_connected = pen_up_count == 0
+    segment_count = pen_up_count + 1 if pen_up_count > 0 else 1
+    
     output["metadata"] = {
         "num_points": num_points or len(float_points),
         "reversed": reversed_path,
-        "extracted_colors": colors
+        "extracted_colors": colors,
+        "connectivity": {
+            "is_connected": is_connected,
+            "type": "connected" if is_connected else "isolated",
+            "segment_count": segment_count,
+            "pen_up_count": pen_up_count,
+            "description": "Single continuous path (closed shape, can be filled)" if is_connected 
+                          else f"{segment_count} disconnected segments (pen lifts detected)"
+        }
     }
     
     # Ajouter le viewBox si disponible
