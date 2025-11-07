@@ -154,7 +154,7 @@ SYNTHETIC_ITALIC_SHEAR_ANGLE = -15  # Shear angle in degrees for italic effect (
 # Path follow animation constants
 PATH_FOLLOW_PIXEL_THRESHOLD = 250  # OK, garde ça
 PATH_FOLLOW_VERTICAL_BAND_SIZE = 50  # OK
-PATH_FOLLOW_DRAW_RADIUS = 3  # ← AUGMENTE de 1 à 3 ou 4
+PATH_FOLLOW_DRAW_RADIUS = 1  # Petit rayon pour des points fins et faciles à raccorder
 PATH_FOLLOW_CAP_RADIUS_BUFFER = 2  # Rayon supplémentaire pour les extrémités (pen_up)
 PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # OK
 PATH_FOLLOW_PROGRESS_INTERVAL = 500  # OK
