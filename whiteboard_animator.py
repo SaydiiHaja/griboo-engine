@@ -4242,7 +4242,7 @@ def draw_eraser_zigzag(
     print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés, {NUM_FINAL_FRAMES} final frames written")
 
 
-def _draw_circle_at_point(px, py, cap_radius, variables, drawn_points):
+def _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=False):
     """
     Fonction helper pour dessiner un cercle avec rayon augmenté à un point donné.
     Utilisée pour assurer une couverture complète aux points pen_up.
@@ -4252,6 +4252,7 @@ def _draw_circle_at_point(px, py, cap_radius, variables, drawn_points):
         cap_radius: Rayon du cercle à dessiner
         variables: Objet AllVariables contenant les données d'image
         drawn_points: Ensemble des points déjà dessinés (sera mis à jour)
+        force_draw: Si True, dessine tout le cercle même si pas de contenu (pour pen_up)
     """
     y_range = np.arange(max(0, py - cap_radius),
                         min(variables.resize_ht, py + cap_radius + 1))
@@ -4265,18 +4266,65 @@ def _draw_circle_at_point(px, py, cap_radius, variables, drawn_points):
     distances = np.sqrt((xx - px)**2 + (yy - py)**2)
     circle_mask = distances <= cap_radius
     
-    # Vérifier quels pixels sont du contenu et dans le cercle
-    is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
-    final_mask = circle_mask & is_content
-    
-    # Dessiner les pixels de contenu dans le cercle
-    content_y = yy[final_mask]
-    content_x = xx[final_mask]
-    variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
-    
-    # Mettre à jour les points dessinés
-    for ly, lx in zip(content_y, content_x):
-        drawn_points.add((lx, ly))
+    if force_draw:
+        # Pour les pen_up, dessiner TOUT le cercle pour assurer une connexion solide
+        # Mais seulement là où il y a du contenu proche (dans un rayon plus large)
+        search_radius = cap_radius + 3  # Chercher le contenu dans un rayon plus large
+        y_search = np.arange(max(0, py - search_radius),
+                            min(variables.resize_ht, py + search_radius + 1))
+        x_search = np.arange(max(0, px - search_radius),
+                            min(variables.resize_wd, px + search_radius + 1))
+        
+        # Vérifier s'il y a du contenu dans la zone de recherche
+        has_nearby_content = np.any(variables.img_thresh[y_search[0]:y_search[-1]+1, 
+                                                         x_search[0]:x_search[-1]+1] < PATH_FOLLOW_PIXEL_THRESHOLD)
+        
+        if has_nearby_content:
+            # Il y a du contenu proche, dessiner tout le cercle
+            final_mask = circle_mask
+            content_y = yy[final_mask]
+            content_x = xx[final_mask]
+            # Copier la couleur du pixel central ou d'un pixel proche avec contenu
+            if variables.img_thresh[py, px] < PATH_FOLLOW_PIXEL_THRESHOLD:
+                color = variables.img[py, px]
+            else:
+                # Chercher un pixel avec contenu proche
+                for dy in range(-cap_radius, cap_radius+1):
+                    for dx in range(-cap_radius, cap_radius+1):
+                        ny, nx = py + dy, px + dx
+                        if (0 <= ny < variables.resize_ht and 0 <= nx < variables.resize_wd and
+                            variables.img_thresh[ny, nx] < PATH_FOLLOW_PIXEL_THRESHOLD):
+                            color = variables.img[ny, nx]
+                            break
+                    else:
+                        continue
+                    break
+                else:
+                    # Pas de couleur trouvée, utiliser noir
+                    color = np.array([0, 0, 0], dtype=np.uint8)
+            
+            # Dessiner tout le cercle avec cette couleur
+            variables.drawn_frame[content_y, content_x] = color
+            
+            # Mettre à jour les points dessinés
+            for ly, lx in zip(content_y, content_x):
+                drawn_points.add((lx, ly))
+        else:
+            # Pas de contenu proche, ne rien dessiner
+            pass
+    else:
+        # Comportement normal: dessiner seulement les pixels avec contenu
+        is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
+        final_mask = circle_mask & is_content
+        
+        # Dessiner les pixels de contenu dans le cercle
+        content_y = yy[final_mask]
+        content_x = xx[final_mask]
+        variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
+        
+        # Mettre à jour les points dessinés
+        for ly, lx in zip(content_y, content_x):
+            drawn_points.add((lx, ly))
 
 
 def draw_path_follow(
@@ -4377,6 +4425,9 @@ def draw_path_follow(
     # Note: On utilise la taille complète de l'image plutôt que des boîtes englobantes pour la simplicité
     # et parce que line_mask.fill(0) est très rapide (O(n) memset) et le masque est réutilisé
     line_mask = np.zeros_like(variables.img_thresh)
+    
+    # Calculer le rayon augmenté pour les extrémités (pen_up)
+    cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
 
     for idx, (px, py) in enumerate(path_points):
         # Ignorer si déjà dessiné
@@ -4397,10 +4448,10 @@ def draw_path_follow(
             line_mask.fill(0)
             cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
 
-            # Trouver tous les pixels le long de la ligne et filtrer par contenu avec opérations vectorisées
+            # Trouver tous les pixels le long de la ligne
             line_pixels_y, line_pixels_x = np.where(line_mask > 0)
 
-            # Créer des masques pour vérification des limites et détection du contenu (vectorisé)
+            # Créer des masques pour vérification des limites
             in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) &
                          (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
 
@@ -4411,30 +4462,36 @@ def draw_path_follow(
             # Vérifier quels pixels font partie du dessin (vectorisé)
             is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
 
-            # Dessiner tous les pixels de contenu valides (copie vectorisée)
-            content_y = valid_y[is_content]
-            content_x = valid_x[is_content]
-            variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
-
-            # Mettre à jour l'ensemble des points dessinés
-            for ly, lx in zip(content_y, content_x):
-                drawn_points.add((lx, ly))
+            # Pour assurer une ligne continue, dessiner TOUS les pixels de la ligne
+            # mais utiliser la couleur des pixels avec contenu
+            if np.any(is_content):
+                # Il y a du contenu sur cette ligne, utiliser la couleur moyenne du contenu
+                content_color = np.mean(variables.img[valid_y[is_content], valid_x[is_content]], axis=0).astype(np.uint8)
+                # Dessiner TOUTE la ligne avec cette couleur
+                variables.drawn_frame[valid_y, valid_x] = content_color
+                
+                # Mettre à jour l'ensemble des points dessinés
+                for ly, lx in zip(valid_y, valid_x):
+                    drawn_points.add((lx, ly))
+            else:
+                # Pas de contenu sur cette ligne, ne rien dessiner
+                pass
         else:
             # Pour le premier point (ou après pen_up), dessiner un cercle avec rayon augmenté
             # pour assurer une bonne couverture au début du segment
-            cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
-            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points)
+            # Utiliser force_draw=True pour garantir une connexion solide
+            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
 
         # Mettre à jour prev_point pour continuer le dessin
         prev_point = (px, py)
-        drawn_points.add((px, py))
+        # Note: pas besoin d'ajouter (px, py) à drawn_points ici car _draw_circle_at_point() l'a déjà fait
+        
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
             # Dessiner un cercle supplémentaire au point pen_up pour assurer une couverture complète
-            # Utiliser un rayon plus grand pour éliminer complètement les gaps au dernier point avant la levée de crayon
-            cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
-            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points)
+            # Utiliser force_draw=True pour éliminer complètement les gaps au dernier point avant la levée de crayon
+            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
             
             # Le crayon sera levé - le prochain segment commencera de zéro
             prev_point = None
@@ -4518,14 +4575,27 @@ def draw_path_follow(
     kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
+    
+    # DEBUG: Compter les composants avant fermeture
+    num_before_close = cv2.connectedComponents(drawn_mask_dilated)[0] - 1
+    
+    # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
+    # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
+    close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
+    
+    # DEBUG: Compter les composants après fermeture
+    num_after_close = cv2.connectedComponents(drawn_mask_closed)[0] - 1
+    print(f"  🔍 Debug pen_up: composants AVANT fermeture={num_before_close}, APRÈS={num_after_close}, gaps éliminés={num_before_close - num_after_close}")
 
     # Créer un masque de contenu: pixels non-blancs dans l'image originale
     content_mask = np.any(variables.img < 255, axis=2)
 
-    # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée ET qui ont du contenu
-    final_mask = (drawn_mask_dilated > 0) & content_mask
+    # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
+    # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
+    final_mask = (drawn_mask_closed > 0) & content_mask
     variables.drawn_frame[final_mask] = variables.img[final_mask]
-
+    
     # Écrire plusieurs frames finales SANS la main pour montrer le dessin terminé
     # Cela assure que la main disparaît et que le résultat complet est visible pendant un temps suffisant
     # Écrire 10 frames donne environ 0.33 secondes à 30fps ou 0.2 secondes à 50fps
