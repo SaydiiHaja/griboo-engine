@@ -50,7 +50,7 @@ def analyze_polygon_connectivity(points):
         pen_up_count = 0
     
     is_connected = pen_up_count == 0
-    segment_count = pen_up_count + 1 if pen_up_count > 0 else 1
+    segment_count = pen_up_count + 1  # Each pen_up creates a new segment
     
     if is_connected:
         poly_type = 'connected'

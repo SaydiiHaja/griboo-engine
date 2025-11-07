@@ -14,6 +14,9 @@ import cv2
 import numpy as np
 import math
 
+# Constants for pen_up marker rendering
+PEN_UP_MARKER_SIZE_RATIO = 1.5  # Ratio of marker size to stroke width
+
 
 def scale_shape_config(shape_config, scale_x, scale_y):
     """Scale shape configuration properties for resolution adaptation.
@@ -249,7 +252,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
                     # Add visual markers at pen_up points (optional, can be configured)
                     if shape_config.get('show_pen_up_markers', False):
                         marker_color = shape_config.get('pen_up_marker_color', (200, 200, 200))
-                        marker_size = int(stroke_width * 1.5)
+                        marker_size_ratio = shape_config.get('pen_up_marker_size_ratio', PEN_UP_MARKER_SIZE_RATIO)
+                        marker_size = int(stroke_width * marker_size_ratio)
                         for px, py in pen_up_points:
                             cv2.circle(img, (px, py), marker_size, marker_color, -1, cv2.LINE_AA)
                 else:

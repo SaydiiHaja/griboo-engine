@@ -65,7 +65,9 @@ def test_isolated_polygon():
     assert analysis['type'] == 'isolated', "Type should be 'isolated'"
     assert analysis['total_points'] == 6, "Should have 6 points"
     assert len(analysis['pen_up_indices']) == 2, "Should have 2 pen_up indices"
-    assert analysis['pen_up_indices'] == [1, 3], "Pen_up at indices 1 and 3"
+    # Verify pen_up indices are at expected positions (1 and 3)
+    assert 1 in analysis['pen_up_indices'], "Should have pen_up at index 1"
+    assert 3 in analysis['pen_up_indices'], "Should have pen_up at index 3"
     
     print("✅ Isolated polygon test passed")
     print(f"   Analysis: {analysis['description']}\n")

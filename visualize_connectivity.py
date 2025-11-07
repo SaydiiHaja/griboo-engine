@@ -44,6 +44,8 @@ def analyze_svg_file(svg_path, sampling_rate=10):
     
     if not os.path.exists(svg_path):
         print(f"❌ Error: File not found: {svg_path}")
+        print(f"   Expected path (relative to current directory): {os.path.abspath(svg_path)}")
+        print(f"   Make sure the SVG file exists at the specified location")
         return None
     
     try:

@@ -6,6 +6,20 @@ from pathlib import Path
 from urllib.parse import urlparse, unquote
 import re
 import uuid
+import sys
+import os
+
+# Add parent directory to path to import polygon_connectivity
+parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if parent_dir not in sys.path:
+    sys.path.insert(0, parent_dir)
+
+# Import connectivity analyzer if available
+try:
+    from polygon_connectivity import analyze_polygon_connectivity
+    CONNECTIVITY_ANALYZER_AVAILABLE = True
+except ImportError:
+    CONNECTIVITY_ANALYZER_AVAILABLE = False
 
 # Constants for path extraction
 SUBPATH_DISTANCE_THRESHOLD = 0.01  # Maximum distance to consider segments as connected
@@ -464,17 +478,29 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"  Premier: x={points[0]['x']}, y={points[0]['y']}")
     print(f"  Dernier: x={points[-1]['x']}, y={points[-1]['y']}")
     
-    # Analyze and display connectivity information
-    pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
-    if pen_up_count > 0:
-        segment_count = pen_up_count + 1
-        print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
-        print(f"     - Nombre de segments: {segment_count}")
-        print(f"     - Marqueurs pen_up: {pen_up_count}")
-        print(f"     💡 Cette forme contient plusieurs tracés séparés")
+    # Analyze and display connectivity information using the analyzer module
+    if CONNECTIVITY_ANALYZER_AVAILABLE:
+        analysis = analyze_polygon_connectivity(points)
+        if not analysis['is_connected']:
+            print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
+            print(f"     - Nombre de segments: {analysis['segment_count']}")
+            print(f"     - Marqueurs pen_up: {analysis['pen_up_count']}")
+            print(f"     💡 Cette forme contient plusieurs tracés séparés")
+        else:
+            print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
+            print(f"     💡 Cette forme peut être remplie ou fermée")
     else:
-        print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
-        print(f"     💡 Cette forme peut être remplie ou fermée")
+        # Fallback to simple detection if analyzer not available
+        pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
+        if pen_up_count > 0:
+            segment_count = pen_up_count + 1
+            print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
+            print(f"     - Nombre de segments: {segment_count}")
+            print(f"     - Marqueurs pen_up: {pen_up_count}")
+            print(f"     💡 Cette forme contient plusieurs tracés séparés")
+        else:
+            print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
+            print(f"     💡 Cette forme peut être remplie ou fermée")
   
     return points
 
@@ -514,16 +540,22 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
 
     output["suggested_shape_config"] = shape_config
     
-    # Analyze connectivity
-    pen_up_count = sum(1 for p in float_points if p.get('pen_up', False))
-    is_connected = pen_up_count == 0
-    segment_count = pen_up_count + 1 if pen_up_count > 0 else 1
-    
-    output["metadata"] = {
-        "num_points": num_points or len(float_points),
-        "reversed": reversed_path,
-        "extracted_colors": colors,
-        "connectivity": {
+    # Analyze connectivity using the analyzer module
+    if CONNECTIVITY_ANALYZER_AVAILABLE:
+        analysis = analyze_polygon_connectivity(float_points)
+        connectivity_metadata = {
+            "is_connected": analysis['is_connected'],
+            "type": analysis['type'],
+            "segment_count": analysis['segment_count'],
+            "pen_up_count": analysis['pen_up_count'],
+            "description": analysis['description']
+        }
+    else:
+        # Fallback to simple analysis if analyzer not available
+        pen_up_count = sum(1 for p in float_points if p.get('pen_up', False))
+        is_connected = pen_up_count == 0
+        segment_count = pen_up_count + 1
+        connectivity_metadata = {
             "is_connected": is_connected,
             "type": "connected" if is_connected else "isolated",
             "segment_count": segment_count,
@@ -531,6 +563,12 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
             "description": "Single continuous path (closed shape, can be filled)" if is_connected 
                           else f"{segment_count} disconnected segments (pen lifts detected)"
         }
+    
+    output["metadata"] = {
+        "num_points": num_points or len(float_points),
+        "reversed": reversed_path,
+        "extracted_colors": colors,
+        "connectivity": connectivity_metadata
     }
     
     # Ajouter le viewBox si disponible
