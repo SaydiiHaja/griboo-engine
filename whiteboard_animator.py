@@ -4241,192 +4241,188 @@ def draw_eraser_zigzag(
     print(f"  ✅ Effacement zigzag terminé: {total_pixels_erased} pixels effacés, {NUM_FINAL_FRAMES} final frames written")
 
 
-
 def draw_path_follow(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0,
-    jitter_amount=PATH_FOLLOW_DEFAULT_JITTER, 
-    speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION, 
+    jitter_amount=PATH_FOLLOW_DEFAULT_JITTER,
+    speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION,
     point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
-    path_config=None
-):
+    path_config=None):
     """
-    Draw animation following path points sequentially with natural hand movement.
-    
-    This implements a point-by-point path following animation where the hand/object 
-    moves from one path point to the next, simulating real hand drawing.
-    
+    Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
+
+    Implémente une animation point par point où la main/objet se déplace d'un point
+    à l'autre, simulant un vrai dessin à la main.
+
     Args:
-        variables: AllVariables object with image data
-        object_mask: Optional mask to limit drawing to specific region
-        skip_rate: Base frame skip rate for animation speed
-        black_pixel_threshold: Threshold for detecting drawn pixels
-        eraser: Eraser image (for eraser mode)
-        eraser_mask_inv: Inverted eraser mask (for eraser mode)
-        eraser_ht, eraser_wd: Eraser dimensions
-        jitter_amount: Amount of random offset for natural hand movement (pixels)
-        speed_variation: Variation in drawing speed (0-1, where 0.2 = 20% variation)
-        point_sampling: Sample every Nth point (1=all points, 2=every other point, etc.)
-        path_config: Optional[Union[dict, list]] with predefined path points
-            (e.g. {"points": [{"x": 12, "y": 30}, ...]} or [{"x": 12, "y": 30}, ...])
+        variables: Objet AllVariables contenant les données d'image
+        object_mask: Masque optionnel pour limiter le dessin à une région spécifique
+        skip_rate: Taux de saut de frames de base pour la vitesse d'animation
+        black_pixel_threshold: Seuil pour détecter les pixels dessinés
+        eraser: Image de la gomme (pour le mode gomme)
+        eraser_mask_inv: Masque inversé de la gomme (pour le mode gomme)
+        eraser_ht, eraser_wd: Dimensions de la gomme
+        jitter_amount: Quantité de décalage aléatoire pour un mouvement naturel (pixels)
+        speed_variation: Variation de la vitesse de dessin (0-1, où 0.2 = 20% de variation)
+        point_sampling: Échantillonner chaque Nième point (1=tous, 2=un sur deux, etc.)
+        path_config: Optional[Union[dict, list]] avec points de tracé prédéfinis
+            (ex: {"points": [{"x": 12, "y": 30}, ...]} ou [{"x": 12, "y": 30}, ...])
     """
-    # Check if we have predefined path points from config
-    pen_up_markers = set()  # Track indices where pen should be lifted (path breaks)
+    # Vérifier si nous avons des points de tracé prédéfinis dans la config
+    pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
     if path_config:
-        # Support both formats: array directly or object with 'points' key
+        # Support des deux formats: tableau directement ou objet avec clé 'points'
         try:
             if isinstance(path_config, list):
-                # Direct array format: [{"x": 1, "y": 2}, ...]
-                print(f"  🎨 Path follow mode: using predefined path points from config (array format)...")
+                # Format tableau direct: [{"x": 1, "y": 2}, ...]
+                print(f"  🎨 Mode suivi de tracé: utilisation des points prédéfinis (format tableau)...")
                 path_points = []
                 for i, p in enumerate(path_config):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
-                    # Check for pen_up marker to detect path breaks
+                    # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
-                print(f"  📍 Using {len(path_points)} predefined path points")
+                print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
-                    print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
+                    print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
             elif isinstance(path_config, dict) and 'points' in path_config:
-                # Object format: {"points": [{"x": 1, "y": 2}, ...]}
-                print(f"  🎨 Path follow mode: using predefined path points from config (object format)...")
+                # Format objet: {"points": [{"x": 1, "y": 2}, ...]}
+                print(f"  🎨 Mode suivi de tracé: utilisation des points prédéfinis (format objet)...")
                 path_points = []
                 for i, p in enumerate(path_config['points']):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
-                    # Check for pen_up marker to detect path breaks
+                    # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
-                print(f"  📍 Using {len(path_points)} predefined path points")
+                print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
-                    print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
+                    print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
             else:
-                # Invalid format, fall through to image extraction
-                print(f"  ⚠️ Invalid path_config format (received {type(path_config).__name__}), falling back to image extraction")
+                # Format invalide, basculer vers l'extraction d'image
+                print(f"  ⚠️ Format path_config invalide (reçu {type(path_config).__name__}), retour à l'extraction d'image")
                 path_config = None
         except (KeyError, TypeError):
-            # Malformed point data (missing 'x' or 'y' keys, or wrong type)
-            print(f"  ⚠️ Malformed path_config data - each point must have 'x' and 'y' coordinates, falling back to image extraction")
+            # Données de point malformées (clés 'x' ou 'y' manquantes, ou mauvais type)
+            print(f"  ⚠️ Données path_config malformées - chaque point doit avoir des coordonnées 'x' et 'y', retour à l'extraction d'image")
             path_config = None
-    
     if not path_config:
-        print(f"  🎨 Path follow mode: extracting path points from image...")
-        pen_up_markers = set()  # No path breaks when extracting from image
+        print(f"  🎨 Mode suivi de tracé: extraction des points depuis l'image...")
+        pen_up_markers = set()  # Pas de ruptures de tracé lors de l'extraction depuis l'image
         from path_extractor import extract_path_points
-        # Extract path points from the drawing
+        # Extraire les points de tracé du dessin
         path_points = extract_path_points(
-            variables.img_thresh, 
-            object_mask, 
+            variables.img_thresh,
+            object_mask,
             sampling_rate=point_sampling
         )
-        
+
         if len(path_points) == 0:
-            print("  ⚠️ No path points found")
+            print("  ⚠️ Aucun point de tracé trouvé")
             return
-        
-        print(f"  📍 Found {len(path_points)} path points to follow")
-    
-    
-    # Initialize animation data if JSON export is enabled
+
+        print(f"  📍 {len(path_points)} points de tracé trouvés à suivre")
+
+    # Initialiser les données d'animation si l'export JSON est activé
     if variables.export_json:
         variables.animation_data = {
             "drawing_sequence": [],
             "frames_written": [],
             "path_points": [[int(p[0]), int(p[1])] for p in path_points]
         }
-  
-   
-    # For each path point, draw progressively and move hand
+
+    # Pour chaque point de tracé, dessiner progressivement et déplacer la main
     counter = 0
-    drawn_points = set()  # Track which points we've already drawn
-    prev_point = None  # Track previous point for line drawing
-    
-    # Reuse a single line mask buffer for efficiency (avoid repeated allocation)
-    # Note: We use full image size rather than bounding boxes for simplicity and
-    # because line_mask.fill(0) is very fast (O(n) memset) and the mask is reused
+    drawn_points = set()  # Suivre les points déjà dessinés
+    prev_point = None  # Suivre le point précédent pour le dessin de ligne
+
+    # Réutiliser un seul buffer de masque de ligne pour l'efficacité (éviter les allocations répétées)
+    # Note: On utilise la taille complète de l'image plutôt que des boîtes englobantes pour la simplicité
+    # et parce que line_mask.fill(0) est très rapide (O(n) memset) et le masque est réutilisé
     line_mask = np.zeros_like(variables.img_thresh)
-    
+
     for idx, (px, py) in enumerate(path_points):
-        # Skip if already drawn
+        # Ignorer si déjà dessiné
         if (px, py) in drawn_points:
             continue
-        
-        # CORRECTION: Only lift pen if this is the first point or prev_point is None
-        # Don't check pen_up_markers here - we want to draw the line TO the pen_up point
+
+        # Lever le crayon seulement si c'est le premier point
         should_lift_pen = (prev_point is None)
-        
-        # Draw continuous line from previous point to current point (not dotted)
-        # But only if pen was not lifted (no path break)
+
+        # Dessiner une ligne continue du point précédent au point actuel
+        # Toujours dessiner si on a un point précédent (crayon posé)
         if prev_point is not None and not should_lift_pen:
-            # Draw a line between previous point and current point using cv2.line
-            # This creates smooth continuous lines instead of dotted points
+            # Dessiner une ligne entre le point précédent et le point actuel avec cv2.line
+            # Cela crée des lignes continues lisses au lieu de points en pointillés
             prev_px, prev_py = prev_point
-            
-            # Clear and reuse the line mask buffer
+
+            # Nettoyer et réutiliser le buffer de masque de ligne
             line_mask.fill(0)
             cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
-            
-            # Find all pixels along the line and filter by content using vectorized operations
+
+            # Trouver tous les pixels le long de la ligne et filtrer par contenu avec opérations vectorisées
             line_pixels_y, line_pixels_x = np.where(line_mask > 0)
-            
-            # Create masks for bounds checking and content detection (vectorized)
-            in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) & 
-                        (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
-            
-            # Get valid coordinates
+
+            # Créer des masques pour vérification des limites et détection du contenu (vectorisé)
+            in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) &
+                         (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
+
+            # Obtenir les coordonnées valides
             valid_y = line_pixels_y[in_bounds]
             valid_x = line_pixels_x[in_bounds]
-            
-            # Check which pixels are part of the drawing (vectorized)
+
+            # Vérifier quels pixels font partie du dessin (vectorisé)
             is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
-            
-            # Draw all valid content pixels (vectorized copy)
+
+            # Dessiner tous les pixels de contenu valides (copie vectorisée)
             content_y = valid_y[is_content]
             content_x = valid_x[is_content]
             variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
-            
-            # Update drawn points set
+
+            # Mettre à jour l'ensemble des points dessinés
             for ly, lx in zip(content_y, content_x):
                 drawn_points.add((lx, ly))
         else:
-            # For the first point, draw a small circle around it (vectorized)
-            y_range = np.arange(max(0, py - PATH_FOLLOW_DRAW_RADIUS), 
-                               min(variables.resize_ht, py + PATH_FOLLOW_DRAW_RADIUS + 1))
-            x_range = np.arange(max(0, px - PATH_FOLLOW_DRAW_RADIUS), 
-                               min(variables.resize_wd, px + PATH_FOLLOW_DRAW_RADIUS + 1))
-            
-            # Create coordinate grids
+            # Pour le premier point, dessiner un petit cercle autour (vectorisé)
+            y_range = np.arange(max(0, py - PATH_FOLLOW_DRAW_RADIUS),
+                                min(variables.resize_ht, py + PATH_FOLLOW_DRAW_RADIUS + 1))
+            x_range = np.arange(max(0, px - PATH_FOLLOW_DRAW_RADIUS),
+                                min(variables.resize_wd, px + PATH_FOLLOW_DRAW_RADIUS + 1))
+
+            # Créer des grilles de coordonnées
             yy, xx = np.meshgrid(y_range, x_range, indexing='ij')
-            
-            # Check which pixels are content
+
+            # Vérifier quels pixels sont du contenu
             is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
-            
-            # Draw content pixels
+
+            # Dessiner les pixels de contenu
             content_y = yy[is_content]
             content_x = xx[is_content]
             variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
-            
-            # Update drawn points
+
+            # Mettre à jour les points dessinés
             for ly, lx in zip(content_y, content_x):
                 drawn_points.add((lx, ly))
-        
-        # CORRECTION: Lift pen AFTER drawing this point (not before)
-        # This ensures the line TO this point is drawn, then we lift for the next segment
+
+        # Mettre à jour prev_point pour continuer le dessin
+        prev_point = (px, py)
+        drawn_points.add((px, py))
+        # Vérifier si on doit lever le crayon APRÈS ce point
+        # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
-            prev_point = None  # Lift pen - next point starts a new segment
-        else:
-            prev_point = (px, py)  # Continue from this point
-        
-        # Add natural hand jitter
+            # Le crayon sera levé - le prochain segment commencera de zéro
+            prev_point = None
+
+        # Ajouter un tremblement naturel de la main
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
         jitter_y = (np.random.random() - 0.5) * 2 * jitter_amount
         hand_coord_x = int(px + jitter_x)
         hand_coord_y = int(py + jitter_y)
-        
-        # Clamp to image bounds
+
+        # Limiter aux bords de l'image
         hand_coord_x = max(0, min(hand_coord_x, variables.resize_wd - 1))
         hand_coord_y = max(0, min(hand_coord_y, variables.resize_ht - 1))
-        
-        # Draw hand on frame
+
+        # Dessiner la main sur la frame
         drawn_frame_with_hand = draw_hand_on_img(
             variables.drawn_frame.copy(),
             variables.hand,
@@ -4438,18 +4434,18 @@ def draw_path_follow(
             variables.resize_ht,
             variables.resize_wd,
         )
-        
+
         counter += 1
-        
-        # Vary speed naturally but with reduced skip rate for more realistic hand movement
+
+        # Varier la vitesse naturellement mais avec un taux de saut réduit pour un mouvement plus réaliste
         speed_factor = 1.0 + (np.random.random() - 0.5) * 2 * speed_variation
-        # Reduce skip_rate effect by dividing by 2 for smoother animation (more frames)
+        # Réduire l'effet de skip_rate en divisant par 2 pour une animation plus fluide (plus de frames)
         base_skip_rate = max(1, skip_rate // 2)
         adjusted_skip_rate = max(1, int(base_skip_rate * speed_factor))
-        
-        # Write frame based on adjusted skip rate
+
+        # Écrire la frame selon le taux de saut ajusté
         if counter % adjusted_skip_rate == 0 or idx == len(path_points) - 1:
-            # Apply watermark if specified
+            # Appliquer le filigrane si spécifié
             if variables.watermark_path:
                 drawn_frame_with_hand = apply_watermark(
                     drawn_frame_with_hand,
@@ -4458,16 +4454,16 @@ def draw_path_follow(
                     variables.watermark_opacity,
                     variables.watermark_scale
                 )
-            
+
             variables.video_object.write(drawn_frame_with_hand)
             variables.frames_written += 1
-            
-            # Capture animation data if JSON export is enabled
+
+            # Capturer les données d'animation si l'export JSON est activé
             if variables.export_json:
                 frame_data = {
                     "frame_number": len(variables.animation_data["frames_written"]),
                     "path_point_index": int(idx),
-                    "path_point": {"x": int(px), "y": int(py)},
+                    "path_point": {"x": int(px + 20), "y": int(py + z)},
                     "hand_position": {
                         "x": int(hand_coord_x),
                         "y": int(hand_coord_y),
@@ -4477,39 +4473,38 @@ def draw_path_follow(
                     "points_remaining": int(len(path_points) - idx - 1)
                 }
                 variables.animation_data["frames_written"].append(frame_data)
-        
-        # Progress indicator
+
+        # Indicateur de progression
         if idx > 0 and idx % PATH_FOLLOW_PROGRESS_INTERVAL == 0:
             progress = (idx / len(path_points)) * 100
-            print(f"  Path follow: {progress:.1f}% ({idx}/{len(path_points)} points)")
-    
-    # After drawing all points, overlay the complete colored image
-    # Only overlay in regions that were actually drawn (to avoid pen_up artifacts)
-    # Create a mask from the drawn points with some dilation to ensure complete coverage
+            print(f"  Suivi de tracé: {progress:.1f}% ({idx}/{len(path_points)} points)")
+
+    # Après avoir dessiné tous les points, superposer l'image couleur complète
+    # Superposer uniquement dans les régions qui ont été effectivement dessinées (pour éviter les artefacts de 'crayon levé')
+    # Créer un masque à partir des points dessinés avec une certaine dilatation pour assurer une couverture complète
     drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
     for lx, ly in drawn_points:
         if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
             drawn_mask[ly, lx] = 255
-    
-    # Dilate the mask to cover the full width of drawn strokes and nearby pixels
-    # This ensures the entire drawn area is colored, not just the center line
+    # Dilater le masque pour couvrir toute la largeur des traits dessinés et les pixels proches
+    # Cela garantit que toute la zone dessinée est colorée, pas seulement la ligne centrale
     kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
-    
-    # Create content mask: pixels that are non-white in original image
+
+    # Créer un masque de contenu: pixels non-blancs dans l'image originale
     content_mask = np.any(variables.img < 255, axis=2)
-    
-    # Only copy pixels that are BOTH in the drawn area AND have content
+
+    # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée ET qui ont du contenu
     final_mask = (drawn_mask_dilated > 0) & content_mask
     variables.drawn_frame[final_mask] = variables.img[final_mask]
-    
-    # Write multiple final frames WITHOUT hand to show completed drawing
-    # This ensures the hand disappears and the complete result is visible for sufficient time
-    # Writing 10 frames provides approximately 0.33 seconds at 30fps or 0.2 seconds at 50fps
+
+    # Écrire plusieurs frames finales SANS la main pour montrer le dessin terminé
+    # Cela assure que la main disparaît et que le résultat complet est visible pendant un temps suffisant
+    # Écrire 10 frames donne environ 0.33 secondes à 30fps ou 0.2 secondes à 50fps
     final_frame_without_hand = variables.drawn_frame.copy()
-    
-    # Apply watermark if specified
+
+    # Appliquer le filigrane si spécifié
     if variables.watermark_path:
         final_frame_without_hand = apply_watermark(
             final_frame_without_hand,
@@ -4518,14 +4513,12 @@ def draw_path_follow(
             variables.watermark_opacity,
             variables.watermark_scale
         )
-    
-    # Write multiple final frames to ensure completion is visible
-    NUM_FINAL_FRAMES = 10  # Hold final result for ~0.33s at 30fps
+    # Écrire plusieurs frames finales pour garantir que la complétion est visible
+    NUM_FINAL_FRAMES = 10  # Maintenir le résultat final pendant ~0.33s à 30fps
     for _ in range(NUM_FINAL_FRAMES):
         variables.video_object.write(final_frame_without_hand)
         variables.frames_written += 1
-    
-    print(f"  ✅ Path follow complete: {len(path_points)} points traced, {NUM_FINAL_FRAMES} final frames written")
+    print(f"  ✅ Suivi de tracé complet: {len(path_points)} points tracés, {NUM_FINAL_FRAMES} frames finales écrites")
 
 def draw_path_follow_then_color(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
@@ -5447,6 +5440,7 @@ def draw_layered_whiteboard_animations(
                             'shape': 'polygon',
                             'points': points
                         }
+                        print(points)
                         # Only set defaults if not already present in shape_config
                         if 'color' not in shape_config:
                             polygon_config['color'] = '#000000'
@@ -6018,6 +6012,7 @@ def draw_layered_whiteboard_animations(
                                 transformed_points.append(transformed_point)
                             # Maintain the dict structure with 'points' key
                             path_config = {'points': transformed_points}
+                            
                     
                     draw_masked_object(
                         variables=layer_vars,
