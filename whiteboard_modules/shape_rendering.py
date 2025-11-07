@@ -224,12 +224,16 @@ def render_shape_to_image(shape_config, target_width, target_height):
                     # Split into segments at pen_up markers
                     segments = []
                     current_segment = []
+                    pen_up_points = []  # Track pen_up locations for visual markers
+                    
                     for p in points:
                         point_coords = scale_point(p)
                         
                         if p.get('pen_up', False):
                             if current_segment:
                                 segments.append(current_segment)
+                            # Mark this as a pen_up location
+                            pen_up_points.append(point_coords)
                             current_segment = [point_coords]
                         else:
                             current_segment.append(point_coords)
@@ -241,6 +245,13 @@ def render_shape_to_image(shape_config, target_width, target_height):
                     for segment in segments:
                         if len(segment) > 1:
                             draw_smooth_polygon(segment, False)
+                    
+                    # Add visual markers at pen_up points (optional, can be configured)
+                    if shape_config.get('show_pen_up_markers', False):
+                        marker_color = shape_config.get('pen_up_marker_color', (200, 200, 200))
+                        marker_size = int(stroke_width * 1.5)
+                        for px, py in pen_up_points:
+                            cv2.circle(img, (px, py), marker_size, marker_color, -1, cv2.LINE_AA)
                 else:
                     points_list = [scale_point(p) for p in points]
                     draw_smooth_polygon(points_list, True)

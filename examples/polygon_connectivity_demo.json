@@ -1,0 +1,128 @@
+{
+  "_comment": "Example: SVG Polygon Connectivity Detection Demo",
+  "_description": "This example demonstrates the connectivity detection feature for SVG polygons, showing both connected and isolated shapes",
+  
+  "output_file": "connectivity_demo.mp4",
+  "fps": 30,
+  "resolution": [1920, 1080],
+  "background_color": [255, 255, 255],
+  
+  "slides": [
+    {
+      "index": 0,
+      "duration": 8,
+      "layers": [
+        {
+          "type": "shape",
+          "comment": "Connected polygon - single continuous rectangle",
+          "shape_config": {
+            "shape": "polygon",
+            "points": [
+              {"x": 100, "y": 100},
+              {"x": 400, "y": 100},
+              {"x": 400, "y": 300},
+              {"x": 100, "y": 300}
+            ],
+            "color": [0, 120, 255],
+            "stroke_width": 4,
+            "fill_color": [200, 230, 255]
+          },
+          "mode": "draw",
+          "skip_rate": 3,
+          "z_index": 1
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Forme Connectée\n(Polygon fermé)",
+            "position": {"x": 250, "y": 380},
+            "font_size": 32,
+            "color": [50, 50, 50],
+            "align": "center"
+          },
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 10,
+      "layers": [
+        {
+          "type": "shape",
+          "comment": "Isolated polygon - multiple disconnected segments (letter F)",
+          "shape_config": {
+            "shape": "polygon",
+            "points": [
+              {"x": 600, "y": 100},
+              {"x": 800, "y": 100, "pen_up": true},
+              {"x": 600, "y": 100},
+              {"x": 600, "y": 300, "pen_up": true},
+              {"x": 600, "y": 180},
+              {"x": 750, "y": 180}
+            ],
+            "color": [255, 100, 0],
+            "stroke_width": 8,
+            "show_pen_up_markers": false
+          },
+          "mode": "path_follow",
+          "skip_rate": 2,
+          "z_index": 1
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Forme Isolée\n(3 segments déconnectés)",
+            "position": {"x": 700, "y": 380},
+            "font_size": 32,
+            "color": [50, 50, 50],
+            "align": "center"
+          },
+          "mode": "static"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "duration": 10,
+      "comment": "Example with SVG file - will show connectivity info during extraction",
+      "layers": [
+        {
+          "type": "shape",
+          "comment": "SVG polygon from file - connectivity auto-detected",
+          "svg_path": "doodle/fl.svg",
+          "position": {"x": 960, "y": 540},
+          "mode": "path_follow",
+          "skip_rate": 5,
+          "z_index": 1,
+          "comment_note": "When this SVG is processed, the system will display: '🔗 Type de forme: ISOLÉE (segments déconnectés)' with segment count"
+        },
+        {
+          "type": "text",
+          "text_config": {
+            "text": "SVG avec détection automatique\nde la connectivité",
+            "position": {"x": 960, "y": 950},
+            "font_size": 36,
+            "color": [50, 50, 50],
+            "align": "center"
+          },
+          "mode": "static"
+        }
+      ]
+    }
+  ],
+  
+  "hand": {
+    "enabled": true,
+    "image_path": "data/hand2.png",
+    "size_multiplier": 1.0
+  },
+  
+  "notes": {
+    "connectivity_detection": "This demo shows how the system detects and handles connected vs isolated polygons",
+    "connected_example": "Slide 0 shows a connected rectangle - single continuous path that can be filled",
+    "isolated_example": "Slide 1 shows an isolated polygon with pen_up markers creating 3 separate segments",
+    "svg_example": "Slide 2 loads an SVG and automatically detects its connectivity during extraction",
+    "usage": "Run with: python whiteboard_animator.py --config examples/polygon_connectivity_demo.json"
+  }
+}

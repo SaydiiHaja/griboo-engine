@@ -55,6 +55,7 @@ Ce guide couvre :
 ## Fonctionnalités
 
 - ✅ Génération de vidéos d'animation de dessin à partir d'images
+- ✅ **🆕 Détection de Connectivité SVG** - Analyse automatique des polygons connectés vs isolés (NOUVEAU! 🔗)
 - ✅ **🆕 Modes d'Animation Multiples** - Draw, Erase, Flood Fill, Coloriage (NOUVEAU!)
 - ✅ **🆕 Mode Flood Fill** - Remplissage progressif par régions connectées (NOUVEAU!)
 - ✅ **🆕 Mode Coloriage 3 Patterns** - Coloriage horizontal, vertical ou diagonal zigzag (NOUVEAU!)
@@ -83,6 +84,37 @@ Ce guide couvre :
 - ✅ Export JSON des données d'animation
 - ✅ Support de plusieurs formats d'image
 - ✅ Animation avec main réaliste
+
+### 🔗 Détection de Connectivité des Polygons SVG (NOUVEAU!)
+
+Le système détecte automatiquement si vos polygons SVG sont **connectés** (forme continue fermée) ou **isolés** (segments déconnectés):
+
+**Fonctionnalités:**
+- 🔍 **Détection automatique** - Analyse lors de l'extraction de points SVG
+- 📊 **Rapport détaillé** - Affichage du nombre de segments et marqueurs pen_up
+- 💾 **Métadonnées JSON** - Export avec informations de connectivité
+- 🎨 **Rendu adapté** - Segments isolés dessinés séparément, sans lignes fantômes
+- 📈 **Outil d'analyse** - Utilitaire visuel pour comparer plusieurs SVG
+
+**Formes Connectées:**
+- ✅ Un seul segment continu
+- ✅ Peuvent être remplies/fermées
+- ✅ Idéal pour: logos, icônes, formes géométriques
+
+**Formes Isolées:**
+- ✅ Plusieurs segments déconnectés
+- ✅ Marqueurs `pen_up` détectés
+- ✅ Idéal pour: calligraphie, dessins complexes, lettrages
+
+```bash
+# Analyser un fichier SVG
+python visualize_connectivity.py doodle/fl.svg
+
+# Comparer plusieurs SVG
+python visualize_connectivity.py doodle/*.svg
+```
+
+**Documentation complète:** Voir [docs/POLYGON_CONNECTIVITY_GUIDE.md](docs/POLYGON_CONNECTIVITY_GUIDE.md)
 
 ### 🎨 Modes d'Animation Multiples (NOUVEAU!)
 
