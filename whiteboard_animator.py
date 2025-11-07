@@ -4576,17 +4576,10 @@ def draw_path_follow(
     kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
     
-    # DEBUG: Compter les composants avant fermeture
-    num_before_close = cv2.connectedComponents(drawn_mask_dilated)[0] - 1
-    
     # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
     # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
     close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
     drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
-    
-    # DEBUG: Compter les composants après fermeture
-    num_after_close = cv2.connectedComponents(drawn_mask_closed)[0] - 1
-    print(f"  🔍 Debug pen_up: composants AVANT fermeture={num_before_close}, APRÈS={num_after_close}, gaps éliminés={num_before_close - num_after_close}")
 
     # Créer un masque de contenu: pixels non-blancs dans l'image originale
     content_mask = np.any(variables.img < 255, axis=2)
