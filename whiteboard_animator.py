@@ -928,8 +928,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
     if shape_type == 'circle':
         radius = int(size)
         if fill_color:
-            cv2.circle(img, (x, y), radius, fill_color, -1)
-        cv2.circle(img, (x, y), radius, color, stroke_width)
+            cv2.circle(img, (x, y), radius, fill_color, -1, cv2.LINE_AA)
+        cv2.circle(img, (x, y), radius, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'rectangle':
         width = shape_config.get('width', size)
@@ -939,8 +939,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
         x2 = int(x + width // 2)
         y2 = int(y + height // 2)
         if fill_color:
-            cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1)
-        cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width)
+            cv2.rectangle(img, (x1, y1), (x2, y2), fill_color, -1, cv2.LINE_AA)
+        cv2.rectangle(img, (x1, y1), (x2, y2), color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'triangle':
         # Equilateral triangle
@@ -953,8 +953,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
         ], np.int32)
         pts = pts.reshape((-1, 1, 2))
         if fill_color:
-            cv2.fillPoly(img, [pts], fill_color)
-        cv2.polylines(img, [pts], True, color, stroke_width)
+            cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+        cv2.polylines(img, [pts], True, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'polygon':
         points = shape_config.get('points', [])
@@ -984,22 +984,22 @@ def render_shape_to_image(shape_config, target_width, target_height):
                         pts = np.array(segment, np.int32)
                         pts = pts.reshape((-1, 1, 2))
                         if fill_color:
-                            cv2.fillPoly(img, [pts], fill_color)
-                        cv2.polylines(img, [pts], False, color, stroke_width)  # False = don't close path
+                            cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+                        cv2.polylines(img, [pts], False, color, stroke_width, cv2.LINE_AA)  # False = don't close path
             else:
                 # Already in 2D array format - single continuous polygon
                 pts = np.array(points, np.int32)
                 pts = pts.reshape((-1, 1, 2))
                 if fill_color:
-                    cv2.fillPoly(img, [pts], fill_color)
-                cv2.polylines(img, [pts], True, color, stroke_width)
+                    cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
+                cv2.polylines(img, [pts], True, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'line':
         start = shape_config.get('start', [x - size, y])
         end = shape_config.get('end', [x + size, y])
         pt1 = (int(start[0]), int(start[1]))
         pt2 = (int(end[0]), int(end[1]))
-        cv2.line(img, pt1, pt2, color, stroke_width)
+        cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
     elif shape_type == 'arrow':
         start = shape_config.get('start', [x - size, y])
@@ -1026,12 +1026,12 @@ def render_shape_to_image(shape_config, target_width, target_height):
         if fill_color:
             arrow_pts = np.array([pt2, p1, p2], np.int32)
             arrow_pts = arrow_pts.reshape((-1, 1, 2))
-            cv2.fillPoly(img, [arrow_pts], fill_color)
-        cv2.line(img, pt2, p1, color, stroke_width)
-        cv2.line(img, pt2, p2, color, stroke_width)
+            cv2.fillPoly(img, [arrow_pts], fill_color, cv2.LINE_AA)
+        cv2.line(img, pt2, p1, color, stroke_width, cv2.LINE_AA)
+        cv2.line(img, pt2, p2, color, stroke_width, cv2.LINE_AA)
         
         # Draw main line (shaft) AFTER head
-        cv2.line(img, pt1, pt2, color, stroke_width)
+        cv2.line(img, pt1, pt2, color, stroke_width, cv2.LINE_AA)
     
     return img
 
@@ -1091,7 +1091,7 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
     pt_current = (int(current_x), int(current_y))
     
     # Draw the shaft from start to current position
-    cv2.line(result, pt1, pt_current, color, stroke_width)
+    cv2.line(result, pt1, pt_current, color, stroke_width, cv2.LINE_AA)
     
     # If we're at least 80% complete, start drawing the arrow head
     if progress >= 0.8:
@@ -1122,10 +1122,10 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
                 int(pt2[0] + (1 - line_progress) * (pt2[0] - p1[0])),
                 int(pt2[1] + (1 - line_progress) * (pt2[1] - p1[1]))
             )
-            cv2.line(result, pt2, p1_partial, color, stroke_width)
+            cv2.line(result, pt2, p1_partial, color, stroke_width, cv2.LINE_AA)
         else:
             # First line fully drawn
-            cv2.line(result, pt2, p1, color, stroke_width)
+            cv2.line(result, pt2, p1, color, stroke_width, cv2.LINE_AA)
             
             # Draw second line of arrow head
             line_progress = (head_progress - 0.5) / 0.5
@@ -1133,13 +1133,13 @@ def draw_arrow_progressive(canvas, arrow_config, progress, target_width, target_
                 int(pt2[0] + (1 - line_progress) * (pt2[0] - p2[0])),
                 int(pt2[1] + (1 - line_progress) * (pt2[1] - p2[1]))
             )
-            cv2.line(result, pt2, p2_partial, color, stroke_width)
+            cv2.line(result, pt2, p2_partial, color, stroke_width, cv2.LINE_AA)
             
             # Fill arrow head if fill color is specified and lines are complete
             if fill_color and line_progress >= 1.0:
                 arrow_pts = np.array([pt2, p1, p2], np.int32)
                 arrow_pts = arrow_pts.reshape((-1, 1, 2))
-                cv2.fillPoly(result, [arrow_pts], fill_color)
+                cv2.fillPoly(result, [arrow_pts], fill_color, cv2.LINE_AA)
     
     return result
 
@@ -1448,14 +1448,14 @@ def draw_svg_path_handwriting(
             
             # Draw line on the canvas
             if mode == 'eraser':
-                cv2.line(variables.drawn_frame, pt1, pt2, (255, 255, 255), 2)
+                cv2.line(variables.drawn_frame, pt1, pt2, (255, 255, 255), 2, cv2.LINE_AA)
             else:
                 # Get color from original image at this location
                 try:
                     color = variables.img[pt1[1], pt1[0]].tolist()
                 except:
                     color = [0, 0, 0]
-                cv2.line(variables.drawn_frame, pt1, pt2, color, 2)
+                cv2.line(variables.drawn_frame, pt1, pt2, color, 2, cv2.LINE_AA)
             
             # Hand position at current point
             hand_coord_x, hand_coord_y = pt2
@@ -1539,7 +1539,7 @@ def euc_dist(arr1, point):
 def preprocess_image(img, variables):
     """Redimensionne, convertit en niveaux de gris et seuille l'image source."""
     img_ht, img_wd = img.shape[0], img.shape[1]
-    img = cv2.resize(img, (variables.resize_wd, variables.resize_ht))
+    img = cv2.resize(img, (variables.resize_wd, variables.resize_ht), interpolation=cv2.INTER_LANCZOS4)
     img_gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
     # Égalisation de l'histogramme de couleur (CLAHE) - cl1 n'est pas utilisé directement plus tard
@@ -1820,7 +1820,7 @@ def apply_camera_transform(frame, camera_config, frame_width, frame_height, came
     if cropped.shape[:2] == (frame_height, frame_width):
         return cropped
     
-    zoomed = cv2.resize(cropped, (frame_width, frame_height), interpolation=cv2.INTER_LINEAR)
+    zoomed = cv2.resize(cropped, (frame_width, frame_height), interpolation=cv2.INTER_LANCZOS4)
     
     return zoomed
 
@@ -2287,7 +2287,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         h, w = frame.shape[:2]
         scale = 0.5 + 0.5 * progress  # Start at 50% size
         new_h, new_w = int(h * scale), int(w * scale)
-        resized = cv2.resize(frame, (new_w, new_h))
+        resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
         
         result = np.ones_like(frame) * 255
         y_offset = (h - new_h) // 2
@@ -2359,7 +2359,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         scale = 0.1 + 0.9 * progress  # Start at 10% size
         new_h, new_w = int(h * scale), int(w * scale)
         if new_h > 0 and new_w > 0:
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2457,7 +2457,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         
         # Create circular mask
         mask = np.zeros((h, w), dtype=np.uint8)
-        cv2.circle(mask, center, radius, 255, -1)
+        cv2.circle(mask, center, radius, 255, -1, cv2.LINE_AA)
         mask_3ch = cv2.merge([mask, mask, mask])
         
         # Apply mask
@@ -2475,7 +2475,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         # Create circular mask
         mask = np.zeros((h, w), dtype=np.uint8)
         if radius > 0:
-            cv2.circle(mask, center, radius, 255, -1)
+            cv2.circle(mask, center, radius, 255, -1, cv2.LINE_AA)
         mask_3ch = cv2.merge([mask, mask, mask])
         
         # Apply mask
@@ -2504,7 +2504,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         new_h, new_w = int(h * scale), int(w * scale)
         
         if new_h > 0 and new_w > 0:
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2536,7 +2536,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         new_h = max(1, int(h * scale_y))
         
         if new_h > 0:
-            resized = cv2.resize(frame, (w, new_h))
+            resized = cv2.resize(frame, (w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             result[y_offset:y_offset+new_h, :] = resized
@@ -2551,7 +2551,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         new_w = max(1, int(w * scale_x))
         
         if new_w > 0:
-            resized = cv2.resize(frame, (new_w, h))
+            resized = cv2.resize(frame, (new_w, h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             x_offset = (w - new_w) // 2
             result[:, x_offset:x_offset+new_w] = resized
@@ -2571,7 +2571,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         new_h, new_w = int(h * scale), int(w * scale)
         
         if new_h > 0 and new_w > 0:
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2608,7 +2608,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         new_h, new_w = int(h * scale), int(w * scale)
         
         if new_h > 0 and new_w > 0 and scale <= 2.0:  # Limit max scale
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2727,7 +2727,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         h, w = frame.shape[:2]
         scale = 1.0 + 0.5 * progress  # Grow to 150% size
         new_h, new_w = int(h * scale), int(w * scale)
-        resized = cv2.resize(frame, (new_w, new_h))
+        resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
         
         result = np.ones_like(frame) * 255
         y_offset = (h - new_h) // 2
@@ -2751,7 +2751,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         new_h, new_w = int(h * scale), int(w * scale)
         
         if new_h > 0 and new_w > 0:
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2784,7 +2784,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         new_h = max(1, int(h * scale_y))
         
         if new_h > 0:
-            resized = cv2.resize(frame, (w, new_h))
+            resized = cv2.resize(frame, (w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             result[y_offset:y_offset+new_h, :] = resized
@@ -2798,7 +2798,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         new_w = max(1, int(w * scale_x))
         
         if new_w > 0:
-            resized = cv2.resize(frame, (new_w, h))
+            resized = cv2.resize(frame, (new_w, h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             x_offset = (w - new_w) // 2
             result[:, x_offset:x_offset+new_w] = resized
@@ -2812,7 +2812,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         new_h, new_w = int(h * scale), int(w * scale)
         
         if new_h > 0 and new_w > 0:
-            resized = cv2.resize(frame, (new_w, new_h))
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
             result = np.ones_like(frame) * 255
             y_offset = (h - new_h) // 2
             x_offset = (w - new_w) // 2
@@ -2848,7 +2848,7 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
         if scale > 0 and scale <= 2.0:
             new_h, new_w = int(h * scale), int(w * scale)
             if new_h > 0 and new_w > 0:
-                resized = cv2.resize(frame, (new_w, new_h))
+                resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
                 result = np.ones_like(frame) * 255
                 y_offset = (h - new_h) // 2
                 x_offset = (w - new_w) // 2
@@ -3177,7 +3177,7 @@ def draw_path_progressive(frame, path_config, progress, color=(0, 0, 0), thickne
     
     # Draw lines between consecutive points
     for i in range(len(points) - 1):
-        cv2.line(result, points[i], points[i + 1], color, thickness)
+        cv2.line(result, points[i], points[i + 1], color, thickness, cv2.LINE_AA)
     
     return result
 
@@ -4527,14 +4527,14 @@ def draw_path_follow(
                 # Dessiner une ligne entre les deux points dans le masque
                 prev_px, prev_py = prev_point
                 # Créer une ligne épaisse dans le masque (épaisseur = reveal_radius * 2)
-                cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2)
+                cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
                 # Dessiner un trait NOIR sur la frame pendant le tracé
-                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2)
+                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
-                cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
+                cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
                 # Dessiner un cercle NOIR sur la frame pendant le tracé
-                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1)
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
             
             # Marquer ce point comme traité
             drawn_points.add((px, py))
@@ -4548,7 +4548,7 @@ def draw_path_follow(
 
                 # Nettoyer et réutiliser le buffer de masque de ligne
                 line_mask.fill(0)
-                cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
+                cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2, lineType=cv2.LINE_AA)
 
                 # Trouver tous les pixels le long de la ligne
                 line_pixels_y, line_pixels_x = np.where(line_mask > 0)
@@ -5838,7 +5838,7 @@ def draw_layered_whiteboard_animations(
             if layer_type not in ['text', 'shape', 'arrow'] and (combined_scale_x != 1.0 or combined_scale_y != 1.0):
                 new_width = int(layer_img_original.shape[1] * combined_scale_x)
                 new_height = int(layer_img_original.shape[0] * combined_scale_y)
-                layer_img_original = cv2.resize(layer_img_original, (new_width, new_height))
+                layer_img_original = cv2.resize(layer_img_original, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             
             # Obtenir position et opacité avec adaptation proportionnelle
             position_raw = layer.get('position', {'x': 0, 'y': 0})
@@ -6772,7 +6772,7 @@ def apply_watermark(frame, watermark_path, position='bottom-right', opacity=0.5,
         frame_height, frame_width = frame.shape[:2]
         watermark_width = int(frame_width * scale)
         watermark_height = int(watermark.shape[0] * (watermark_width / watermark.shape[1]))
-        watermark_resized = cv2.resize(watermark, (watermark_width, watermark_height))
+        watermark_resized = cv2.resize(watermark, (watermark_width, watermark_height), interpolation=cv2.INTER_LANCZOS4)
         
         # Handle alpha channel
         if watermark_resized.shape[2] == 4:
@@ -7031,12 +7031,12 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
                 # Redimensionnement explicite demandé
                 new_width = int(explicit_width)
                 new_height = int(explicit_height)
-                layer_img = cv2.resize(layer_img, (new_width, new_height))
+                layer_img = cv2.resize(layer_img, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             elif scale != 1.0:
                 # Utiliser scale si pas de width/height explicite
                 new_width = int(layer_img.shape[1] * scale)
                 new_height = int(layer_img.shape[0] * scale)
-                layer_img = cv2.resize(layer_img, (new_width, new_height))
+                layer_img = cv2.resize(layer_img, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             
             # Calculer les dimensions finales de la couche
             layer_h, layer_w = layer_img.shape[:2]
@@ -7365,13 +7365,13 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                     if len(points) == 2:
                         pt1 = (int(points[0]['x']), int(points[0]['y']))
                         pt2 = (int(points[1]['x']), int(points[1]['y']))
-                        cv2.line(layer_img, pt1, pt2, stroke_color, int(stroke_width))
+                        cv2.line(layer_img, pt1, pt2, stroke_color, int(stroke_width), cv2.LINE_AA)
                     else:
                         # Use quadratic curves for smooth strokes
                         for i in range(len(points) - 1):
                             pt1 = (int(points[i]['x']), int(points[i]['y']))
                             pt2 = (int(points[i+1]['x']), int(points[i+1]['y']))
-                            cv2.line(layer_img, pt1, pt2, stroke_color, int(stroke_width))
+                            cv2.line(layer_img, pt1, pt2, stroke_color, int(stroke_width), cv2.LINE_AA)
                 
             else:
                 # Image layer
@@ -7395,14 +7395,14 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 # Explicit resizing requested
                 new_width = int(explicit_width)
                 new_height = int(explicit_height)
-                layer_img = cv2.resize(layer_img, (new_width, new_height))
+                layer_img = cv2.resize(layer_img, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             else:
                 # Use scale if no explicit width/height
                 scale = layer.get('scale', 1.0)
                 if scale != 1.0 and layer_img is not None:
                     new_width = int(layer_img.shape[1] * scale)
                     new_height = int(layer_img.shape[0] * scale)
-                    layer_img = cv2.resize(layer_img, (new_width, new_height))
+                    layer_img = cv2.resize(layer_img, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             
             # Get final layer dimensions
             layer_h, layer_w = layer_img.shape[:2] if layer_img is not None else (0, 0)
@@ -7716,7 +7716,7 @@ def export_scene_to_video(scene_config, output_path, fps=30, duration=None,
             
             # Ensure frame dimensions match camera dimensions
             if frame.shape[:2] != (camera_height, camera_width):
-                frame = cv2.resize(frame, (camera_width, camera_height))
+                frame = cv2.resize(frame, (camera_width, camera_height), interpolation=cv2.INTER_LANCZOS4)
             
             # Write frame
             video_writer.write(frame)
@@ -8309,7 +8309,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             
             # Créer un masque circulaire
             mask = np.zeros((height, width), dtype=np.uint8)
-            cv2.circle(mask, center, radius, 255, -1)
+            cv2.circle(mask, center, radius, 255, -1, cv2.LINE_AA)
             mask_3ch = cv2.merge([mask, mask, mask])
             
             # Appliquer le masque
@@ -8442,7 +8442,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
                 scale = 1.0 + progress * 2  # Scale from 1.0 to 2.0
                 new_h, new_w = int(height * scale), int(width * scale)
                 if new_h > 0 and new_w > 0:
-                    resized = cv2.resize(frame1, (new_w, new_h))
+                    resized = cv2.resize(frame1, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
                     
                     # Crop center - ensure we don't exceed bounds
                     y_offset = (new_h - height) // 2
@@ -8465,7 +8465,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
                 new_h, new_w = int(height * scale), int(width * scale)
                 
                 if new_h > 0 and new_w > 0:
-                    resized = cv2.resize(frame2, (new_w, new_h))
+                    resized = cv2.resize(frame2, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
                     
                     # Center in canvas
                     frame = np.ones((height, width, 3), dtype=np.uint8) * 255
@@ -8546,7 +8546,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             scale1 = 1.0 + 0.1 * progress
             new_h1, new_w1 = int(height * scale1), int(width * scale1)
             if new_h1 > 0 and new_w1 > 0:
-                resized1 = cv2.resize(frame1, (new_w1, new_h1))
+                resized1 = cv2.resize(frame1, (new_w1, new_h1), interpolation=cv2.INTER_LANCZOS4)
                 y1 = (new_h1 - height) // 2
                 x1 = (new_w1 - width) // 2
                 cropped1 = resized1[y1:y1+height, x1:x1+width]
@@ -8557,7 +8557,7 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             scale2 = 1.1 - 0.1 * progress
             new_h2, new_w2 = int(height * scale2), int(width * scale2)
             if new_h2 > 0 and new_w2 > 0:
-                resized2 = cv2.resize(frame2, (new_w2, new_h2))
+                resized2 = cv2.resize(frame2, (new_w2, new_h2), interpolation=cv2.INTER_LANCZOS4)
                 result2 = np.ones((height, width, 3), dtype=np.uint8) * 255
                 y2 = (height - new_h2) // 2
                 x2 = (width - new_w2) // 2
@@ -8757,7 +8757,7 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
                     print(f"    Ajout d'une pause de {pause_duration}s ({num_pause_frames} frames)")
                     last_frame_np = last_frame.to_ndarray(format='bgr24')
                     if last_frame_np.shape[:2] != (height, width):
-                        last_frame_np = cv2.resize(last_frame_np, (width, height))
+                        last_frame_np = cv2.resize(last_frame_np, (width, height), interpolation=cv2.INTER_LANCZOS4)
                     
                     for _ in range(num_pause_frames):
                         av_frame = av.VideoFrame.from_ndarray(last_frame_np, format='bgr24')
@@ -8776,9 +8776,9 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
                 
                 # Redimensionner les frames si nécessaire pour correspondre à la résolution de sortie
                 if last_frame_np.shape[:2] != (height, width):
-                    last_frame_np = cv2.resize(last_frame_np, (width, height))
+                    last_frame_np = cv2.resize(last_frame_np, (width, height), interpolation=cv2.INTER_LANCZOS4)
                 if first_frame_np.shape[:2] != (height, width):
-                    first_frame_np = cv2.resize(first_frame_np, (width, height))
+                    first_frame_np = cv2.resize(first_frame_np, (width, height), interpolation=cv2.INTER_LANCZOS4)
                 
                 # Générer les frames de transition
                 transition_frames = generate_transition_frames(
@@ -8805,7 +8805,7 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
                 
                 # Redimensionner si nécessaire pour correspondre à la résolution de sortie
                 if frame_np.shape[:2] != (height, width):
-                    frame_np = cv2.resize(frame_np, (width, height))
+                    frame_np = cv2.resize(frame_np, (width, height), interpolation=cv2.INTER_LANCZOS4)
                 
                 av_frame = av.VideoFrame.from_ndarray(frame_np, format='bgr24')
                 # encode() retourne une liste de packets

@@ -170,14 +170,14 @@ def draw_svg_path_handwriting(
             
             # Draw line on the canvas
             if mode == 'eraser':
-                cv2.line(variables.drawn_frame, pt1, pt2, (255, 255, 255), 2)
+                cv2.line(variables.drawn_frame, pt1, pt2, (255, 255, 255), 2, cv2.LINE_AA)
             else:
                 # Get color from original image at this location
                 try:
                     color = variables.img[int(pt1[1]), int(pt1[0])].tolist()
                 except:
                     color = [0, 0, 0]
-                cv2.line(variables.drawn_frame, pt1, pt2, color, 2)
+                cv2.line(variables.drawn_frame, pt1, pt2, color, 2, cv2.LINE_AA)
             
             # Hand position at current point
             hand_coord_x, hand_coord_y = pt2
@@ -419,7 +419,7 @@ def draw_path_follow(
             
             # Clear and reuse the line mask buffer
             line_mask.fill(0)
-            cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
+            cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2, lineType=cv2.LINE_AA)
             
             # Find all pixels along the line and filter by content using vectorized operations
             line_pixels_y, line_pixels_x = np.where(line_mask > 0)
