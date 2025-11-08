@@ -4493,15 +4493,10 @@ def draw_path_follow(
 
     # Mode révélation : créer un masque alpha pour révéler progressivement l'image SVG originale
     reveal_mask = None
-    background_frame = None
     if reveal_mode:
         print(f"  ✨ Mode révélation activé (rayon: {reveal_radius}px)")
-        # Créer un masque alpha initialement opaque (noir = masqué, blanc = révélé)
+        # Créer un masque alpha initialement noir (noir = masqué, blanc = révélé)
         reveal_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-        # Créer une version atténuée de l'image SVG originale pour l'arrière-plan
-        background_frame = (variables.img.astype(np.float32) * 0.3).astype(np.uint8)
-        # Initialiser drawn_frame avec le fond atténué
-        variables.drawn_frame[:, :, :] = background_frame
 
     # Pour chaque point de tracé, dessiner progressivement et déplacer la main
     counter = 0
@@ -4524,23 +4519,22 @@ def draw_path_follow(
         # Lever le crayon seulement si c'est le premier point
         should_lift_pen = (prev_point is None)
 
-        # MODE RÉVÉLATION : Dessiner des cercles dans le masque pour révéler progressivement l'image SVG
+        # MODE RÉVÉLATION : Dessiner des traits noirs pendant le tracé, l'image sera révélée à la fin
         if reveal_mode:
-            # Dessiner un cercle dans le masque de révélation à la position du stylo
-            # On suit le tracé point par point et on révèle uniquement ces zones
+            # Mettre à jour le masque de révélation pour tracer les zones dessinées
+            # On suit le tracé point par point et on enregistre ces zones
             if prev_point is not None and not should_lift_pen:
-                # Dessiner une ligne entre les deux points pour une révélation continue
+                # Dessiner une ligne entre les deux points dans le masque
                 prev_px, prev_py = prev_point
                 # Créer une ligne épaisse dans le masque (épaisseur = reveal_radius * 2)
                 cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2)
+                # Dessiner un trait NOIR sur la frame pendant le tracé
+                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
-            
-            # Révéler uniquement les zones nouvellement démasquées
-            # Copier les pixels de l'image originale là où le masque est blanc (255)
-            mask_indices = reveal_mask > 0
-            variables.drawn_frame[mask_indices] = variables.img[mask_indices]
+                # Dessiner un cercle NOIR sur la frame pendant le tracé
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1)
             
             # Marquer ce point comme traité
             drawn_points.add((px, py))
@@ -4677,7 +4671,8 @@ def draw_path_follow(
 
     # Après avoir dessiné tous les points, finaliser l'image
     if reveal_mode:
-        # Mode révélation : afficher l'image complète à la fin
+        # Mode révélation : afficher l'image SVG originale complète SANS les traits noirs
+        # Remplacer la frame complète par l'image originale colorée
         variables.drawn_frame[:, :, :] = variables.img
     else:
         # Mode classique : superposer l'image couleur complète

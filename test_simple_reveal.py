@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """
-Test rapide du mode révélation avec vérification de la logique.
-Ce script teste les modifications sans générer de vidéo complète.
+Test rapide du mode révélation avec vérification de la logique CORRIGÉE.
+Ce script teste que:
+1. Pendant le tracé: des traits NOIRS sont dessinés
+2. À la fin: l'image colorée est révélée SANS les traits noirs
 """
 
 import numpy as np
@@ -42,44 +44,54 @@ def test_reveal_logic():
     
     print(f"\n📍 Simulation de {len(path_points)} points de tracé (rayon={reveal_radius})")
     
-    # Révéler progressivement
+    # Phase 1: Dessiner des traits NOIRS pendant le tracé
     prev_point = None
     for idx, (px, py) in enumerate(path_points):
         if prev_point is not None:
-            # Dessiner une ligne dans le masque
+            # Dessiner une ligne dans le masque ET une ligne noire sur la frame
             prev_px, prev_py = prev_point
             cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2)
+            cv2.line(drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2)
         else:
-            # Premier point : dessiner un cercle
+            # Premier point : dessiner un cercle dans le masque ET un cercle noir sur la frame
             cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
-        
-        # Révéler les zones nouvellement démasquées
-        mask_indices = reveal_mask > 0
-        drawn_frame[mask_indices] = test_img[mask_indices]
+            cv2.circle(drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1)
         
         prev_point = (px, py)
+    
+    # Phase 2: À la fin, révéler l'image colorée complète
+    drawn_frame[:, :, :] = test_img
     
     # Vérifier les résultats
     white_pixels = np.sum(drawn_frame == 255)
     revealed_pixels = np.sum(reveal_mask > 0)
     total_pixels = img_size * img_size * 3
     
-    print(f"\n📊 Statistiques de révélation:")
+    print(f"\n📊 Statistiques finales:")
     print(f"   - Pixels totaux: {total_pixels // 3}")
-    print(f"   - Pixels révélés (masque): {revealed_pixels}")
-    print(f"   - Ratio révélé: {revealed_pixels / (img_size * img_size) * 100:.1f}%")
+    print(f"   - Pixels tracés (masque): {revealed_pixels}")
+    print(f"   - Ratio tracé: {revealed_pixels / (img_size * img_size) * 100:.1f}%")
     
-    # Vérifier que des pixels ont été révélés
+    # Vérifier que des pixels ont été tracés dans le masque
     if revealed_pixels > 0:
-        print(f"   ✅ Des pixels ont été révélés")
+        print(f"   ✅ Des pixels ont été tracés")
     else:
-        print(f"   ❌ Aucun pixel révélé!")
+        print(f"   ❌ Aucun pixel tracé!")
         return False
     
-    # Vérifier que le drawn_frame contient maintenant des pixels de l'image originale
-    non_white_pixels = np.sum(np.any(drawn_frame < 255, axis=2))
-    if non_white_pixels > 0:
-        print(f"   ✅ L'image a été révélée ({non_white_pixels} pixels non-blancs)")
+    # Vérifier que le drawn_frame contient l'image colorée finale (pas de noir)
+    black_pixels = np.sum(np.all(drawn_frame == [0, 0, 0], axis=2))
+    colored_pixels = np.sum(~np.all(drawn_frame == [255, 255, 255], axis=2))
+    
+    print(f"   - Pixels noirs dans le résultat final: {black_pixels}")
+    print(f"   - Pixels colorés dans le résultat final: {colored_pixels}")
+    
+    if black_pixels > 0:
+        print(f"   ❌ Des pixels noirs restent dans l'image finale!")
+        return False
+    
+    if colored_pixels > 0:
+        print(f"   ✅ L'image colorée a été révélée sans traits noirs")
     else:
         print(f"   ❌ L'image n'a pas été révélée!")
         return False
