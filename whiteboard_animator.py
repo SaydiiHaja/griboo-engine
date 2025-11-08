@@ -2179,12 +2179,12 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'right':
         # Push from right side - element slides in from right
-        offset = int(w * (1 - progress))
-        if offset < w:
-            result[:, :w-offset] = frame[:, offset:]
+        offset = int(w * progress)
+        if offset > 0:
+            result[:, w-offset:] = frame[:, :offset]
         # Hand positioned in the middle of the visible layer, moving with it
-        visible_width = w - offset
-        hand_x = int(visible_width / 2 - hand_wd / 2)
+        visible_width = offset
+        hand_x = w - offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'top':
         # Push from top - element slides in from top
@@ -2197,13 +2197,13 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         hand_y = offset + int(visible_height / 2 - hand_ht / 2)
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom
-        offset = int(h * (1 - progress))
-        if offset < h:
-            result[:h-offset, :] = frame[offset:, :]
+        offset = int(h * progress)
+        if offset > 0:
+            result[h-offset:, :] = frame[:offset, :]
         # Hand positioned in the middle of the visible layer, moving with it
         hand_x = int(w / 2 - hand_wd / 2)
-        visible_height = h - offset
-        hand_y = int(visible_height / 2 - hand_ht / 2)
+        visible_height = offset
+        hand_y = h - offset + int(visible_height / 2 - hand_ht / 2)
     else:
         # Default to left if direction not recognized
         offset = int(w * (1 - progress))
@@ -2273,10 +2273,10 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     elif anim_type == 'slide_in_right':
         # Slide in from right
         h, w = frame.shape[:2]
-        offset = int(w * (1 - progress))
+        offset = int(w * progress)
         result = np.ones_like(frame) * 255
-        if offset < w:
-            result[:, :w-offset] = frame[:, offset:]
+        if offset > 0:
+            result[:, w-offset:] = frame[:, :offset]
         return result
     
     elif anim_type == 'slide_in_top':
@@ -2291,10 +2291,10 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     elif anim_type == 'slide_in_bottom':
         # Slide in from bottom
         h, w = frame.shape[:2]
-        offset = int(h * (1 - progress))
+        offset = int(h * progress)
         result = np.ones_like(frame) * 255
-        if offset < h:
-            result[:h-offset, :] = frame[offset:, :]
+        if offset > 0:
+            result[h-offset:, :] = frame[:offset, :]
         return result
     
     elif anim_type == 'zoom_in':
@@ -2324,9 +2324,9 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
                 result[:, offset:] = frame[:, :w-offset]
         elif direction == 'right':
             # Push from right side
-            offset = int(w * (1 - progress))
-            if offset < w:
-                result[:, :w-offset] = frame[:, offset:]
+            offset = int(w * progress)
+            if offset > 0:
+                result[:, w-offset:] = frame[:, :offset]
         elif direction == 'top':
             # Push from top
             offset = int(h * (1 - progress))
@@ -2334,9 +2334,9 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
                 result[offset:, :] = frame[:h-offset, :]
         elif direction == 'bottom':
             # Push from bottom
-            offset = int(h * (1 - progress))
-            if offset < h:
-                result[:h-offset, :] = frame[offset:, :]
+            offset = int(h * progress)
+            if offset > 0:
+                result[h-offset:, :] = frame[:offset, :]
         else:
             # Default to left if direction not recognized
             offset = int(w * (1 - progress))
