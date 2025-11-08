@@ -2173,44 +2173,45 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned at the left edge (where the pushing happens)
-        # Start from outside and move with the content
-        hand_x = offset - int(hand_wd * 0.3)  # Main partiellement visible à l'avant
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = w - offset
+        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
-        
     elif direction == 'right':
         # Push from right side - element slides in from right
         offset = int(w * progress)
         if offset > 0:
             result[:, w-offset:] = frame[:, :offset]
-        # Hand positioned at the right edge (where the pushing happens)
-        hand_x = w - offset - int(hand_wd * 0.7)  # Main partiellement visible à l'avant
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = offset
+        hand_x = w - offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
-        
     elif direction == 'top':
         # Push from top - element slides in from top
         offset = int(h * (1 - progress))
         if offset < h:
             result[offset:, :] = frame[:h-offset, :]
-        # Hand positioned at the top edge (where the pushing happens)
+        # Hand positioned in the middle of the visible layer, moving with it
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = offset - int(hand_ht * 0.3)  # Main partiellement visible en haut
-        
+        visible_height = h - offset
+        hand_y = offset + int(visible_height / 2 - hand_ht / 2)
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom
         offset = int(h * progress)
         if offset > 0:
             result[h-offset:, :] = frame[:offset, :]
-        # Hand positioned at the bottom edge (where the pushing happens)
+        # Hand positioned in the middle of the visible layer, moving with it
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = h - offset - int(hand_ht * 0.7)  # Main partiellement visible en bas
-        
+        visible_height = offset
+        hand_y = h - offset + int(visible_height / 2 - hand_ht / 2)
     else:
         # Default to left if direction not recognized
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        hand_x = offset - int(hand_wd * 0.3)
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = w - offset
+        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     
     # Draw hand on the result frame
@@ -2222,6 +2223,7 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         )
     
     return result
+
 
 def apply_entrance_animation(frame, animation_config, frame_index, total_frames, frame_rate):
     """Apply entrance animation to a frame.
