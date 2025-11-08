@@ -1,0 +1,20 @@
+{
+  "slides": [
+    {
+      "duration": 8,
+      "background": "#ffffff",
+      "layers": [
+        {
+          "image_path": "doodle/arrow.svg",
+          "mode": "path_follow",
+          "reveal_mode": true,
+          "reveal_radius": 15,
+          "skip_rate": 3,
+          "position": "center",
+          "z_index": 1
+        }
+      ]
+    }
+  ],
+  "description": "Demo du mode path_follow avec révélation progressive de l'image SVG originale"
+}
