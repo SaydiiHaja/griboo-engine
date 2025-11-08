@@ -249,6 +249,7 @@ def add_connectivity_metadata(shape_config):
     # Add connectivity metadata
     shape_config['connectivity'] = {
         'is_connected': analysis['is_connected'],
+        'is_closed': analysis['is_closed'],
         'type': analysis['type'],
         'segment_count': analysis['segment_count'],
         'pen_up_count': analysis['pen_up_count']
@@ -287,3 +288,29 @@ if __name__ == "__main__":
     array_points = [[10, 10], [50, 10], [50, 50], [10, 50]]
     print("\nTest 3: 2D Array Format")
     print_connectivity_report(array_points, "Array Polygon")
+    
+    # Test 4: Closed polygon (start and end meet)
+    closed_points = [
+        {"x": 10, "y": 10},
+        {"x": 50, "y": 10},
+        {"x": 50, "y": 50},
+        {"x": 10, "y": 50},
+        {"x": 10, "y": 10}  # Closing point
+    ]
+    print("\nTest 4: Closed Polygon")
+    print_connectivity_report(closed_points, "Closed Square")
+    
+    # Test 5: Close an open polygon
+    open_triangle = [
+        {"x": 10, "y": 10},
+        {"x": 50, "y": 10},
+        {"x": 30, "y": 50}
+    ]
+    print("\nTest 5: Close Open Polygon")
+    print("Before closing:")
+    print_connectivity_report(open_triangle, "Open Triangle")
+    
+    closed_triangle = close_polygon(open_triangle)
+    print("\nAfter closing:")
+    print_connectivity_report(closed_triangle, "Closed Triangle")
+    print(f"Added {len(closed_triangle) - len(open_triangle)} point(s) to close the polygon")
