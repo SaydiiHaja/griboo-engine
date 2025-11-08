@@ -512,6 +512,20 @@ Les transitions s'appliquent entre deux scènes consécutives.
 | `rotate_transition` / `spin_transition` | Transition en rotation |
 | `clock_wipe` / `radial_wipe` | Balayage circulaire (horaire) |
 
+#### Transitions Animate.css Style (NOUVEAU!)
+
+| Nom | Description |
+|-----|-------------|
+| `bounce_transition` / `bounce` | Transition avec rebond |
+| `flip_transition` / `flip` | Transition flip 3D |
+| `lightspeed_transition` / `lightspeed` | Transition rapide avec skew |
+| `rotate_in_out` / `rotate_diagonal` | Rotation diagonale |
+| `rubber_band` / `rubberband` | Effet élastique stretch/squash |
+| `swing_transition` / `swing` | Effet balancement pendule |
+| `roll_transition` / `roll` | Effet roulement |
+| `hinge_transition` / `hinge` | Effet charnière |
+| `jack_in_box` / `jackinbox` | Effet boîte à ressort |
+
 **Exemple:**
 ```json
 {
@@ -521,6 +535,13 @@ Les transitions s'appliquent entre deux scènes consécutives.
       "transition": {
         "type": "push_left",
         "duration": 1.0
+      }
+    },
+    {
+      "layers": [...],
+      "transition": {
+        "type": "bounce_transition",
+        "duration": 1.2
       }
     }
   ]

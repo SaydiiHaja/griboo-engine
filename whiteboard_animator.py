@@ -9764,6 +9764,264 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             frame = np.where(mask_3ch == 255, frame2, frame1)
             transition_frames.append(frame)
     
+    # Animate.css style transition variants
+    elif transition_type in ['bounce_transition', 'bounce']:
+        # Bounce transition - frame2 bounces in
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # Apply bounce easing
+            bounce_t = progress
+            if bounce_t < 0.5:
+                bounce_progress = 2 * bounce_t * bounce_t
+            else:
+                bounce_progress = 1 - 2 * (1 - bounce_t) * (1 - bounce_t)
+            # Add bounce effect
+            bounce_progress = bounce_progress + 0.1 * np.sin(bounce_progress * np.pi * 4)
+            bounce_progress = max(0, min(1, bounce_progress))
+            frame = cv2.addWeighted(frame1, 1 - bounce_progress, frame2, bounce_progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['flip_transition', 'flip']:
+        # Flip transition - 3D flip from frame1 to frame2
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # First half: flip frame1 out
+            # Second half: flip frame2 in
+            if progress < 0.5:
+                local_progress = progress * 2
+                scale_x = 1.0 - local_progress
+                new_w = max(1, int(width * scale_x))
+                if new_w > 0:
+                    resized = cv2.resize(frame1, (new_w, height), interpolation=cv2.INTER_LANCZOS4)
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    x_offset = (width - new_w) // 2
+                    frame[:, x_offset:x_offset+new_w] = resized
+                else:
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+            else:
+                local_progress = (progress - 0.5) * 2
+                scale_x = local_progress
+                new_w = max(1, int(width * scale_x))
+                if new_w > 0:
+                    resized = cv2.resize(frame2, (new_w, height), interpolation=cv2.INTER_LANCZOS4)
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    x_offset = (width - new_w) // 2
+                    frame[:, x_offset:x_offset+new_w] = resized
+                else:
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+            transition_frames.append(frame)
+    
+    elif transition_type in ['lightspeed_transition', 'lightspeed']:
+        # LightSpeed transition - fast skewed transition
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # frame1 exits with lightspeed to right
+                local_progress = progress * 2
+                offset = int(width * local_progress)
+                skew = 0.3 * local_progress
+                alpha = 1 - local_progress
+                M = np.float32([[1, skew, offset], [0, 1, 0]])
+                result = cv2.warpAffine(frame1, M, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # frame2 enters with lightspeed from right
+                local_progress = (progress - 0.5) * 2
+                offset = int(width * (1 - local_progress))
+                skew = -0.3 * (1 - local_progress)
+                alpha = local_progress
+                M = np.float32([[1, skew, offset], [0, 1, 0]])
+                result = cv2.warpAffine(frame2, M, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['rotate_in_out', 'rotate_diagonal']:
+        # Rotate transition with diagonal rotation
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Rotate frame1 out
+                local_progress = progress * 2
+                angle = 45 * local_progress
+                scale = 1.0 - 0.3 * local_progress
+                alpha = 1 - local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Rotate frame2 in
+                local_progress = (progress - 0.5) * 2
+                angle = -45 * (1 - local_progress)
+                scale = 0.7 + 0.3 * local_progress
+                alpha = local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                result = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['rubber_band', 'rubberband']:
+        # RubberBand transition - elastic effect
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # Apply rubber band deformation during transition
+            scale_x = 1.0 + 0.2 * np.sin(progress * np.pi * 4)
+            scale_y = 1.0 - 0.15 * np.sin(progress * np.pi * 4)
+            new_h, new_w = int(height * scale_y), int(width * scale_x)
+            
+            if new_h > 0 and new_w > 0:
+                # Blend between frames
+                blended = cv2.addWeighted(frame1, 1 - progress, frame2, progress, 0)
+                # Apply rubber band effect
+                resized = cv2.resize(blended, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+                frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                y_offset = (height - new_h) // 2
+                x_offset = (width - new_w) // 2
+                
+                if y_offset >= 0 and x_offset >= 0:
+                    frame[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+                else:
+                    # Handle overflow
+                    y_src = max(0, -y_offset)
+                    x_src = max(0, -x_offset)
+                    y_dst = max(0, y_offset)
+                    x_dst = max(0, x_offset)
+                    h_copy = min(new_h - y_src, height - y_dst)
+                    w_copy = min(new_w - x_src, width - x_dst)
+                    frame[y_dst:y_dst+h_copy, x_dst:x_dst+w_copy] = resized[y_src:y_src+h_copy, x_src:x_src+w_copy]
+            else:
+                frame = cv2.addWeighted(frame1, 1 - progress, frame2, progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['swing_transition', 'swing']:
+        # Swing transition - pendulum effect
+        height, width = frame1.shape[:2]
+        center = (width // 2, 0)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            angle = 15 * np.sin(progress * np.pi * 2)
+            alpha = progress
+            
+            # Apply swing to blended frame
+            blended = cv2.addWeighted(frame1, 1 - alpha, frame2, alpha, 0)
+            rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+            frame = cv2.warpAffine(blended, rotation_matrix, (width, height),
+                                  borderMode=cv2.BORDER_CONSTANT,
+                                  borderValue=(255, 255, 255))
+            transition_frames.append(frame)
+    
+    elif transition_type in ['roll_transition', 'roll']:
+        # Roll transition - rolling effect
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Roll frame1 out
+                local_progress = progress * 2
+                offset = int(width * local_progress)
+                angle = 360 * local_progress
+                alpha = 1 - local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                rotation_matrix[0, 2] += offset
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Roll frame2 in
+                local_progress = (progress - 0.5) * 2
+                offset = int(width * (local_progress - 1))
+                angle = -360 * (1 - local_progress)
+                alpha = local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                rotation_matrix[0, 2] += offset
+                result = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['hinge_transition', 'hinge']:
+        # Hinge transition - frame1 rotates away like a hinge
+        height, width = frame1.shape[:2]
+        center = (0, 0)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.7:
+                # Hinge rotation of frame1
+                local_progress = progress / 0.7
+                angle = 90 * local_progress
+                alpha = 1.0
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                if progress > 0.5:
+                    # Add falling motion
+                    rotation_matrix[1, 2] += int(height * ((progress - 0.5) / 0.2) * 1.5)
+                    alpha = 1.0 - ((progress - 0.5) / 0.2) * 0.5
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Fade in frame2
+                local_progress = (progress - 0.7) / 0.3
+                frame = cv2.addWeighted(np.ones((height, width, 3), dtype=np.uint8) * 255, 
+                                       1 - local_progress, frame2, local_progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['jack_in_box', 'jackinbox']:
+        # Jack in the box transition
+        height, width = frame1.shape[:2]
+        center = (width // 2, height)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.3:
+                # frame1 fades out
+                local_progress = progress / 0.3
+                frame = cv2.addWeighted(frame1, 1 - local_progress, 
+                                       np.ones((height, width, 3), dtype=np.uint8) * 255, 
+                                       local_progress, 0)
+            else:
+                # frame2 pops up with bounce
+                local_progress = (progress - 0.3) / 0.7
+                # Apply bounce easing
+                bounce_progress = local_progress
+                if bounce_progress < 0.6:
+                    bounce_progress = bounce_progress / 0.6
+                    bounce_scale = 0.1 + 0.9 * (1 - (1 - bounce_progress) ** 2)
+                else:
+                    bounce_progress = (bounce_progress - 0.6) / 0.4
+                    bounce_scale = 1.0 + 0.1 * np.sin(bounce_progress * np.pi * 2)
+                
+                offset = int(height * 0.5 * (1 - local_progress))
+                angle = 30 * (1 - local_progress)
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, bounce_scale)
+                rotation_matrix[1, 2] += offset
+                frame = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                      borderMode=cv2.BORDER_CONSTANT,
+                                      borderValue=(255, 255, 255))
+            transition_frames.append(frame)
+    
     return transition_frames
 
 
