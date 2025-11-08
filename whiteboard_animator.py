@@ -161,6 +161,7 @@ PATH_FOLLOW_PROGRESS_INTERVAL = 500  # OK
 PATH_FOLLOW_DEFAULT_JITTER = 2.0  # OK
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # OK
 PATH_FOLLOW_DEFAULT_SAMPLING = 3  # ← RÉDUIS de 12 à 3 ou 4 max
+PATH_FOLLOW_DEFAULT_REVEAL_RADIUS = 15  # Rayon du cercle de révélation pour le mode reveal
 # Aspect ratio warning threshold for non-uniform scaling detection
 ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
 
@@ -4333,7 +4334,9 @@ def draw_path_follow(
     jitter_amount=PATH_FOLLOW_DEFAULT_JITTER,
     speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION,
     point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
-    path_config=None):
+    path_config=None,
+    reveal_mode=False,
+    reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS):
     """
     Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
 
@@ -4353,6 +4356,8 @@ def draw_path_follow(
         point_sampling: Échantillonner chaque Nième point (1=tous, 2=un sur deux, etc.)
         path_config: Optional[Union[dict, list]] avec points de tracé prédéfinis
             (ex: {"points": [{"x": 12, "y": 30}, ...]} ou [{"x": 12, "y": 30}, ...])
+        reveal_mode: Si True, révèle l'image SVG originale au lieu de tracer (défaut: False)
+        reveal_radius: Rayon du cercle de révélation en pixels (défaut: PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
     """
     # Vérifier si nous avons des points de tracé prédéfinis dans la config
     pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
@@ -4416,6 +4421,18 @@ def draw_path_follow(
             "path_points": [[int(p[0]), int(p[1])] for p in path_points]
         }
 
+    # Mode révélation : créer un masque alpha pour révéler progressivement l'image SVG originale
+    reveal_mask = None
+    background_frame = None
+    if reveal_mode:
+        print(f"  ✨ Mode révélation activé (rayon: {reveal_radius}px)")
+        # Créer un masque alpha initialement opaque (noir = masqué, blanc = révélé)
+        reveal_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
+        # Créer une version atténuée de l'image SVG originale pour l'arrière-plan
+        background_frame = (variables.img.astype(np.float32) * 0.3).astype(np.uint8)
+        # Initialiser drawn_frame avec le fond atténué
+        variables.drawn_frame[:, :, :] = background_frame
+
     # Pour chaque point de tracé, dessiner progressivement et déplacer la main
     counter = 0
     drawn_points = set()  # Suivre les points déjà dessinés
@@ -4437,50 +4454,70 @@ def draw_path_follow(
         # Lever le crayon seulement si c'est le premier point
         should_lift_pen = (prev_point is None)
 
-        # Dessiner une ligne continue du point précédent au point actuel
-        # Toujours dessiner si on a un point précédent (crayon posé)
-        if prev_point is not None and not should_lift_pen:
-            # Dessiner une ligne entre le point précédent et le point actuel avec cv2.line
-            # Cela crée des lignes continues lisses au lieu de points en pointillés
-            prev_px, prev_py = prev_point
-
-            # Nettoyer et réutiliser le buffer de masque de ligne
-            line_mask.fill(0)
-            cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
-
-            # Trouver tous les pixels le long de la ligne
-            line_pixels_y, line_pixels_x = np.where(line_mask > 0)
-
-            # Créer des masques pour vérification des limites
-            in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) &
-                         (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
-
-            # Obtenir les coordonnées valides
-            valid_y = line_pixels_y[in_bounds]
-            valid_x = line_pixels_x[in_bounds]
-
-            # Vérifier quels pixels font partie du dessin (vectorisé)
-            is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
-
-            # Pour assurer une ligne continue, dessiner TOUS les pixels de la ligne
-            # mais utiliser la couleur des pixels avec contenu
-            if np.any(is_content):
-                # Il y a du contenu sur cette ligne, utiliser la couleur moyenne du contenu
-                content_color = np.mean(variables.img[valid_y[is_content], valid_x[is_content]], axis=0).astype(np.uint8)
-                # Dessiner TOUTE la ligne avec cette couleur
-                variables.drawn_frame[valid_y, valid_x] = content_color
-                
-                # Mettre à jour l'ensemble des points dessinés
-                for ly, lx in zip(valid_y, valid_x):
-                    drawn_points.add((lx, ly))
-            else:
-                # Pas de contenu sur cette ligne, ne rien dessiner
-                pass
+        # MODE RÉVÉLATION : Dessiner des cercles blancs dans le masque alpha pour révéler l'image
+        if reveal_mode:
+            # Dessiner un cercle blanc dans le masque de révélation à la position du stylo
+            cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
+            
+            # Appliquer un léger flou au masque pour un effet doux
+            reveal_mask_blurred = cv2.GaussianBlur(reveal_mask, (5, 5), 0)
+            
+            # Convertir le masque en 3 canaux pour l'appliquer
+            reveal_mask_3ch = cv2.cvtColor(reveal_mask_blurred, cv2.COLOR_GRAY2BGR).astype(np.float32) / 255.0
+            
+            # Composer l'image : fond atténué + image originale révélée progressivement
+            variables.drawn_frame = (
+                background_frame.astype(np.float32) * (1 - reveal_mask_3ch) +
+                variables.img.astype(np.float32) * reveal_mask_3ch
+            ).astype(np.uint8)
+            
+            # Marquer ce point comme traité
+            drawn_points.add((px, py))
         else:
-            # Pour le premier point (ou après pen_up), dessiner un cercle avec rayon augmenté
-            # pour assurer une bonne couverture au début du segment
-            # Utiliser force_draw=True pour garantir une connexion solide
-            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
+            # MODE CLASSIQUE : Dessiner une ligne continue du point précédent au point actuel
+            # Toujours dessiner si on a un point précédent (crayon posé)
+            if prev_point is not None and not should_lift_pen:
+                # Dessiner une ligne entre le point précédent et le point actuel avec cv2.line
+                # Cela crée des lignes continues lisses au lieu de points en pointillés
+                prev_px, prev_py = prev_point
+
+                # Nettoyer et réutiliser le buffer de masque de ligne
+                line_mask.fill(0)
+                cv2.line(line_mask, (prev_px, prev_py), (px, py), 255, thickness=PATH_FOLLOW_DRAW_RADIUS * 2)
+
+                # Trouver tous les pixels le long de la ligne
+                line_pixels_y, line_pixels_x = np.where(line_mask > 0)
+
+                # Créer des masques pour vérification des limites
+                in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) &
+                             (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
+
+                # Obtenir les coordonnées valides
+                valid_y = line_pixels_y[in_bounds]
+                valid_x = line_pixels_x[in_bounds]
+
+                # Vérifier quels pixels font partie du dessin (vectorisé)
+                is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+
+                # Pour assurer une ligne continue, dessiner TOUS les pixels de la ligne
+                # mais utiliser la couleur des pixels avec contenu
+                if np.any(is_content):
+                    # Il y a du contenu sur cette ligne, utiliser la couleur moyenne du contenu
+                    content_color = np.mean(variables.img[valid_y[is_content], valid_x[is_content]], axis=0).astype(np.uint8)
+                    # Dessiner TOUTE la ligne avec cette couleur
+                    variables.drawn_frame[valid_y, valid_x] = content_color
+                    
+                    # Mettre à jour l'ensemble des points dessinés
+                    for ly, lx in zip(valid_y, valid_x):
+                        drawn_points.add((lx, ly))
+                else:
+                    # Pas de contenu sur cette ligne, ne rien dessiner
+                    pass
+            else:
+                # Pour le premier point (ou après pen_up), dessiner un cercle avec rayon augmenté
+                # pour assurer une bonne couverture au début du segment
+                # Utiliser force_draw=True pour garantir une connexion solide
+                _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
 
         # Mettre à jour prev_point pour continuer le dessin
         prev_point = (px, py)
@@ -4563,31 +4600,36 @@ def draw_path_follow(
             progress = (idx / len(path_points)) * 100
             print(f"  Suivi de tracé: {progress:.1f}% ({idx}/{len(path_points)} points)")
 
-    # Après avoir dessiné tous les points, superposer l'image couleur complète
-    # Superposer uniquement dans les régions qui ont été effectivement dessinées (pour éviter les artefacts de 'crayon levé')
-    # Créer un masque à partir des points dessinés avec une certaine dilatation pour assurer une couverture complète
-    drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-    for lx, ly in drawn_points:
-        if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
-            drawn_mask[ly, lx] = 255
-    # Dilater le masque pour couvrir toute la largeur des traits dessinés et les pixels proches
-    # Cela garantit que toute la zone dessinée est colorée, pas seulement la ligne centrale
-    kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
-    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
-    drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
-    
-    # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
-    # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
-    close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-    drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
+    # Après avoir dessiné tous les points, finaliser l'image
+    if reveal_mode:
+        # Mode révélation : afficher l'image complète à la fin
+        variables.drawn_frame[:, :, :] = variables.img
+    else:
+        # Mode classique : superposer l'image couleur complète
+        # Superposer uniquement dans les régions qui ont été effectivement dessinées (pour éviter les artefacts de 'crayon levé')
+        # Créer un masque à partir des points dessinés avec une certaine dilatation pour assurer une couverture complète
+        drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
+        for lx, ly in drawn_points:
+            if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
+                drawn_mask[ly, lx] = 255
+        # Dilater le masque pour couvrir toute la largeur des traits dessinés et les pixels proches
+        # Cela garantit que toute la zone dessinée est colorée, pas seulement la ligne centrale
+        kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
+        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+        drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
+        
+        # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
+        # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
+        close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+        drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
 
-    # Créer un masque de contenu: pixels non-blancs dans l'image originale
-    content_mask = np.any(variables.img < 255, axis=2)
+        # Créer un masque de contenu: pixels non-blancs dans l'image originale
+        content_mask = np.any(variables.img < 255, axis=2)
 
-    # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
-    # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
-    final_mask = (drawn_mask_closed > 0) & content_mask
-    variables.drawn_frame[final_mask] = variables.img[final_mask]
+        # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
+        # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
+        final_mask = (drawn_mask_closed > 0) & content_mask
+        variables.drawn_frame[final_mask] = variables.img[final_mask]
     
     # Écrire plusieurs frames finales SANS la main pour montrer le dessin terminé
     # Cela assure que la main disparaît et que le résultat complet est visible pendant un temps suffisant
@@ -4731,7 +4773,8 @@ def draw_path_follow_then_color(
 
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
-    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal'
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
+    reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -4770,7 +4813,9 @@ def draw_masked_object(
     if mode == 'path_follow':
         draw_path_follow(variables, object_mask, skip_rate, black_pixel_threshold,
                         eraser, eraser_mask_inv, eraser_ht, eraser_wd,
-                        path_config=path_config)
+                        path_config=path_config,
+                        reveal_mode=reveal_mode,
+                        reveal_radius=reveal_radius)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
