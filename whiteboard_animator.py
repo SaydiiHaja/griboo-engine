@@ -4382,7 +4382,9 @@ def draw_path_follow(
     point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
     path_config=None,
     reveal_mode=False,
-    reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS):
+    reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
+    final_fill_color=None,
+    apply_final_fill=True):
     """
     Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
 
@@ -4404,6 +4406,8 @@ def draw_path_follow(
             (ex: {"points": [{"x": 12, "y": 30}, ...]} ou [{"x": 12, "y": 30}, ...])
         reveal_mode: Si True, révèle l'image SVG originale au lieu de tracer (défaut: False)
         reveal_radius: Rayon du cercle de révélation en pixels (défaut: PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
+        final_fill_color: Couleur de remplissage finale (BGR tuple ou None pour utiliser l'image originale)
+        apply_final_fill: Si True, applique le remplissage final; si False, reste transparent (défaut: True)
     """
     # Vérifier si nous avons des points de tracé prédéfinis dans la config
     pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
@@ -4673,33 +4677,40 @@ def draw_path_follow(
     if reveal_mode:
         # Mode révélation : afficher l'image SVG originale complète SANS les traits noirs
         # Remplacer la frame complète par l'image originale colorée
-        variables.drawn_frame[:, :, :] = variables.img
+        if apply_final_fill:
+            variables.drawn_frame[:, :, :] = variables.img
     else:
-        # Mode classique : superposer l'image couleur complète
-        # Superposer uniquement dans les régions qui ont été effectivement dessinées (pour éviter les artefacts de 'crayon levé')
-        # Créer un masque à partir des points dessinés avec une certaine dilatation pour assurer une couverture complète
-        drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-        for lx, ly in drawn_points:
-            if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
-                drawn_mask[ly, lx] = 255
-        # Dilater le masque pour couvrir toute la largeur des traits dessinés et les pixels proches
-        # Cela garantit que toute la zone dessinée est colorée, pas seulement la ligne centrale
-        kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
-        kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
-        drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
-        
-        # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
-        # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
-        close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-        drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
+        # Mode classique : appliquer le remplissage final selon la configuration
+        if apply_final_fill:
+            # Créer un masque à partir des points dessinés avec une certaine dilatation pour assurer une couverture complète
+            drawn_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
+            for lx, ly in drawn_points:
+                if 0 <= ly < variables.resize_ht and 0 <= lx < variables.resize_wd:
+                    drawn_mask[ly, lx] = 255
+            # Dilater le masque pour couvrir toute la largeur des traits dessinés et les pixels proches
+            # Cela garantit que toute la zone dessinée est colorée, pas seulement la ligne centrale
+            kernel_size = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_MASK_DILATION_BUFFER
+            kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+            drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
+            
+            # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
+            # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
+            close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+            drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
 
-        # Créer un masque de contenu: pixels non-blancs dans l'image originale
-        content_mask = np.any(variables.img < 255, axis=2)
-
-        # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
-        # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
-        final_mask = (drawn_mask_closed > 0) & content_mask
-        variables.drawn_frame[final_mask] = variables.img[final_mask]
+            # Si une couleur spécifique est fournie, l'utiliser
+            if final_fill_color is not None:
+                # Remplir avec la couleur spécifiée
+                final_mask = drawn_mask_closed > 0
+                variables.drawn_frame[final_mask] = final_fill_color
+            else:
+                # Sinon, utiliser l'image originale (comportement par défaut)
+                # Créer un masque de contenu: pixels non-blancs dans l'image originale
+                content_mask = np.any(variables.img < 255, axis=2)
+                # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
+                # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
+                final_mask = (drawn_mask_closed > 0) & content_mask
+                variables.drawn_frame[final_mask] = variables.img[final_mask]
     
     # Écrire plusieurs frames finales SANS la main pour montrer le dessin terminé
     # Cela assure que la main disparaît et que le résultat complet est visible pendant un temps suffisant
@@ -4844,7 +4855,8 @@ def draw_path_follow_then_color(
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
-    reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS
+    reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
+    final_fill_color=None, apply_final_fill=True
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -4885,7 +4897,9 @@ def draw_masked_object(
                         eraser, eraser_mask_inv, eraser_ht, eraser_wd,
                         path_config=path_config,
                         reveal_mode=reveal_mode,
-                        reveal_radius=reveal_radius)
+                        reveal_radius=reveal_radius,
+                        final_fill_color=final_fill_color,
+                        apply_final_fill=apply_final_fill)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
@@ -6225,13 +6239,25 @@ def draw_layered_whiteboard_animations(
                             path_config = {'points': transformed_points}
                             
                     
+                    # Get final fill configuration for path_follow mode
+                    final_fill_color = layer.get('final_fill_color', None)
+                    apply_final_fill = layer.get('apply_final_fill', True)
+                    
+                    # Parse color if provided as string
+                    if final_fill_color is not None:
+                        if isinstance(final_fill_color, str):
+                            # Support hex color format
+                            final_fill_color = parse_color(final_fill_color)
+                    
                     draw_masked_object(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
                         mode=layer_mode,
                         path_config=path_config,
                         reveal_mode=reveal_mode,
-                        reveal_radius=reveal_radius
+                        reveal_radius=reveal_radius,
+                        final_fill_color=final_fill_color,
+                        apply_final_fill=apply_final_fill
                     )
             
             # Accumulate frame count from this layer
