@@ -14,24 +14,22 @@
           "source_width": 800,
           "source_height": 450,
           "opacity": 1,
-          "skip_rate": 3,
+          "skip_rate": 6,
           "svg_path": "doodle/fin.svg",
-          "svg_sampling_rate": 12,
-          "reveal_mode": true,
-          "reveal_radius": 1,
+          "svg_sampling_rate": 8,
           "svg_reverse": false,
+          "reveal_radius": 1,
           "apply_final_fill": true,
-          "final_fill_color": "#FF0000",
+          "final_fill_color": "#222222",
+          "reveal_mode": true,
           "shape_config": {
             "color": "#222222",
-            "fill_color": "#0000",
-            "stroke_width": 2,
             "width": 640.2456894974074,
             "height": 640.2456894974074
           },
           "position": {
-            "x": 442.6169627094141,
-            "y": 101.55649373470112
+            "x": 457.6169627094141,
+            "y": 98.55649373470112
           }
         }
       ]

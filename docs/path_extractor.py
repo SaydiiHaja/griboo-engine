@@ -14,38 +14,106 @@ parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if parent_dir not in sys.path:
     sys.path.insert(0, parent_dir)
 
-# Import connectivity analyzer if available
+CONNECTIVITY_ANALYZER_AVAILABLE = True
 try:
     from polygon_connectivity import analyze_polygon_connectivity, is_polygon_closed, close_polygon
-    CONNECTIVITY_ANALYZER_AVAILABLE = True
 except ImportError:
-    CONNECTIVITY_ANALYZER_AVAILABLE = False
+    def analyze_polygon_connectivity(points):
+        pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
+        is_connected = pen_up_count == 0
+        segment_count = pen_up_count + 1
+        closed = False
+        if is_connected and len(points) >= 3:
+            first = points[0]
+            last = points[-1]
+            distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+            closed = distance <= 0.01
+        return {
+            'is_connected': is_connected,
+            'is_closed': closed,
+            'type': 'connected' if is_connected else 'isolated',
+            'segment_count': segment_count,
+            'pen_up_count': pen_up_count,
+            'description': 'Single continuous path (closed shape, can be filled)' if is_connected 
+                          else f'{segment_count} disconnected segments (pen lifts detected)'
+        }
+    def is_polygon_closed(points, threshold=0.01):
+        if len(points) < 3:
+            return False
+        first = points[0]
+        last = points[-1]
+        distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+        return distance <= threshold
+    def close_polygon(points, threshold=0.01):
+        if not points or len(points) < 2:
+            return points
+        if is_polygon_closed(points, threshold):
+            return points
+        return points + [points[0].copy()]
 
-# Constants for path extraction
-SUBPATH_DISTANCE_THRESHOLD = 0.01  # Maximum distance to consider segments as connected
+SUBPATH_DISTANCE_THRESHOLD = 0.01
+
+
+def has_closepath_command(path_data):
+    """
+    Détecte si un chemin SVG contient une commande Z ou z (closepath).
+    
+    Args:
+        path_data: La chaîne 'd' d'un élément path SVG
+        
+    Returns:
+        bool: True si le chemin contient une commande Z/z
+    """
+    if not path_data:
+        return False
+    
+    # Rechercher Z ou z qui n'est pas dans un nombre (comme "1.2e-5")
+    # On vérifie qu'il y a un espace, une virgule ou une fin de chaîne après
+    pattern = r'[Zz](?=[\s,]|$)'
+    return bool(re.search(pattern, path_data))
+
+
+def detect_path_closure_info(path_data, points):
+    """
+    Analyse complète de la fermeture d'un chemin SVG.
+    
+    Args:
+        path_data: La chaîne 'd' du path SVG
+        points: Les points extraits du chemin
+        
+    Returns:
+        dict: Informations détaillées sur la fermeture
+    """
+    has_z_command = has_closepath_command(path_data)
+    
+    # Vérifier la distance géométrique
+    geometrically_closed = False
+    distance = float('inf')
+    
+    if len(points) >= 3:
+        first = points[0]
+        last = points[-1]
+        distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+        geometrically_closed = distance <= 0.01
+    
+    return {
+        'has_z_command': has_z_command,
+        'geometrically_closed': geometrically_closed,
+        'endpoint_distance': distance,
+        'is_truly_closed': has_z_command or geometrically_closed,
+        'closure_method': 'Z command' if has_z_command else ('geometric' if geometrically_closed else 'open')
+    }
 
 
 def apply_stroke_overlay(root, stroke_width="1px"):
-    """
-    Apply a stroke (border) overlay to all path elements in the SVG.
-    This helps accentuate borders before path extraction.
-    
-    Args:
-        root: The root element of the SVG tree
-        stroke_width: The width of the stroke to apply (default: "1px")
-    
-    Returns:
-        The number of paths modified
-    """
+    """Apply a stroke overlay to all path elements in the SVG."""
     paths_modified = 0
     
     for elem in root.iter():
         if elem.tag.endswith('path'):
-            # Check if path already has a stroke
             existing_stroke = elem.get('stroke')
             style = elem.get('style', '')
             
-            # Parse existing style to check for stroke
             has_stroke_in_style = False
             if style:
                 for prop in style.split(';'):
@@ -55,24 +123,19 @@ def apply_stroke_overlay(root, stroke_width="1px"):
                             has_stroke_in_style = True
                             break
             
-            # Apply stroke overlay if no stroke exists or if stroke is 'none'
             if not existing_stroke or existing_stroke == 'none':
                 if not has_stroke_in_style:
-                    # Add stroke attribute
                     elem.set('stroke', '#000000')
                     elem.set('stroke-width', stroke_width)
                     paths_modified += 1
             else:
-                # Ensure stroke-width is at least 1px
                 existing_width = elem.get('stroke-width', '0')
                 try:
-                    # Parse numeric value from stroke-width
                     width_value = float(existing_width.replace('px', '').replace('pt', ''))
                     if width_value < 1:
                         elem.set('stroke-width', stroke_width)
                         paths_modified += 1
                 except (ValueError, AttributeError):
-                    # If parsing fails, set to default
                     elem.set('stroke-width', stroke_width)
                     paths_modified += 1
     
@@ -86,7 +149,6 @@ def parse_transform(transform_str):
     
     matrix = np.eye(3)
     
-    # Parse matrix()
     matrix_match = re.search(r'matrix\s*\(\s*([^)]+)\s*\)', transform_str)
     if matrix_match:
         values = [float(v.strip()) for v in re.split(r'[,\s]+', matrix_match.group(1).strip()) if v.strip()]
@@ -95,7 +157,6 @@ def parse_transform(transform_str):
             matrix = np.array([[a, c, e], [b, d, f], [0, 0, 1]])
             return matrix
     
-    # Parse translate()
     translate_match = re.search(r'translate\s*\(\s*([^)]+)\s*\)', transform_str)
     if translate_match:
         values = [float(v.strip()) for v in re.split(r'[,\s]+', translate_match.group(1).strip()) if v.strip()]
@@ -104,7 +165,6 @@ def parse_transform(transform_str):
         translate_matrix = np.array([[1, 0, tx], [0, 1, ty], [0, 0, 1]])
         matrix = translate_matrix @ matrix
     
-    # Parse scale()
     scale_match = re.search(r'scale\s*\(\s*([^)]+)\s*\)', transform_str)
     if scale_match:
         values = [float(v.strip()) for v in re.split(r'[,\s]+', scale_match.group(1).strip()) if v.strip()]
@@ -113,7 +173,6 @@ def parse_transform(transform_str):
         scale_matrix = np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1]])
         matrix = scale_matrix @ matrix
     
-    # Parse rotate()
     rotate_match = re.search(r'rotate\s*\(\s*([^)]+)\s*\)', transform_str)
     if rotate_match:
         values = [float(v.strip()) for v in re.split(r'[,\s]+', rotate_match.group(1).strip()) if v.strip()]
@@ -174,27 +233,15 @@ def get_element_transform_chain(element, root):
 
 
 def simplify_points_rdp(points, epsilon=2.0):
-    """
-    Simplifie les points avec l'algorithme Ramer-Douglas-Peucker.
-    Réduit considérablement le nombre de points tout en préservant la forme.
-    Préserve les marqueurs pen_up pour les sous-chemins séparés.
-    
-    Args:
-        points: Liste de points [{"x": ..., "y": ...}, ...]
-        epsilon: Distance maximale tolérée (plus grand = plus simple)
-                 Recommandé: 1.0-3.0 pour des formes détaillées
-                            3.0-10.0 pour des formes plus simples
-    """
+    """Simplifie les points avec l'algorithme Ramer-Douglas-Peucker."""
     if len(points) < 3:
         return points
     
-    # Séparer les sous-chemins basés sur les marqueurs pen_up
     subpaths = []
     current_subpath = []
     
     for i, p in enumerate(points):
         if i > 0 and points[i-1].get('pen_up', False):
-            # Commencer un nouveau sous-chemin
             if current_subpath:
                 subpaths.append(current_subpath)
             current_subpath = [p]
@@ -204,37 +251,86 @@ def simplify_points_rdp(points, epsilon=2.0):
     if current_subpath:
         subpaths.append(current_subpath)
     
-    # Simplifier chaque sous-chemin séparément
     result = []
     total_before = len(points)
     
     for subpath_idx, subpath in enumerate(subpaths):
         if len(subpath) < 3:
+            # Même pour les subpaths courts, on doit gérer les marqueurs correctement
+            for i, p in enumerate(subpath):
+                point = p.copy()
+                # Si c'est le dernier point d'un subpath court et pas le dernier subpath,
+                # et qu'il a is_closed_segment ou pen_up, on doit préserver ces marqueurs
+                if i == len(subpath) - 1 and subpath_idx < len(subpaths) - 1:
+                    if point.get('is_closed_segment'):
+                        point["pen_up"] = True
+                        point["is_closed"] = True
+                    elif point.get('pen_up'):
+                        # Préserver pen_up existant
+                        if 'is_closed' not in point:
+                            point["is_closed"] = False
+                result.append(point)
+            continue
+        
+        # Vérifier si le premier point a pen_up (à préserver)
+        first_point = subpath[0]
+        has_pen_up_start = first_point.get('pen_up', False)
+        
+        # Vérifier si le dernier point est un point de retour (à préserver)
+        last_point = subpath[-1]
+        is_return_point = last_point.get('is_closed_segment', False)
+        
+        # Déterminer les points à simplifier
+        # Exclure le premier point si pen_up, et le dernier si point de retour
+        if has_pen_up_start and is_return_point:
+            points_to_simplify = subpath[1:-1]
+        elif has_pen_up_start:
+            points_to_simplify = subpath[1:]
+        elif is_return_point:
+            points_to_simplify = subpath[:-1]
+        else:
+            points_to_simplify = subpath
+        
+        if len(points_to_simplify) < 3:
             result.extend(subpath)
             continue
         
-        # Extraire le path_id du premier point (tous les points du subpath ont le même path_id)
         path_id = subpath[0].get("path_id")
-        
-        # Convertir en format OpenCV
-        pts = np.array([[p["x"], p["y"]] for p in subpath], dtype=np.float32)
-        
-        # Appliquer RDP
+        pts = np.array(
+            [[p["x"], p["y"]] for p in points_to_simplify],
+            dtype=np.float32
+        )
         simplified = cv2.approxPolyDP(pts, epsilon, closed=False)
         
-        # Reconvertir en préservant la structure et path_id
+        # Ajouter le premier point s'il avait pen_up
+        if has_pen_up_start:
+            result.append(first_point)
+        
+        # Ajouter les points simplifiés
         for idx, pt in enumerate(simplified):
             p = {"x": float(pt[0][0]), "y": float(pt[0][1])}
-            
-            # Préserver le path_id si présent
             if path_id is not None:
                 p["path_id"] = path_id
             
-            # Ajouter pen_up au dernier point du sous-chemin (sauf pour le dernier sous-chemin)
-            if idx == len(simplified) - 1 and subpath_idx < len(subpaths) - 1:
-                p["pen_up"] = True
+            # Si c'est le dernier point simplifié ET il n'y a PAS de point de retour à ajouter après
+            # ET ce n'est pas le dernier subpath, on doit transférer les marqueurs du dernier point original
+            if idx == len(simplified) - 1 and not is_return_point and subpath_idx < len(subpaths) - 1:
+                last_original = subpath[-1]
+                if last_original.get('pen_up'):
+                    p["pen_up"] = True
+                if 'is_closed' in last_original:
+                    p["is_closed"] = last_original["is_closed"]
             
             result.append(p)
+        
+        # Ajouter le point de retour s'il existe, avec les marqueurs appropriés
+        if is_return_point:
+            return_point = last_point.copy()
+            # Si ce n'est pas le dernier subpath, ajouter pen_up et is_closed
+            if subpath_idx < len(subpaths) - 1:
+                return_point["pen_up"] = True
+                return_point["is_closed"] = True
+            result.append(return_point)
     
     print(f"  📉 Simplification RDP: {total_before} → {len(result)} points ({len(subpaths)} sous-chemins, epsilon={epsilon})")
     return result
@@ -247,7 +343,6 @@ def extract_svg_colors(svg_path):
     
     colors = {'fill': None, 'stroke': None, 'has_fill_rule': False}
     
-    # First, check the root SVG element for default colors
     root_fill = root.get('fill')
     if root_fill and root_fill != 'none':
         colors['fill'] = root_fill
@@ -276,7 +371,6 @@ def extract_svg_colors(svg_path):
     if paths:
         path_elem = paths[0]
         
-        # Path-level colors override root-level colors
         fill = path_elem.get('fill')
         if fill and fill != 'none':
             colors['fill'] = fill
@@ -334,15 +428,7 @@ def extract_svg_viewbox(svg_path):
 
 
 def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
-    """
-    Extrait les points d'un SVG avec simplification automatique.
-    Détecte automatiquement les sous-chemins séparés (multiples M commands).
-    
-    Args:
-        sampling_rate: Distance minimale entre points (10-20 recommandé)
-        simplify_epsilon: Facteur de simplification RDP (2.0-5.0 recommandé)
-        apply_stroke: Appliquer une surcouche de bordure 1px (default: True)
-    """
+    """Extrait les points d'un SVG avec détection de la commande Z et gestion améliorée."""
     try:
         from svgpathtools import svg2paths, parse_path, Path as SVGPath
         tree = ET.parse(svg_path)
@@ -354,7 +440,6 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
         print(f"❌ Fichier SVG introuvable: {svg_path}")
         return []
     
-    # Apply 1px stroke overlay to accentuate borders before extraction
     if apply_stroke:
         paths_modified = apply_stroke_overlay(root, stroke_width="1px")
         if paths_modified > 0:
@@ -365,7 +450,7 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
         if elem.tag.endswith('path'):
             path_data = elem.get('d')
             if path_data:
-                paths_and_elements.append((parse_path(path_data), elem))
+                paths_and_elements.append((parse_path(path_data), elem, path_data))
     
     if not paths_and_elements:
         print("⚠️  Aucun chemin trouvé")
@@ -374,14 +459,13 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
     print(f"  Trouvé {len(paths_and_elements)} path(s) SVG")
     
     all_points = []
+    all_closure_info = []
     
-    for path_index, (path, path_elem) in enumerate(paths_and_elements):
+    for path_index, (path, path_elem, path_data) in enumerate(paths_and_elements):
         path_length = path.length()
         if path_length == 0:
             continue
         
-        # Détecter les sous-chemins continus dans ce path
-        # svgpathtools crée un Path qui peut contenir plusieurs segments déconnectés
         continuous_groups = []
         current_group = []
         
@@ -389,16 +473,12 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
             if seg_idx == 0:
                 current_group.append(segment)
             else:
-                # Vérifier si ce segment est connecté au précédent
                 prev_end = path[seg_idx - 1].end
                 curr_start = segment.start
-                
-                # Si la distance est très petite, ils sont connectés
                 dist = abs(curr_start - prev_end)
                 if dist < SUBPATH_DISTANCE_THRESHOLD:
                     current_group.append(segment)
                 else:
-                    # Déconnecté - commencer un nouveau groupe
                     if current_group:
                         continuous_groups.append(current_group)
                     current_group = [segment]
@@ -408,11 +488,8 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
         
         print(f"  Extraction du path {path_index+1}... ({len(continuous_groups)} sous-chemins continus)")
         
-        # Traiter chaque sous-chemin continu séparément
         for group_idx, group in enumerate(continuous_groups):
-            # Créer un nouveau Path pour ce groupe
             subpath = SVGPath(*group)
-            
             subpath_length = subpath.length()
             num_samples = max(10, int(np.ceil(subpath_length / sampling_rate)))
             
@@ -426,29 +503,82 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
                 point = {
                     "x": float(complex_point.real),
                     "y": float(complex_point.imag),
-                    "path_id": path_index  # Track which path element this belongs to
+                    "path_id": path_index
                 }
                 path_points.append(point)
             
-            # Appliquer transformations
             transform_matrix = get_element_transform_chain(path_elem, root)
             if not np.allclose(transform_matrix, np.eye(3)):
                 path_points = apply_transform_to_points(path_points, transform_matrix)
             
-            # Marquer la fin de ce sous-chemin (sauf pour le tout dernier)
-            if len(all_points) > 0:
-                all_points[-1]["pen_up"] = True
+            # Analyser la fermeture AVANT d'ajouter les points
+            closure_info = detect_path_closure_info(path_data, path_points)
+            closure_info['path_index'] = path_index
+            closure_info['subpath_index'] = group_idx
+            all_closure_info.append(closure_info)
             
-            all_points.extend(path_points)
+            # Afficher les infos de fermeture
+            if closure_info['has_z_command']:
+                print(f"      🔒 Commande Z détectée - chemin explicitement fermé")
+            elif closure_info['geometrically_closed']:
+                print(f"      🔒 Fermé géométriquement (distance: {closure_info['endpoint_distance']:.4f})")
+            else:
+                print(f"      🔓 Chemin ouvert (distance: {closure_info['endpoint_distance']:.4f})")
+            
+            # Stocker le premier point du segment pour potentiellement le rajouter plus tard
+            first_point_of_segment = path_points[0].copy()
+            is_closed = closure_info['is_truly_closed']
+            geometrically_closed = closure_info['geometrically_closed']
+            
+            # Déterminer si c'est le dernier segment
+            is_last_segment = (path_index == len(paths_and_elements) - 1 and 
+                             group_idx == len(continuous_groups) - 1)
+            
+            if len(all_points) > 0:
+                # Ce n'est pas le premier segment
+                # On doit marquer la fin du segment précédent avec pen_up et is_closed
+                # Chercher si le dernier point du segment précédent est un point de retour
+                prev_segment_was_closed = all_points[-1].get('is_closed_segment', False)
+                
+                # Marquer le dernier point du segment précédent (qu'il soit un point de retour ou non)
+                all_points[-1]["pen_up"] = True
+                all_points[-1]["is_closed"] = prev_segment_was_closed
+                
+                # Ajouter tous les points du nouveau segment
+                all_points.extend(path_points)
+                
+                # Si le segment actuel est fermé, ajouter un point de retour SEULEMENT si pas déjà géométriquement fermé
+                if is_closed and not geometrically_closed:
+                    return_point = first_point_of_segment.copy()
+                    return_point["is_closed_segment"] = True  # Marquer temporairement pour le prochain segment
+                    all_points.append(return_point)
+                    print(f"      ↩️  Point de retour ajouté pour fermer le segment")
+                elif is_closed and geometrically_closed:
+                    # Le chemin est déjà géométriquement fermé, marquer juste le dernier point comme point de retour
+                    all_points[-1]["is_closed_segment"] = True
+                    print(f"      🔒 Segment déjà fermé géométriquement (dernier point = premier point)")
+            else:
+                # Premier segment: juste ajouter les points
+                all_points.extend(path_points)
+                
+                # Si fermé, ajouter le point de retour SEULEMENT si pas déjà géométriquement fermé
+                if is_closed and not geometrically_closed:
+                    return_point = first_point_of_segment.copy()
+                    return_point["is_closed_segment"] = True  # Marquer temporairement pour le prochain segment
+                    all_points.append(return_point)
+                    print(f"      ↩️  Point de retour ajouté pour fermer le segment")
+                elif is_closed and geometrically_closed:
+                    # Le chemin est déjà géométriquement fermé, marquer juste le dernier point comme point de retour
+                    all_points[-1]["is_closed_segment"] = True
+                    print(f"      🔒 Segment déjà fermé géométriquement (dernier point = premier point)")
 
-    # SIMPLIFICATION AVEC RDP
     if simplify_epsilon > 0 and len(all_points) > 20:
         all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
     
     if reverse:
         all_points = all_points[::-1]
     
-    # Arrondir à 2 décimales
+    # Nettoyer les métadonnées temporaires et préparer les points finaux
     final_points = []
     for p in all_points:
         rp = {"x": round(p["x"], 2), "y": round(p["y"], 2)}
@@ -456,9 +586,13 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
             rp["pen_up"] = p["pen_up"]
         if "path_id" in p:
             rp["path_id"] = p["path_id"]
+        if "is_closed" in p:
+            rp["is_closed"] = p["is_closed"]
+        # Ne pas copier is_closed_segment (c'était temporaire)
         final_points.append(rp)
-        
-    return final_points
+    
+    # Retourner les points ET les infos de fermeture
+    return final_points, all_closure_info
 
 
 def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
@@ -468,7 +602,6 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
     if img is None:
         raise ValueError(f"Impossible de charger: {image_path}")
     
-    # Convertir en niveaux de gris
     if len(img.shape) == 3:
         if img.shape[2] == 4:
             gray = 255 - img[:, :, 3]
@@ -477,7 +610,6 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
     else:
         gray = img
     
-    # Détection de contours
     blurred = cv2.GaussianBlur(gray, (5, 5), 0)
     binary = cv2.Canny(blurred, 50, 150)
     
@@ -488,33 +620,23 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
     
     largest_contour = max(contours, key=cv2.contourArea)
     
-    # Extraire avec échantillonnage
     all_points = []
     for i, point in enumerate(largest_contour):
-        if i % sampling_rate == 0:  # Échantillonner directement
+        if i % sampling_rate == 0:
             x, y = point[0]
             all_points.append({"x": int(x), "y": int(y)})
     
-    # Simplification RDP
     if simplify_epsilon > 0 and len(all_points) > 20:
         all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
     
     if reverse:
         all_points = all_points[::-1]
     
-    return all_points
+    return all_points, None
 
 
-def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=False):
-    """
-    Extrait les points avec simplification automatique.
-    
-    Args:
-        sampling_rate: Distance entre points (10-20 = fluide, 5 = détaillé)
-        simplify_epsilon: Simplification RDP (2-5 = équilibré, 0 = désactivé)
-        apply_stroke: Appliquer une surcouche de bordure 1px pour SVG (default: True)
-        auto_close: Fermer automatiquement les polygones ouverts (default: False)
-    """
+def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=True):
+    """Extrait les points avec détection de la commande Z et fermeture automatique."""
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
         parsed_url = urlparse(file_path)
         path_component = unquote(parsed_url.path)
@@ -526,14 +648,14 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"  Format: {ext}")
     print(f"  Sampling: {sampling_rate}px, Simplification: {simplify_epsilon}")
     
+    closure_info = None
     if ext == '.svg':
-        points = extract_from_svg(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke)
+        points, closure_info = extract_from_svg(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke)
     elif ext in ['.png', '.jpg', '.jpeg']:
-        points = extract_from_png(file_path, sampling_rate, reverse, simplify_epsilon)
+        points, _ = extract_from_png(file_path, sampling_rate, reverse, simplify_epsilon)
     else:
         raise ValueError(f"Format non supporté: {ext}")
     
-
     if not points:
         raise ValueError("Aucun point extrait")
     
@@ -541,57 +663,55 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"  Premier: x={points[0]['x']}, y={points[0]['y']}")
     print(f"  Dernier: x={points[-1]['x']}, y={points[-1]['y']}")
     
-    # Auto-close polygon if requested and available
+    # Afficher le résumé de fermeture
+    if closure_info:
+        print(f"\n📊 Résumé de fermeture:")
+        for info in closure_info:
+            print(f"  Path {info['path_index']+1}, Subpath {info['subpath_index']+1}:")
+            print(f"    - Méthode: {info['closure_method']}")
+            print(f"    - Vraiment fermé: {'Oui' if info['is_truly_closed'] else 'Non'}")
+    
     if auto_close and CONNECTIVITY_ANALYZER_AVAILABLE:
         original_count = len(points)
         points = close_polygon(points)
         if len(points) > original_count:
             print(f"\n  ✨ Polygone fermé automatiquement: {len(points) - original_count} point(s) ajouté(s)")
     
-    # Analyze and display connectivity information using the analyzer module
     if CONNECTIVITY_ANALYZER_AVAILABLE:
         analysis = analyze_polygon_connectivity(points)
         if not analysis['is_connected']:
             print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
             print(f"     - Nombre de segments: {analysis['segment_count']}")
             print(f"     - Marqueurs pen_up: {analysis['pen_up_count']}")
-            print(f"     💡 Cette forme contient plusieurs tracés séparés")
         else:
             print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
             if analysis['is_closed']:
-                print(f"     🔒 Polygone fermé: Le point de départ et le point d'arrivée se rejoignent")
-                print(f"     💡 Forme une boucle complète - peut être remplie")
+                print(f"     🔒 Polygone fermé")
             else:
-                print(f"     🔓 Polygone ouvert: Le point de départ et le point d'arrivée ne se rejoignent pas")
-                print(f"     💡 Forme un chemin ouvert - considérez la fermeture pour les opérations de remplissage")
-    else:
-        # Fallback to simple detection if analyzer not available
-        pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
-        if pen_up_count > 0:
-            segment_count = pen_up_count + 1
-            print(f"\n  🔗 Type de forme: ISOLÉE (segments déconnectés)")
-            print(f"     - Nombre de segments: {segment_count}")
-            print(f"     - Marqueurs pen_up: {pen_up_count}")
-            print(f"     💡 Cette forme contient plusieurs tracés séparés")
-        else:
-            print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
-            # Simple check for closed polygon
-            if len(points) >= 3:
-                first = points[0]
-                last = points[-1]
-                distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
-                if distance <= 0.01:
-                    print(f"     🔒 Polygone fermé: Le point de départ et le point d'arrivée se rejoignent")
-                else:
-                    print(f"     🔓 Polygone ouvert: Le point de départ et le point d'arrivée ne se rejoignent pas")
-            print(f"     💡 Cette forme peut être remplie ou fermée")
-  
-    return points
+                print(f"     🔓 Polygone ouvert")
+    
+    return points, closure_info
 
 
-def save_path_config(points, colors=None, num_points=None, reversed_path=False, viewbox_info=None):
-    """Sauvegarde avec nom aléatoire."""
+def save_path_config(points, colors=None, num_points=None, reversed_path=False, viewbox_info=None, closure_info=None):
+    """Sauvegarde avec informations de fermeture Z."""
     output_file = f"path_{uuid.uuid4().hex[:12]}.json"
+    
+    # Déterminer si le chemin est vraiment fermé
+    is_truly_closed = False
+    
+    # D'abord, vérifier les infos de fermeture SVG (détection Z ou géométrique)
+    if closure_info:
+        is_truly_closed = any(info['is_truly_closed'] for info in closure_info)
+    
+    # Si pas d'infos SVG, vérifier la fermeture géométrique des points
+    if not is_truly_closed and len(points) >= 3:
+        first = points[0]
+        last = points[-1]
+        dx = last['x'] - first['x']
+        dy = last['y'] - first['y']
+        distance = (dx * dx + dy * dy) ** 0.5
+        is_truly_closed = distance <= 0.01
     
     float_points = []
     for p in points:
@@ -600,10 +720,13 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
             fp["pen_up"] = p["pen_up"]
         if "path_id" in p:
             fp["path_id"] = p["path_id"]
+        if "is_closed" in p:
+            fp["is_closed"] = p["is_closed"]
         float_points.append(fp)
 
     output = {
-        "_comment": "Path config optimisé avec simplification RDP",
+        "_comment": "Path config optimisé avec détection Z et simplification RDP",
+        "is_closed": is_truly_closed,
         "path_config": float_points
     }
 
@@ -624,7 +747,6 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
 
     output["suggested_shape_config"] = shape_config
     
-    # Analyze connectivity using the analyzer module
     if CONNECTIVITY_ANALYZER_AVAILABLE:
         analysis = analyze_polygon_connectivity(float_points)
         connectivity_metadata = {
@@ -636,28 +758,30 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
             "description": analysis['description']
         }
     else:
-        # Fallback to simple analysis if analyzer not available
         pen_up_count = sum(1 for p in float_points if p.get('pen_up', False))
         is_connected = pen_up_count == 0
         segment_count = pen_up_count + 1
-        
-        # Simple closed check
         closed = False
         if is_connected and len(float_points) >= 3:
             first = float_points[0]
             last = float_points[-1]
-            distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+            dx = last['x'] - first['x']
+            dy = last['y'] - first['y']
+            distance = (dx * dx + dy * dy) ** 0.5
             closed = distance <= 0.01
-        
         connectivity_metadata = {
             "is_connected": is_connected,
             "is_closed": closed,
             "type": "connected" if is_connected else "isolated",
             "segment_count": segment_count,
             "pen_up_count": pen_up_count,
-            "description": "Single continuous path (closed shape, can be filled)" if is_connected 
-                          else f"{segment_count} disconnected segments (pen lifts detected)"
+            "description": ("Single continuous path" if is_connected
+                           else f"{segment_count} disconnected segments")
         }
+    
+    # Ajouter les infos de fermeture Z
+    if closure_info:
+        connectivity_metadata['svg_closure_info'] = closure_info
     
     output["metadata"] = {
         "num_points": num_points or len(float_points),
@@ -666,7 +790,6 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
         "connectivity": connectivity_metadata
     }
     
-    # Ajouter le viewBox si disponible
     if viewbox_info:
         output["metadata"]["original_viewbox"] = viewbox_info
 
@@ -677,7 +800,6 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
     return output_file
 
 
-# EXEMPLE D'UTILISATION
 if __name__ == "__main__":
     import sys
     
@@ -686,18 +808,14 @@ if __name__ == "__main__":
         print("\nExemples:")
         print("  python path_extractor.py arrow.svg")
         print("  python path_extractor.py arrow.svg --sampling 15 --simplify 3.0")
-        print("  python path_extractor.py arrow.png --reverse")
         print("\nOptions:")
-        print("  --sampling N: Distance entre points (défaut: 10, recommandé: 10-20)")
-        print("  --simplify N: Facteur de simplification (défaut: 2.0, recommandé: 2-5)")
+        print("  --sampling N: Distance entre points (défaut: 10)")
+        print("  --simplify N: Facteur de simplification (défaut: 2.0)")
         print("  --reverse: Inverser l'ordre des points")
-        print("  --no-stroke: Désactiver la surcouche de bordure 1px (SVG uniquement)")
+        print("  --no-stroke: Désactiver la surcouche de bordure 1px")
         print("  --auto-close: Fermer automatiquement les polygones ouverts")
-        print("\nConseils:")
-        print("  - Plus le sampling est élevé, moins il y a de points")
-        print("  - Plus le simplify est élevé, plus la forme est simplifiée")
-        print("  - Pour un tracé très fluide: --sampling 20 --simplify 5.0")
-        print("  - Utilisez --auto-close pour fermer les polygones (point de départ rejoint le point d'arrivée)")
+        print("\nNouveau: Détection automatique de la commande Z (closepath)")
+        print("         Ajout automatique de points de retour pour segments fermés")
         sys.exit(1)
     
     file_path = sys.argv[1]
@@ -705,7 +823,7 @@ if __name__ == "__main__":
     simplify_epsilon = 3.0
     reverse = False
     apply_stroke = True
-    auto_close = False
+    auto_close = True
     
     i = 2
     while i < len(sys.argv):
@@ -725,7 +843,10 @@ if __name__ == "__main__":
         i += 1
     
     try:
-        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke, auto_close)
+        points, closure_info = extract_path_points(
+            file_path, sampling_rate, reverse, simplify_epsilon,
+            apply_stroke, auto_close
+        )
         
         colors = None
         viewbox_info = None
@@ -743,11 +864,16 @@ if __name__ == "__main__":
                 vb = viewbox_info['viewBox']
                 print(f"\n📐 ViewBox original: {vb[0]}, {vb[1]}, {vb[2]}, {vb[3]}")
         
-        output_file = save_path_config(points, colors, len(points), reverse, viewbox_info)
+        output_file = save_path_config(
+            points, colors, len(points), reverse, viewbox_info,
+            closure_info
+        )
         
         print(f"\n📋 Aperçu des 10 premiers points:")
         for i, p in enumerate(points[:10]):
-            print(f"  {i+1}. x={p['x']}, y={p['y']}")
+            marker = " [pen_up]" if p.get('pen_up', False) else ""
+            closed_marker = f" [closed={p['is_closed']}]" if 'is_closed' in p else ""
+            print(f"  {i+1}. x={p['x']}, y={p['y']}{marker}{closed_marker}")
         if len(points) > 10:
             print(f"  ... et {len(points) - 10} autres points")
         
