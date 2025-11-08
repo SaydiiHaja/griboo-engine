@@ -6321,14 +6321,16 @@ def draw_layered_whiteboard_animations(
                         )
                     
                     # Blend animated layer with current frame
+                    # For entrance animations, layer_animated already contains the properly animated content
+                    # with white background where the element hasn't appeared yet, so we composite it directly
                     if opacity < 1.0:
-                        layer_content = layer_animated * layer_mask_3d
-                        old_background = anim_frame * layer_mask_3d
-                        blended_layer = cv2.addWeighted(old_background, 1 - opacity, layer_content, opacity, 0)
-                        anim_frame = (layer_mask_3d * blended_layer + 
-                                     (1 - layer_mask_3d) * anim_frame).astype(np.uint8)
+                        # Blend the entire animated frame with opacity
+                        anim_frame = cv2.addWeighted(anim_frame, 1 - opacity, layer_animated, opacity, 0).astype(np.uint8)
                     else:
-                        anim_frame = np.where(layer_mask_3d > 0, layer_animated, anim_frame).astype(np.uint8)
+                        # Composite only non-white pixels from the animated layer
+                        anim_mask = np.any(layer_animated < 250, axis=2).astype(np.float32)
+                        anim_mask_3d = np.stack([anim_mask] * 3, axis=2)
+                        anim_frame = np.where(anim_mask_3d > 0, layer_animated, anim_frame).astype(np.uint8)
                     
                     # Apply watermark and write frame
                     if variables.watermark_path:
@@ -6339,6 +6341,18 @@ def draw_layered_whiteboard_animations(
                         )
                     variables.video_object.write(anim_frame)
                     variables.frames_written += 1
+                
+                # Update drawn_frame with the final state after entrance animation completes
+                # This ensures the layer is visible in subsequent frames (final hold)
+                anim_frame = variables.drawn_frame.copy()
+                if opacity < 1.0:
+                    layer_content = layer_vars.drawn_frame * layer_mask_3d
+                    old_background = anim_frame * layer_mask_3d
+                    blended_layer = cv2.addWeighted(old_background, 1 - opacity, layer_content, opacity, 0)
+                    variables.drawn_frame = (layer_mask_3d * blended_layer + 
+                                           (1 - layer_mask_3d) * anim_frame).astype(np.uint8)
+                else:
+                    variables.drawn_frame = np.where(layer_mask_3d > 0, layer_vars.drawn_frame, anim_frame).astype(np.uint8)
             
             # Apply path animation if configured
             if path_anim and path_anim.get('enabled', False):
