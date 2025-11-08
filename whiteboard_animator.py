@@ -5586,10 +5586,6 @@ def draw_path_follow(
         if reveal_mode:
             # Mettre à jour le masque de révélation pour tracer les zones dessinées
             # On suit le tracé point par point et on enregistre ces zones
-            
-            # Créer un masque temporaire pour capturer tous les pixels dessinés
-            temp_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-            
             if prev_point is not None and not should_lift_pen:
                 # Dessiner une ligne entre les deux points dans le masque
                 prev_px, prev_py = prev_point
@@ -5597,21 +5593,14 @@ def draw_path_follow(
                 cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
                 # Dessiner un trait NOIR sur la frame pendant le tracé
                 cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
-                # Dessiner aussi dans le masque temporaire pour capturer tous les pixels
-                cv2.line(temp_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
                 # Dessiner un cercle NOIR sur la frame pendant le tracé
                 cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
-                # Dessiner aussi dans le masque temporaire pour capturer tous les pixels
-                cv2.circle(temp_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
             
-            # Marquer TOUS les points dessinés comme traités (pas seulement le point central)
-            # Cela garantit que le masque final couvre tous les pixels réellement dessinés
-            drawn_pixels_y, drawn_pixels_x = np.where(temp_mask > 0)
-            for ly, lx in zip(drawn_pixels_y, drawn_pixels_x):
-                drawn_points.add((lx, ly))
+            # Marquer ce point comme traité
+            drawn_points.add((px, py))
         else:
             # MODE CLASSIQUE : Dessiner une ligne continue du point précédent au point actuel
             # Toujours dessiner si on a un point précédent (crayon posé)
@@ -5673,18 +5662,6 @@ def draw_path_follow(
             if not reveal_mode:
                 # Mode classique : dessiner un cercle supplémentaire au point pen_up
                 _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
-            else:
-                # Mode révélation : dessiner aussi un cercle au point pen_up pour éviter les pixels manquants
-                # Créer un masque temporaire pour capturer tous les pixels
-                temp_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
-                cv2.circle(temp_mask, (px, py), cap_radius, 255, -1, cv2.LINE_AA)
-                cv2.circle(reveal_mask, (px, py), cap_radius, 255, -1, cv2.LINE_AA)
-                cv2.circle(variables.drawn_frame, (px, py), cap_radius, (0, 0, 0), -1, cv2.LINE_AA)
-                
-                # Ajouter tous les pixels du cercle pen_up à drawn_points
-                drawn_pixels_y, drawn_pixels_x = np.where(temp_mask > 0)
-                for ly, lx in zip(drawn_pixels_y, drawn_pixels_x):
-                    drawn_points.add((lx, ly))
             # Le crayon sera levé - le prochain segment commencera de zéro
             prev_point = None
 
