@@ -5673,6 +5673,18 @@ def draw_path_follow(
             if not reveal_mode:
                 # Mode classique : dessiner un cercle supplémentaire au point pen_up
                 _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
+            else:
+                # Mode révélation : dessiner aussi un cercle au point pen_up pour éviter les pixels manquants
+                # Créer un masque temporaire pour capturer tous les pixels
+                temp_mask = np.zeros((variables.resize_ht, variables.resize_wd), dtype=np.uint8)
+                cv2.circle(temp_mask, (px, py), cap_radius, 255, -1, cv2.LINE_AA)
+                cv2.circle(reveal_mask, (px, py), cap_radius, 255, -1, cv2.LINE_AA)
+                cv2.circle(variables.drawn_frame, (px, py), cap_radius, (0, 0, 0), -1, cv2.LINE_AA)
+                
+                # Ajouter tous les pixels du cercle pen_up à drawn_points
+                drawn_pixels_y, drawn_pixels_x = np.where(temp_mask > 0)
+                for ly, lx in zip(drawn_pixels_y, drawn_pixels_x):
+                    drawn_points.add((lx, ly))
             # Le crayon sera levé - le prochain segment commencera de zéro
             prev_point = None
 
