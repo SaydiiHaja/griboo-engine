@@ -227,27 +227,39 @@ def render_shape_to_image(shape_config, target_width, target_height):
                     # Split into segments at pen_up markers
                     segments = []
                     current_segment = []
+                    current_segment_closed = False  # Track if current segment should be closed
                     pen_up_points = []  # Track pen_up locations for visual markers
                     
                     for p in points:
                         point_coords = scale_point(p)
+                        current_segment.append(point_coords)
                         
                         if p.get('pen_up', False):
-                            if current_segment:
-                                segments.append(current_segment)
+                            # Check if this segment should be closed
+                            is_closed = p.get('is_closed', False)
+                            if current_segment and len(current_segment) > 1:
+                                segments.append({
+                                    'points': current_segment,
+                                    'is_closed': is_closed
+                                })
                             # Mark this as a pen_up location
                             pen_up_points.append(point_coords)
-                            current_segment = [point_coords]
-                        else:
-                            current_segment.append(point_coords)
+                            current_segment = []
+                            current_segment_closed = False
                     
-                    if current_segment:
-                        segments.append(current_segment)
+                    # Add remaining segment if any
+                    if current_segment and len(current_segment) > 1:
+                        segments.append({
+                            'points': current_segment,
+                            'is_closed': current_segment_closed
+                        })
                     
-                    # Draw each segment with rounded caps
-                    for segment in segments:
+                    # Draw each segment with appropriate closing behavior
+                    for segment_info in segments:
+                        segment = segment_info['points']
+                        should_close = segment_info['is_closed']
                         if len(segment) > 1:
-                            draw_smooth_polygon(segment, False)
+                            draw_smooth_polygon(segment, should_close)
                     
                     # Add visual markers at pen_up points (optional, can be configured)
                     if shape_config.get('show_pen_up_markers', False):
