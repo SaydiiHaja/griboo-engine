@@ -5479,9 +5479,10 @@ def draw_path_follow(
                 path_points = []
                 for i, p in enumerate(path_config):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
+                    # TEMPORARY: pen_up disabled - see issue "pen up"
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
-                    if p.get('pen_up', False):
-                        pen_up_markers.add(i)
+                    # if p.get('pen_up', False):
+                    #     pen_up_markers.add(i)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
                     print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
@@ -5491,9 +5492,10 @@ def draw_path_follow(
                 path_points = []
                 for i, p in enumerate(path_config['points']):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
+                    # TEMPORARY: pen_up disabled - see issue "pen up"
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
-                    if p.get('pen_up', False):
-                        pen_up_markers.add(i)
+                    # if p.get('pen_up', False):
+                    #     pen_up_markers.add(i)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
                     print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
@@ -5656,14 +5658,15 @@ def draw_path_follow(
             # Mode révélation : toujours mettre à jour prev_point pour la révélation continue
             prev_point = (px, py)
         
+        # TEMPORARY: pen_up disabled - see issue "pen up"
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
-        if idx in pen_up_markers:
-            if not reveal_mode:
-                # Mode classique : dessiner un cercle supplémentaire au point pen_up
-                _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
-            # Le crayon sera levé - le prochain segment commencera de zéro
-            prev_point = None
+        # if idx in pen_up_markers:
+        #     if not reveal_mode:
+        #         # Mode classique : dessiner un cercle supplémentaire au point pen_up
+        #         _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
+        #     # Le crayon sera levé - le prochain segment commencera de zéro
+        #     prev_point = None
 
         # Ajouter un tremblement naturel de la main
         jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
