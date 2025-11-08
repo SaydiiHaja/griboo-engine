@@ -4635,7 +4635,7 @@ def draw_path_follow(
                 frame_data = {
                     "frame_number": len(variables.animation_data["frames_written"]),
                     "path_point_index": int(idx),
-                    "path_point": {"x": int(px + 20), "y": int(py + z)},
+                    "path_point": {"x": int(px), "y": int(py)},
                     "hand_position": {
                         "x": int(hand_coord_x),
                         "y": int(hand_coord_y),
