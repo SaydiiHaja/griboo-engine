@@ -405,10 +405,10 @@ def draw_path_follow(
             continue
         
         # Check if we should lift the pen before this point (path break)
-        # This happens when:
-        # 1. prev_point is None (first point or after a previous pen lift)
-        # 2. Current point has a pen_up marker (from SVG path discontinuity)
-        should_lift_pen = (prev_point is None) or (idx in pen_up_markers)
+        # This happens when prev_point is None (first point or after a previous pen lift)
+        # Note: We check if PREVIOUS index was a pen_up point, not current point
+        # This ensures we draw TO the pen_up point, then lift the pen AFTER it
+        should_lift_pen = (prev_point is None)
         
         # Draw continuous line from previous point to current point (not dotted)
         # But only if pen was not lifted (no path break)
