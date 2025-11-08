@@ -2254,7 +2254,11 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     raw_progress = frame_index / anim_frames
     # Apply ease_in_out for smoother motion (creates natural acceleration/deceleration)
     # Note: Linear animations (pop, appear) are handled separately and don't use this easing
-    progress = easing_function(raw_progress, 'ease_in_out')
+    # For push animations, use ease_out to match the hand animation
+    if anim_type.startswith('push_'):
+        progress = easing_function(raw_progress, 'ease_out')
+    else:
+        progress = easing_function(raw_progress, 'ease_in_out')
     
     if anim_type == 'fade_in':
         # Fade from white to image
@@ -2850,7 +2854,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         offset = int(h * (1 - bounce_progress))
         result = np.ones_like(frame) * 255
         if offset < h:
-            result[offset:, :] = frame[:h-offset, :]
+            result[:h-offset, :] = frame[offset:, :]
         return result
     
     elif anim_type == 'bounceInUp':
@@ -2860,7 +2864,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         offset = int(h * (1 - bounce_progress))
         result = np.ones_like(frame) * 255
         if offset < h:
-            result[:h-offset, :] = frame[offset:, :]
+            result[offset:, :] = frame[:h-offset, :]
         return result
     
     elif anim_type == 'bounceInLeft':
@@ -2870,7 +2874,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         offset = int(w * (1 - bounce_progress))
         result = np.ones_like(frame) * 255
         if offset < w:
-            result[:, offset:] = frame[:, :w-offset]
+            result[:, :w-offset] = frame[:, offset:]
         return result
     
     elif anim_type == 'bounceInRight':
@@ -2880,7 +2884,7 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         offset = int(w * (1 - bounce_progress))
         result = np.ones_like(frame) * 255
         if offset < w:
-            result[:, :w-offset] = frame[:, offset:]
+            result[:, offset:] = frame[:, :w-offset]
         return result
     
     # Fade variants
