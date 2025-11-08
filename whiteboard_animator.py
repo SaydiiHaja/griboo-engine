@@ -242,6 +242,50 @@ def load_font_config(config_path=None):
 
 # --- Classes et Fonctions ---
 
+def normalize_position(position, width, height):
+    """Normalize position parameter to dictionary format.
+    
+    Handles various position formats:
+    - Dictionary: {'x': x, 'y': y} - returned as-is
+    - String: 'center', 'top-left', 'top-right', 'bottom-left', 'bottom-right' - converted to dict
+    - List: [x, y] - converted to dict
+    
+    Args:
+        position: Position parameter (dict, string, or list)
+        width: Canvas width (used for calculating position from strings)
+        height: Canvas height (used for calculating position from strings)
+        
+    Returns:
+        Dictionary with 'x' and 'y' keys
+    """
+    if isinstance(position, dict):
+        # Already a dictionary, return as-is
+        return position
+    elif isinstance(position, str):
+        # Convert string position to coordinates
+        position_lower = position.lower()
+        if position_lower == 'center':
+            return {'x': width // 2, 'y': height // 2}
+        elif position_lower in ['top-left', 'topleft']:
+            return {'x': 0, 'y': 0}
+        elif position_lower in ['top-right', 'topright']:
+            return {'x': width, 'y': 0}
+        elif position_lower in ['bottom-left', 'bottomleft']:
+            return {'x': 0, 'y': height}
+        elif position_lower in ['bottom-right', 'bottomright']:
+            return {'x': width, 'y': height}
+        else:
+            # Unknown string, default to center
+            print(f"    ⚠️ Unknown position string '{position}', defaulting to center")
+            return {'x': width // 2, 'y': height // 2}
+    elif isinstance(position, (list, tuple)) and len(position) >= 2:
+        # Convert list/tuple to dictionary
+        return {'x': position[0], 'y': position[1]}
+    else:
+        # Invalid format, default to (0, 0)
+        print(f"    ⚠️ Invalid position format '{position}', defaulting to (0, 0)")
+        return {'x': 0, 'y': 0}
+
 def load_image_from_url_or_path(image_source):
     """Charge une image depuis une URL ou un chemin local.
     
@@ -871,7 +915,9 @@ def render_shape_to_image(shape_config, target_width, target_height):
     if fill_color:
         fill_color = parse_color(fill_color)
     stroke_width = shape_config.get('stroke_width', 2)
-    position = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})
+    position_raw = shape_config.get('position', {'x': target_width // 2, 'y': target_height // 2})
+    # Normalize position to handle string values like "center"
+    position = normalize_position(position_raw, target_width, target_height)
     size = shape_config.get('size', 100)
     
     # Extract position
@@ -4589,7 +4635,7 @@ def draw_path_follow(
                 frame_data = {
                     "frame_number": len(variables.animation_data["frames_written"]),
                     "path_point_index": int(idx),
-                    "path_point": {"x": int(px + 20), "y": int(py + z)},
+                    "path_point": {"x": int(px), "y": int(py)},
                     "hand_position": {
                         "x": int(hand_coord_x),
                         "y": int(hand_coord_y),
@@ -5776,7 +5822,9 @@ def draw_layered_whiteboard_animations(
                 layer_img_original = cv2.resize(layer_img_original, (new_width, new_height))
             
             # Obtenir position et opacité avec adaptation proportionnelle
-            position = layer.get('position', {'x': 0, 'y': 0})
+            position_raw = layer.get('position', {'x': 0, 'y': 0})
+            # Normalize position to handle string values like "center"
+            position = normalize_position(position_raw, variables.resize_wd, variables.resize_ht)
             
             # For text/shape/arrow layers, positioning is handled internally during rendering
             # so we don't apply an additional offset here (same as compose_layers function)
@@ -6975,7 +7023,9 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
             layer_h, layer_w = layer_img.shape[:2]
             
             # Obtenir la position et le point d'ancrage
-            position = layer.get('position', {'x': 0, 'y': 0})
+            position_raw = layer.get('position', {'x': 0, 'y': 0})
+            # Normalize position to handle string values like "center"
+            position = normalize_position(position_raw, target_width, target_height)
             anchor_point = layer.get('anchor_point', 'top-left')  # 'top-left' ou 'center'
             
             # For text/shape/arrow layers that render to full canvas, they handle positioning internally
@@ -7347,14 +7397,8 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
             else:
                 position_raw = layer.get('position', {'x': 0, 'y': 0})
                 
-                # Normalize position to dict format (handle both list [x, y] and dict {'x': x, 'y': y})
-                if isinstance(position_raw, list):
-                    if len(position_raw) >= 2:
-                        position = {'x': position_raw[0], 'y': position_raw[1]}
-                    else:
-                        position = {'x': 0, 'y': 0}  # Default to origin if list is invalid
-                else:
-                    position = position_raw
+                # Normalize position to dict format (handle string, list, and dict formats)
+                position = normalize_position(position_raw, scene_width, scene_height)
                 
                 anchor_point = layer.get('anchor_point', 'top-left')  # 'top-left' or 'center'
                 
