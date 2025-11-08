@@ -31,6 +31,26 @@ Usage:
     
     # Adjust smoothness
     python image_to_svg_converter.py input.jpg output.svg --simplify 0.005
+
+Best Practices:
+
+For Best Quality:
+    - Use high-resolution source images (1920x1080 or higher)
+    - Keep simplify_factor at default (0.002) for SVG conversion
+    - Avoid aggressive skip_rate values (use 5-10 range)
+    - Let LANCZOS4 handle all scaling automatically
+
+For Best Performance:
+    - Pre-scale images to target resolution
+    - Use simpler shapes when possible
+    - Reduce number of path points in SVG
+    - Consider preview mode for testing
+
+For Transparency:
+    - Use apply_final_fill: false for overlays
+    - Use final_fill_color for consistent branding
+    - Test with different backgrounds to verify transparency
+    - Check alpha channel in output if needed
 """
 
 import os
@@ -748,6 +768,26 @@ Performance Benefits:
   - Scales to any resolution without quality loss
   - Enables smooth path-based animation
   - Reduces rendering time by 50-80%
+
+Best Practices:
+
+For Best Quality:
+  - Use high-resolution source images (1920x1080 or higher)
+  - Keep simplify_factor at default (0.002) for SVG conversion
+  - Avoid aggressive skip_rate values (use 5-10 range)
+  - Let LANCZOS4 handle all scaling automatically
+
+For Best Performance:
+  - Pre-scale images to target resolution
+  - Use simpler shapes when possible
+  - Reduce number of path points in SVG
+  - Consider preview mode for testing
+
+For Transparency:
+  - Use apply_final_fill: false for overlays
+  - Use final_fill_color for consistent branding
+  - Test with different backgrounds to verify transparency
+  - Check alpha channel in output if needed
         """
     )
     
@@ -779,7 +819,7 @@ Performance Benefits:
         '--simplify',
         type=float,
         default=0.002,
-        help="Contour simplification factor (default: 0.002 = 0.2% of perimeter, higher = smoother)"
+        help="Contour simplification factor (default: 0.002 = 0.2%% of perimeter, higher = smoother)"
     )
     
     parser.add_argument(

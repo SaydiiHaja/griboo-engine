@@ -9516,7 +9516,44 @@ def main():
     """Fonction principale pour gérer les arguments CLI et lancer l'animation."""
     parser = argparse.ArgumentParser(
         description="Crée une vidéo d'animation style tableau blanc à partir d'une ou plusieurs images. "
-        "Utilisez aussi --get-split-lens [image_path] pour voir les valeurs 'split_len' recommandées."
+        "Utilisez aussi --get-split-lens [image_path] pour voir les valeurs 'split_len' recommandées.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Best Practices / Meilleures Pratiques:
+
+For Best Quality / Pour la Meilleure Qualité:
+  - Use high-resolution source images (1920x1080 or higher)
+    Utilisez des images source haute résolution (1920x1080 ou plus)
+  - Keep simplify_factor at default (0.002) for SVG conversion
+    Gardez simplify_factor par défaut (0.002) pour la conversion SVG
+  - Avoid aggressive skip_rate values (use 5-10 range)
+    Évitez les valeurs skip_rate agressives (utilisez 5-10)
+  - Let LANCZOS4 handle all scaling automatically
+    Laissez LANCZOS4 gérer toute la mise à l'échelle automatiquement
+
+For Best Performance / Pour les Meilleures Performances:
+  - Pre-scale images to target resolution
+    Pré-dimensionnez les images à la résolution cible
+  - Use simpler shapes when possible
+    Utilisez des formes plus simples quand possible
+  - Reduce number of path points in SVG
+    Réduisez le nombre de points de chemin dans le SVG
+  - Consider preview mode for testing (--preview)
+    Considérez le mode preview pour les tests (--preview)
+
+For Transparency / Pour la Transparence:
+  - Use apply_final_fill: false for overlays
+    Utilisez apply_final_fill: false pour les superpositions
+  - Use final_fill_color for consistent branding
+    Utilisez final_fill_color pour une image de marque cohérente
+  - Test with different backgrounds to verify transparency
+    Testez avec différents arrière-plans pour vérifier la transparence
+  - Check alpha channel in output if needed
+    Vérifiez le canal alpha dans la sortie si nécessaire
+
+See SVG_CONVERSION_BEST_PRACTICES.md for detailed guide.
+Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
+        """
     )
     
     parser.add_argument(
