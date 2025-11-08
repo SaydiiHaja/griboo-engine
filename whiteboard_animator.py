@@ -4454,22 +4454,23 @@ def draw_path_follow(
         # Lever le crayon seulement si c'est le premier point
         should_lift_pen = (prev_point is None)
 
-        # MODE RÉVÉLATION : Dessiner des cercles blancs dans le masque alpha pour révéler l'image
+        # MODE RÉVÉLATION : Dessiner des cercles dans le masque pour révéler progressivement l'image SVG
         if reveal_mode:
-            # Dessiner un cercle blanc dans le masque de révélation à la position du stylo
-            cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
+            # Dessiner un cercle dans le masque de révélation à la position du stylo
+            # On suit le tracé point par point et on révèle uniquement ces zones
+            if prev_point is not None and not should_lift_pen:
+                # Dessiner une ligne entre les deux points pour une révélation continue
+                prev_px, prev_py = prev_point
+                # Créer une ligne épaisse dans le masque (épaisseur = reveal_radius * 2)
+                cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2)
+            else:
+                # Premier point ou après pen_up : dessiner un cercle
+                cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1)
             
-            # Appliquer un léger flou au masque pour un effet doux
-            reveal_mask_blurred = cv2.GaussianBlur(reveal_mask, (5, 5), 0)
-            
-            # Convertir le masque en 3 canaux pour l'appliquer
-            reveal_mask_3ch = cv2.cvtColor(reveal_mask_blurred, cv2.COLOR_GRAY2BGR).astype(np.float32) / 255.0
-            
-            # Composer l'image : fond atténué + image originale révélée progressivement
-            variables.drawn_frame = (
-                background_frame.astype(np.float32) * (1 - reveal_mask_3ch) +
-                variables.img.astype(np.float32) * reveal_mask_3ch
-            ).astype(np.uint8)
+            # Révéler uniquement les zones nouvellement démasquées
+            # Copier les pixels de l'image originale là où le masque est blanc (255)
+            mask_indices = reveal_mask > 0
+            variables.drawn_frame[mask_indices] = variables.img[mask_indices]
             
             # Marquer ce point comme traité
             drawn_points.add((px, py))
@@ -4520,16 +4521,20 @@ def draw_path_follow(
                 _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
 
         # Mettre à jour prev_point pour continuer le dessin
-        prev_point = (px, py)
-        # Note: pas besoin d'ajouter (px, py) à drawn_points ici car _draw_circle_at_point() l'a déjà fait
+        if not reveal_mode:
+            # Mode classique : mettre à jour prev_point normalement
+            prev_point = (px, py)
+            # Note: pas besoin d'ajouter (px, py) à drawn_points ici car _draw_circle_at_point() l'a déjà fait
+        else:
+            # Mode révélation : toujours mettre à jour prev_point pour la révélation continue
+            prev_point = (px, py)
         
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
-            # Dessiner un cercle supplémentaire au point pen_up pour assurer une couverture complète
-            # Utiliser force_draw=True pour éliminer complètement les gaps au dernier point avant la levée de crayon
-            _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
-            
+            if not reveal_mode:
+                # Mode classique : dessiner un cercle supplémentaire au point pen_up
+                _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)
             # Le crayon sera levé - le prochain segment commencera de zéro
             prev_point = None
 
@@ -6087,6 +6092,10 @@ def draw_layered_whiteboard_animations(
                     # Get path_config if available
                     path_config = layer.get('path_config', None)
                     
+                    # Get reveal mode parameters for path_follow mode
+                    reveal_mode = layer.get('reveal_mode', False)
+                    reveal_radius = layer.get('reveal_radius', PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
+                    
                     # For shape layers with polygon type, automatically use path_follow animation
                     # if mode is 'draw' or 'path_follow' and shape has points
                     if layer_type == 'shape' and layer_mode in ('draw', 'path_follow'):
@@ -6153,7 +6162,9 @@ def draw_layered_whiteboard_animations(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
                         mode=layer_mode,
-                        path_config=path_config
+                        path_config=path_config,
+                        reveal_mode=reveal_mode,
+                        reveal_radius=reveal_radius
                     )
             
             # Accumulate frame count from this layer
