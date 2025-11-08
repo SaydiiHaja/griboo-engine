@@ -4445,7 +4445,7 @@ def draw_path_follow(
     if not path_config:
         print(f"  🎨 Mode suivi de tracé: extraction des points depuis l'image...")
         pen_up_markers = set()  # Pas de ruptures de tracé lors de l'extraction depuis l'image
-        from path_extractor import extract_path_points
+        from whiteboard_modules.path_animations import extract_path_points
         # Extraire les points de tracé du dessin
         path_points = extract_path_points(
             variables.img_thresh,
