@@ -4450,7 +4450,7 @@ def draw_path_follow(
         path_points = extract_path_points(
             variables.img_thresh,
             object_mask,
-            sampling_rate=point_sampling
+            point_sampling
         )
 
         if len(path_points) == 0:
@@ -5412,7 +5412,7 @@ def draw_layered_whiteboard_animations(
                         
                         # Extract points if not in cache
                         if points is None:
-                            points = extract_path_points(svg_path, sampling_rate, reverse)
+                            points = extract_path_points(svg_path, sampling_rate=sampling_rate, reverse=reverse)
                             
                             # Store in cache for future use (before any modifications like num_points sampling)
                             if SVG_CACHE_AVAILABLE and points:
