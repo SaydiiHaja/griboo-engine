@@ -5969,9 +5969,9 @@ def draw_layered_whiteboard_animations(
                 if morph_frames:
                     variables.drawn_frame = morph_frames[-1].copy()
             
-            # Entrance animation
+            # Entrance animation (only for static mode)
             entrance_frames = 0
-            if entrance_anim and entrance_anim.get('type') != 'none':
+            if entrance_anim and entrance_anim.get('type') != 'none' and layer_mode == 'static':
                 entrance_duration = entrance_anim.get('duration', 0.5)
                 entrance_frames = int(entrance_duration * variables.frame_rate)
                 print(f"    ▶️  Entrance animation: {entrance_anim.get('type')} ({entrance_frames} frames)")
