@@ -17,10 +17,14 @@
           "skip_rate": 3,
           "svg_path": "doodle/fin.svg",
           "svg_sampling_rate": 12,
+          "reveal_mode": true,
+          "reveal_radius": 1,
           "svg_reverse": false,
+          "apply_final_fill": true,
+          "final_fill_color": "#FF0000",
           "shape_config": {
             "color": "#222222",
-            "fill_color": "#222222",
+            "fill_color": "#0000",
             "stroke_width": 2,
             "width": 640.2456894974074,
             "height": 640.2456894974074

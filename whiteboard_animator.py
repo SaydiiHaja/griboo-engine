@@ -17,6 +17,16 @@ import urllib.error
 import tempfile
 import numpy as np
 
+# Helper function to convert hex color to BGR
+def parse_color(color_value):
+    if isinstance(color_value, str) and color_value.startswith('#'):
+        hex_color = color_value.lstrip('#')
+        rgb = tuple(int(hex_color[i:i+2], 16) for i in (0, 2, 4))
+        return (rgb[2], rgb[1], rgb[0])  # BGR for OpenCV
+    elif isinstance(color_value, (list, tuple)) and len(color_value) == 3:
+        return (color_value[2], color_value[1], color_value[0])
+    return color_value
+
 # Add docs directory to Python path for module imports
 docs_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'docs')
 if os.path.exists(docs_dir) and docs_dir not in sys.path:

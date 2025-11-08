@@ -5,8 +5,9 @@
       "background": "#ffffff",
       "layers": [
         {
-          "image_path": "doodle/arrow.svg",
-          "mode": "path_follow",
+          "type": "shape",
+          "svg_path": "doodle/arrow.svg",
+          "mode": "draw",
           "reveal_mode": true,
           "reveal_radius": 15,
           "skip_rate": 3,
