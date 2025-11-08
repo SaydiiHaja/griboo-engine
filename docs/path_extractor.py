@@ -16,7 +16,7 @@ if parent_dir not in sys.path:
 
 # Import connectivity analyzer if available
 try:
-    from polygon_connectivity import analyze_polygon_connectivity
+    from polygon_connectivity import analyze_polygon_connectivity, is_polygon_closed, close_polygon
     CONNECTIVITY_ANALYZER_AVAILABLE = True
 except ImportError:
     CONNECTIVITY_ANALYZER_AVAILABLE = False
@@ -505,7 +505,7 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
     return all_points
 
 
-def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
+def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=False):
     """
     Extrait les points avec simplification automatique.
     
@@ -513,6 +513,7 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
         sampling_rate: Distance entre points (10-20 = fluide, 5 = détaillé)
         simplify_epsilon: Simplification RDP (2-5 = équilibré, 0 = désactivé)
         apply_stroke: Appliquer une surcouche de bordure 1px pour SVG (default: True)
+        auto_close: Fermer automatiquement les polygones ouverts (default: False)
     """
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
         parsed_url = urlparse(file_path)
@@ -540,6 +541,13 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"  Premier: x={points[0]['x']}, y={points[0]['y']}")
     print(f"  Dernier: x={points[-1]['x']}, y={points[-1]['y']}")
     
+    # Auto-close polygon if requested and available
+    if auto_close and CONNECTIVITY_ANALYZER_AVAILABLE:
+        original_count = len(points)
+        points = close_polygon(points)
+        if len(points) > original_count:
+            print(f"\n  ✨ Polygone fermé automatiquement: {len(points) - original_count} point(s) ajouté(s)")
+    
     # Analyze and display connectivity information using the analyzer module
     if CONNECTIVITY_ANALYZER_AVAILABLE:
         analysis = analyze_polygon_connectivity(points)
@@ -550,7 +558,12 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
             print(f"     💡 Cette forme contient plusieurs tracés séparés")
         else:
             print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
-            print(f"     💡 Cette forme peut être remplie ou fermée")
+            if analysis['is_closed']:
+                print(f"     🔒 Polygone fermé: Le point de départ et le point d'arrivée se rejoignent")
+                print(f"     💡 Forme une boucle complète - peut être remplie")
+            else:
+                print(f"     🔓 Polygone ouvert: Le point de départ et le point d'arrivée ne se rejoignent pas")
+                print(f"     💡 Forme un chemin ouvert - considérez la fermeture pour les opérations de remplissage")
     else:
         # Fallback to simple detection if analyzer not available
         pen_up_count = sum(1 for p in points if isinstance(p, dict) and p.get('pen_up', False))
@@ -562,6 +575,15 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
             print(f"     💡 Cette forme contient plusieurs tracés séparés")
         else:
             print(f"\n  🔗 Type de forme: CONNECTÉE (forme continue)")
+            # Simple check for closed polygon
+            if len(points) >= 3:
+                first = points[0]
+                last = points[-1]
+                distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+                if distance <= 0.01:
+                    print(f"     🔒 Polygone fermé: Le point de départ et le point d'arrivée se rejoignent")
+                else:
+                    print(f"     🔓 Polygone ouvert: Le point de départ et le point d'arrivée ne se rejoignent pas")
             print(f"     💡 Cette forme peut être remplie ou fermée")
   
     return points
@@ -607,6 +629,7 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
         analysis = analyze_polygon_connectivity(float_points)
         connectivity_metadata = {
             "is_connected": analysis['is_connected'],
+            "is_closed": analysis['is_closed'],
             "type": analysis['type'],
             "segment_count": analysis['segment_count'],
             "pen_up_count": analysis['pen_up_count'],
@@ -617,8 +640,18 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
         pen_up_count = sum(1 for p in float_points if p.get('pen_up', False))
         is_connected = pen_up_count == 0
         segment_count = pen_up_count + 1
+        
+        # Simple closed check
+        closed = False
+        if is_connected and len(float_points) >= 3:
+            first = float_points[0]
+            last = float_points[-1]
+            distance = ((last['x'] - first['x']) ** 2 + (last['y'] - first['y']) ** 2) ** 0.5
+            closed = distance <= 0.01
+        
         connectivity_metadata = {
             "is_connected": is_connected,
+            "is_closed": closed,
             "type": "connected" if is_connected else "isolated",
             "segment_count": segment_count,
             "pen_up_count": pen_up_count,
@@ -659,10 +692,12 @@ if __name__ == "__main__":
         print("  --simplify N: Facteur de simplification (défaut: 2.0, recommandé: 2-5)")
         print("  --reverse: Inverser l'ordre des points")
         print("  --no-stroke: Désactiver la surcouche de bordure 1px (SVG uniquement)")
+        print("  --auto-close: Fermer automatiquement les polygones ouverts")
         print("\nConseils:")
         print("  - Plus le sampling est élevé, moins il y a de points")
         print("  - Plus le simplify est élevé, plus la forme est simplifiée")
         print("  - Pour un tracé très fluide: --sampling 20 --simplify 5.0")
+        print("  - Utilisez --auto-close pour fermer les polygones (point de départ rejoint le point d'arrivée)")
         sys.exit(1)
     
     file_path = sys.argv[1]
@@ -670,6 +705,7 @@ if __name__ == "__main__":
     simplify_epsilon = 3.0
     reverse = False
     apply_stroke = True
+    auto_close = False
     
     i = 2
     while i < len(sys.argv):
@@ -678,6 +714,8 @@ if __name__ == "__main__":
             reverse = True
         elif arg == '--no-stroke':
             apply_stroke = False
+        elif arg == '--auto-close':
+            auto_close = True
         elif arg == '--sampling' and i + 1 < len(sys.argv):
             sampling_rate = int(sys.argv[i + 1])
             i += 1
@@ -687,7 +725,7 @@ if __name__ == "__main__":
         i += 1
     
     try:
-        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke)
+        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke, auto_close)
         
         colors = None
         viewbox_info = None

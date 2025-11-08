@@ -10,6 +10,75 @@ Connected polygons: Segments form a continuous path (closed shape, filled)
 Isolated polygons: Contains pen_up markers indicating disconnected segments
 """
 
+def is_polygon_closed(points, tolerance=0.01):
+    """
+    Check if a polygon is closed (start and end points meet).
+    
+    A polygon is considered closed if:
+    1. The distance between the first and last point is within tolerance
+    2. The polygon forms a complete loop
+    
+    Args:
+        points: List of points with 'x' and 'y' coordinates
+        tolerance: Maximum distance between start and end points to consider closed (default: 0.01)
+    
+    Returns:
+        bool: True if the polygon is closed, False otherwise
+    """
+    if not points or len(points) < 3:
+        return False
+    
+    # Get first and last points
+    if isinstance(points[0], dict):
+        first_x, first_y = points[0]['x'], points[0]['y']
+        last_x, last_y = points[-1]['x'], points[-1]['y']
+    else:
+        first_x, first_y = points[0][0], points[0][1]
+        last_x, last_y = points[-1][0], points[-1][1]
+    
+    # Calculate distance between first and last points
+    distance = ((last_x - first_x) ** 2 + (last_y - first_y) ** 2) ** 0.5
+    
+    return distance <= tolerance
+
+
+def close_polygon(points, tolerance=0.01):
+    """
+    Close a polygon by adding a point at the start position if needed.
+    
+    If the polygon is already closed (start and end points meet within tolerance),
+    returns the points unchanged. Otherwise, adds a closing point.
+    
+    Args:
+        points: List of points with 'x' and 'y' coordinates
+        tolerance: Maximum distance to consider the polygon already closed (default: 0.01)
+    
+    Returns:
+        list: Points with closing point added if needed
+    """
+    if not points or len(points) < 3:
+        return points
+    
+    # Check if already closed
+    if is_polygon_closed(points, tolerance):
+        return points
+    
+    # Add closing point - copy the first point to the end
+    closed_points = points.copy()
+    if isinstance(points[0], dict):
+        # Dict format - preserve all metadata
+        closing_point = {"x": points[0]['x'], "y": points[0]['y']}
+        # Preserve path_id if present
+        if 'path_id' in points[0]:
+            closing_point['path_id'] = points[0]['path_id']
+        closed_points.append(closing_point)
+    else:
+        # Array format
+        closed_points.append([points[0][0], points[0][1]])
+    
+    return closed_points
+
+
 def analyze_polygon_connectivity(points):
     """
     Analyze whether a polygon has connected or isolated segments.
@@ -21,6 +90,7 @@ def analyze_polygon_connectivity(points):
     Returns:
         dict: {
             'is_connected': bool,  # True if no pen_up markers (single connected path)
+            'is_closed': bool,     # True if start and end points meet (closed polygon)
             'segment_count': int,  # Number of disconnected segments
             'pen_up_count': int,   # Number of pen_up markers
             'pen_up_indices': list, # Indices where pen_up markers occur
@@ -52,9 +122,15 @@ def analyze_polygon_connectivity(points):
     is_connected = pen_up_count == 0
     segment_count = pen_up_count + 1  # Each pen_up creates a new segment
     
+    # Check if the polygon is closed (start and end points meet)
+    closed = is_polygon_closed(points)
+    
     if is_connected:
         poly_type = 'connected'
-        description = 'Connected polygon: Single continuous path (closed shape, can be filled)'
+        if closed:
+            description = 'Connected closed polygon: Single continuous path forming a closed shape (start and end points meet)'
+        else:
+            description = 'Connected open polygon: Single continuous path (open shape, start and end points do not meet)'
     else:
         poly_type = 'isolated'
         if segment_count == 2:
@@ -64,6 +140,7 @@ def analyze_polygon_connectivity(points):
     
     return {
         'is_connected': is_connected,
+        'is_closed': closed,
         'segment_count': segment_count,
         'pen_up_count': pen_up_count,
         'pen_up_indices': pen_up_indices,
@@ -141,7 +218,12 @@ def print_connectivity_report(points, shape_name='Polygon'):
             print(f"     Segment {i}: {len(seg)} points")
     else:
         print(f"  ✅ This is a connected polygon (single continuous path)")
-        print(f"  💡 Can be filled or rendered as a closed shape")
+        if analysis['is_closed']:
+            print(f"  🔒 Closed polygon: Start and end points meet")
+            print(f"  💡 Forms a complete loop - can be filled")
+        else:
+            print(f"  🔓 Open polygon: Start and end points do not meet")
+            print(f"  💡 Forms an open path - consider closing for fill operations")
     
     print(f"{'='*60}\n")
     
