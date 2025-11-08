@@ -4445,13 +4445,37 @@ def draw_path_follow(
     if not path_config:
         print(f"  🎨 Mode suivi de tracé: extraction des points depuis l'image...")
         pen_up_markers = set()  # Pas de ruptures de tracé lors de l'extraction depuis l'image
-        from whiteboard_modules.path_animations import extract_path_points
-        # Extraire les points de tracé du dessin
-        path_points = extract_path_points(
-            variables.img_thresh,
-            object_mask,
-            point_sampling
+        
+        # Extract path points from drawing contours for point-by-point animation
+        # Apply mask if provided
+        img_to_process = variables.img_thresh.copy()
+        if object_mask is not None:
+            object_mask_black_ind = np.where(object_mask == 0)
+            img_to_process[object_mask_black_ind] = 255
+        
+        # Find contours in the image
+        contours, _ = cv2.findContours(
+            (img_to_process < PATH_FOLLOW_PIXEL_THRESHOLD).astype(np.uint8),
+            cv2.RETR_EXTERNAL,
+            cv2.CHAIN_APPROX_NONE  # Get all points
         )
+        
+        # Extract all points from contours
+        path_points = []
+        for contour in contours:
+            # Flatten contour array and extract points
+            for point in contour:
+                x, y = point[0]
+                path_points.append((int(x), int(y)))
+        
+        # Sample points based on sampling_rate (point_sampling parameter)
+        if point_sampling > 1:
+            path_points = path_points[::point_sampling]
+        
+        # Sort points to create a drawing path (left to right, top to bottom)
+        # Group by vertical bands (PATH_FOLLOW_VERTICAL_BAND_SIZE pixels each),
+        # then sort horizontally within each band for natural drawing order
+        path_points.sort(key=lambda p: (p[1] // PATH_FOLLOW_VERTICAL_BAND_SIZE, p[0]))
 
         if len(path_points) == 0:
             print("  ⚠️ Aucun point de tracé trouvé")
