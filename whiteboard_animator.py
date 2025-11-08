@@ -2663,6 +2663,645 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
             result = frame
         return result
     
+    # Animate.css style animations - Attention Seekers
+    elif anim_type == 'bounce':
+        # Bounce attention seeker - bounces in place
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        # Vertical bounce displacement
+        bounce_height = int(h * 0.3 * (1 - bounce_progress))
+        result = np.ones_like(frame) * 255
+        if bounce_height < h:
+            result[bounce_height:, :] = frame[:h-bounce_height, :]
+        return result
+    
+    elif anim_type == 'flash':
+        # Flash effect - alternates opacity
+        flash_count = 3
+        cycle = (raw_progress * flash_count) % 1.0
+        if cycle < 0.5:
+            alpha = 0.3 + 0.7 * (cycle * 2)
+        else:
+            alpha = 1.0 - 0.7 * ((cycle - 0.5) * 2)
+        white = np.ones_like(frame) * 255
+        return cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+    
+    elif anim_type == 'pulse':
+        # Pulse effect - scales up and down
+        pulse_count = 2
+        cycle = (raw_progress * pulse_count) % 1.0
+        scale = 1.0 + 0.05 * np.sin(cycle * np.pi * 2)
+        h, w = frame.shape[:2]
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            if scale >= 1.0:
+                y_offset = (new_h - h) // 2
+                x_offset = (new_w - w) // 2
+                result = resized[y_offset:y_offset+h, x_offset:x_offset+w]
+            else:
+                y_offset = (h - new_h) // 2
+                x_offset = (w - new_w) // 2
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            return result
+        return frame
+    
+    elif anim_type == 'rubberBand':
+        # RubberBand effect - stretches and squashes
+        cycle = raw_progress
+        scale_x = 1.0 + 0.3 * np.sin(cycle * np.pi * 4)
+        scale_y = 1.0 - 0.2 * np.sin(cycle * np.pi * 4)
+        h, w = frame.shape[:2]
+        new_h, new_w = int(h * scale_y), int(w * scale_x)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2
+            if y_offset >= 0 and x_offset >= 0:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                y_src = max(0, -y_offset)
+                x_src = max(0, -x_offset)
+                y_dst = max(0, y_offset)
+                x_dst = max(0, x_offset)
+                h_copy = min(new_h - y_src, h - y_dst)
+                w_copy = min(new_w - x_src, w - x_dst)
+                result[y_dst:y_dst+h_copy, x_dst:x_dst+w_copy] = resized[y_src:y_src+h_copy, x_src:x_src+w_copy]
+            return result
+        return frame
+    
+    elif anim_type == 'shakeX':
+        # Shake horizontally
+        h, w = frame.shape[:2]
+        shake_amount = int(w * 0.1 * np.sin(raw_progress * np.pi * 8))
+        result = np.ones_like(frame) * 255
+        if shake_amount >= 0:
+            if shake_amount < w:
+                result[:, shake_amount:] = frame[:, :w-shake_amount]
+        else:
+            if -shake_amount < w:
+                result[:, :w+shake_amount] = frame[:, -shake_amount:]
+        return result
+    
+    elif anim_type == 'shakeY':
+        # Shake vertically
+        h, w = frame.shape[:2]
+        shake_amount = int(h * 0.1 * np.sin(raw_progress * np.pi * 8))
+        result = np.ones_like(frame) * 255
+        if shake_amount >= 0:
+            if shake_amount < h:
+                result[shake_amount:, :] = frame[:h-shake_amount, :]
+        else:
+            if -shake_amount < h:
+                result[:h+shake_amount, :] = frame[-shake_amount:, :]
+        return result
+    
+    elif anim_type == 'headShake':
+        # Head shake - rotates slightly left and right
+        h, w = frame.shape[:2]
+        angle = 15 * np.sin(raw_progress * np.pi * 4)
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'swing':
+        # Swing effect - rotates like a pendulum
+        h, w = frame.shape[:2]
+        angle = 15 * np.sin(raw_progress * np.pi * 2)
+        center = (w // 2, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'tada':
+        # Tada effect - scales and rotates
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.1 * np.sin(raw_progress * np.pi * 6)
+        angle = 3 * np.sin(raw_progress * np.pi * 6)
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'wobble':
+        # Wobble effect - moves in a wave pattern
+        h, w = frame.shape[:2]
+        offset_x = int(w * 0.05 * np.sin(raw_progress * np.pi * 6))
+        angle = 5 * np.sin(raw_progress * np.pi * 6)
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        rotation_matrix[0, 2] += offset_x
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'jello':
+        # Jello effect - skew/wobble like jelly
+        h, w = frame.shape[:2]
+        skew = 0.2 * np.sin(raw_progress * np.pi * 4)
+        M = np.float32([[1, skew, 0], [0, 1, 0]])
+        result = cv2.warpAffine(frame, M, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'heartBeat':
+        # HeartBeat effect - double pulse
+        beat_cycle = (raw_progress * 2) % 1.0
+        if beat_cycle < 0.2:
+            scale = 1.0 + 0.3 * (beat_cycle / 0.2)
+        elif beat_cycle < 0.4:
+            scale = 1.3 - 0.2 * ((beat_cycle - 0.2) / 0.2)
+        elif beat_cycle < 0.6:
+            scale = 1.1 + 0.2 * ((beat_cycle - 0.4) / 0.2)
+        else:
+            scale = 1.3 - 0.3 * ((beat_cycle - 0.6) / 0.4)
+        h, w = frame.shape[:2]
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            if scale >= 1.0:
+                y_offset = (new_h - h) // 2
+                x_offset = (new_w - w) // 2
+                result = resized[y_offset:y_offset+h, x_offset:x_offset+w]
+            else:
+                y_offset = (h - new_h) // 2
+                x_offset = (w - new_w) // 2
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            return result
+        return frame
+    
+    # Bounce variants
+    elif anim_type == 'bounceInDown':
+        # Bounce in from top
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        offset = int(h * (1 - bounce_progress))
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = frame[:h-offset, :]
+        return result
+    
+    elif anim_type == 'bounceInUp':
+        # Bounce in from bottom
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        offset = int(h * (1 - bounce_progress))
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = frame[offset:, :]
+        return result
+    
+    elif anim_type == 'bounceInLeft':
+        # Bounce in from left
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - bounce_progress))
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = frame[:, :w-offset]
+        return result
+    
+    elif anim_type == 'bounceInRight':
+        # Bounce in from right
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - bounce_progress))
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = frame[:, offset:]
+        return result
+    
+    # Fade variants
+    elif anim_type == 'fadeIn':
+        # Simple fade in (alias for fade_in)
+        white = np.ones_like(frame) * 255
+        return cv2.addWeighted(white, 1 - progress, frame, progress, 0)
+    
+    elif anim_type == 'fadeInDown':
+        # Fade in while sliding down
+        h, w = frame.shape[:2]
+        offset = int(h * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = blended[:h-offset, :]
+        return result
+    
+    elif anim_type == 'fadeInDownBig':
+        # Fade in while sliding down (big distance)
+        h, w = frame.shape[:2]
+        offset = int(h * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = blended[:h-offset, :]
+        return result
+    
+    elif anim_type == 'fadeInUp':
+        # Fade in while sliding up
+        h, w = frame.shape[:2]
+        offset = int(h * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = blended[offset:, :]
+        return result
+    
+    elif anim_type == 'fadeInUpBig':
+        # Fade in while sliding up (big distance)
+        h, w = frame.shape[:2]
+        offset = int(h * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = blended[offset:, :]
+        return result
+    
+    elif anim_type == 'fadeInLeft':
+        # Fade in while sliding from left
+        h, w = frame.shape[:2]
+        offset = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = blended[:, :w-offset]
+        return result
+    
+    elif anim_type == 'fadeInLeftBig':
+        # Fade in while sliding from left (big distance)
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = blended[:, :w-offset]
+        return result
+    
+    elif anim_type == 'fadeInRight':
+        # Fade in while sliding from right
+        h, w = frame.shape[:2]
+        offset = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = blended[:, offset:]
+        return result
+    
+    elif anim_type == 'fadeInRightBig':
+        # Fade in while sliding from right (big distance)
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = blended[:, offset:]
+        return result
+    
+    elif anim_type == 'fadeInTopLeft':
+        # Fade in from top-left corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * (1 - progress))
+        offset_x = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[offset_y:, offset_x:] = blended[:h-offset_y, :w-offset_x]
+        return result
+    
+    elif anim_type == 'fadeInTopRight':
+        # Fade in from top-right corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * (1 - progress))
+        offset_x = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[offset_y:, :w-offset_x] = blended[:h-offset_y, offset_x:]
+        return result
+    
+    elif anim_type == 'fadeInBottomLeft':
+        # Fade in from bottom-left corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * (1 - progress))
+        offset_x = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[:h-offset_y, offset_x:] = blended[offset_y:, :w-offset_x]
+        return result
+    
+    elif anim_type == 'fadeInBottomRight':
+        # Fade in from bottom-right corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * (1 - progress))
+        offset_x = int(w * 0.3 * (1 - progress))
+        alpha = progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(white, 1 - alpha, frame, alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[:h-offset_y, :w-offset_x] = blended[offset_y:, offset_x:]
+        return result
+    
+    # Flip variants
+    elif anim_type == 'flip':
+        # Simple flip (Y-axis)
+        h, w = frame.shape[:2]
+        scale_x = abs(2 * progress - 1)
+        new_w = max(1, int(w * scale_x))
+        if new_w > 0:
+            resized = cv2.resize(frame, (new_w, h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            x_offset = (w - new_w) // 2
+            result[:, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'flipInX':
+        # Flip in around X-axis (horizontal flip)
+        h, w = frame.shape[:2]
+        scale_y = progress
+        new_h = max(1, int(h * scale_y))
+        if new_h > 0:
+            resized = cv2.resize(frame, (w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            result[y_offset:y_offset+new_h, :] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'flipInY':
+        # Flip in around Y-axis (vertical flip)
+        h, w = frame.shape[:2]
+        scale_x = progress
+        new_w = max(1, int(w * scale_x))
+        if new_w > 0:
+            resized = cv2.resize(frame, (new_w, h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            x_offset = (w - new_w) // 2
+            result[:, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    # LightSpeed variants
+    elif anim_type == 'lightSpeedInRight':
+        # Light speed from right with skew
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - progress))
+        skew = -0.3 * (1 - progress)
+        alpha = progress
+        M = np.float32([[1, skew, offset], [0, 1, 0]])
+        result = cv2.warpAffine(frame, M, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    elif anim_type == 'lightSpeedInLeft':
+        # Light speed from left with skew
+        h, w = frame.shape[:2]
+        offset = -int(w * (1 - progress))
+        skew = 0.3 * (1 - progress)
+        alpha = progress
+        M = np.float32([[1, skew, offset], [0, 1, 0]])
+        result = cv2.warpAffine(frame, M, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    # Rotate variants
+    elif anim_type == 'rotateInDownLeft':
+        # Rotate in from bottom-left
+        h, w = frame.shape[:2]
+        angle = -45 * (1 - progress)
+        alpha = progress
+        center = (0, h)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, progress)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateInDownRight':
+        # Rotate in from bottom-right
+        h, w = frame.shape[:2]
+        angle = 45 * (1 - progress)
+        alpha = progress
+        center = (w, h)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, progress)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateInUpLeft':
+        # Rotate in from top-left
+        h, w = frame.shape[:2]
+        angle = 45 * (1 - progress)
+        alpha = progress
+        center = (0, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, progress)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateInUpRight':
+        # Rotate in from top-right
+        h, w = frame.shape[:2]
+        angle = -45 * (1 - progress)
+        alpha = progress
+        center = (w, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, progress)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    # Special effects
+    elif anim_type == 'hinge':
+        # Hinge effect - rotates and falls from top-left
+        h, w = frame.shape[:2]
+        if progress < 0.8:
+            angle = 80 * (progress / 0.8)
+        else:
+            angle = 80
+        alpha = 1.0 if progress < 0.8 else 1.0 - ((progress - 0.8) / 0.2)
+        center = (0, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        if progress > 0.8:
+            # Add falling motion
+            rotation_matrix[1, 2] += int(h * ((progress - 0.8) / 0.2) * 2)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    elif anim_type == 'jackInTheBox':
+        # Jack in the box - bounces up with rotation
+        bounce_progress = easing_function(raw_progress, 'bounce_out')
+        h, w = frame.shape[:2]
+        offset = int(h * 0.5 * (1 - bounce_progress))
+        angle = 30 * (1 - progress)
+        scale = 0.1 + 0.9 * bounce_progress
+        center = (w // 2, h)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        rotation_matrix[1, 2] += offset
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        return result
+    
+    elif anim_type == 'rollIn':
+        # Roll in from left
+        h, w = frame.shape[:2]
+        offset = int(w * (1 - progress))
+        angle = -360 * (1 - progress)
+        alpha = progress
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        rotation_matrix[0, 2] += offset
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+        return result
+    
+    # Zoom variants
+    elif anim_type == 'zoomInDown':
+        # Zoom in from top
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * progress
+        offset_y = int(h * 0.5 * (1 - progress))
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2 - offset_y
+            x_offset = (w - new_w) // 2
+            if y_offset >= 0:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                y_src = -y_offset
+                result[0:new_h+y_offset, x_offset:x_offset+new_w] = resized[y_src:, :]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomInUp':
+        # Zoom in from bottom
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * progress
+        offset_y = int(h * 0.5 * (1 - progress))
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2 + offset_y
+            x_offset = (w - new_w) // 2
+            if y_offset + new_h <= h:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                h_copy = h - y_offset
+                result[y_offset:h, x_offset:x_offset+new_w] = resized[:h_copy, :]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomInLeft':
+        # Zoom in from left
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * progress
+        offset_x = int(w * 0.5 * (1 - progress))
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2 - offset_x
+            if x_offset >= 0:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                x_src = -x_offset
+                result[y_offset:y_offset+new_h, 0:new_w+x_offset] = resized[:, x_src:]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomInRight':
+        # Zoom in from right
+        h, w = frame.shape[:2]
+        scale = 0.1 + 0.9 * progress
+        offset_x = int(w * 0.5 * (1 - progress))
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2 + offset_x
+            if x_offset + new_w <= w:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                w_copy = w - x_offset
+                result[y_offset:y_offset+new_h, x_offset:w] = resized[:, :w_copy]
+            return result
+        return np.ones_like(frame) * 255
+    
+    # Slide variants
+    elif anim_type == 'slideInUp':
+        # Slide in from bottom
+        h, w = frame.shape[:2]
+        offset = int(h * (1 - progress))
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = frame[offset:, :]
+        return result
+    
     return frame
 
 
@@ -2869,6 +3508,412 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
                 x_offset = (w - new_w) // 2
                 result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
                 return result
+        return np.ones_like(frame) * 255
+    
+    # Bounce exit variants
+    elif anim_type == 'bounceOutDown':
+        # Bounce out to bottom
+        bounce_progress = easing_function(raw_progress, 'bounce_in')
+        h, w = frame.shape[:2]
+        offset = int(h * bounce_progress)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = frame[offset:, :]
+        return result
+    
+    elif anim_type == 'bounceOutUp':
+        # Bounce out to top
+        bounce_progress = easing_function(raw_progress, 'bounce_in')
+        h, w = frame.shape[:2]
+        offset = int(h * bounce_progress)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = frame[:h-offset, :]
+        return result
+    
+    elif anim_type == 'bounceOutLeft':
+        # Bounce out to left
+        bounce_progress = easing_function(raw_progress, 'bounce_in')
+        h, w = frame.shape[:2]
+        offset = int(w * bounce_progress)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = frame[:, offset:]
+        return result
+    
+    elif anim_type == 'bounceOutRight':
+        # Bounce out to right
+        bounce_progress = easing_function(raw_progress, 'bounce_in')
+        h, w = frame.shape[:2]
+        offset = int(w * bounce_progress)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = frame[:, :w-offset]
+        return result
+    
+    # Fade exit variants
+    elif anim_type == 'fadeOut':
+        # Simple fade out (to white)
+        white = np.ones_like(frame) * 255
+        return cv2.addWeighted(frame, 1 - progress, white, progress, 0)
+    
+    elif anim_type == 'fadeOutDown':
+        # Fade out while sliding down
+        h, w = frame.shape[:2]
+        offset = int(h * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = blended[offset:, :]
+        return result
+    
+    elif anim_type == 'fadeOutDownBig':
+        # Fade out while sliding down (big distance)
+        h, w = frame.shape[:2]
+        offset = int(h * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[:h-offset, :] = blended[offset:, :]
+        return result
+    
+    elif anim_type == 'fadeOutUp':
+        # Fade out while sliding up
+        h, w = frame.shape[:2]
+        offset = int(h * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = blended[:h-offset, :]
+        return result
+    
+    elif anim_type == 'fadeOutUpBig':
+        # Fade out while sliding up (big distance)
+        h, w = frame.shape[:2]
+        offset = int(h * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < h:
+            result[offset:, :] = blended[:h-offset, :]
+        return result
+    
+    elif anim_type == 'fadeOutLeft':
+        # Fade out while sliding to left
+        h, w = frame.shape[:2]
+        offset = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = blended[:, offset:]
+        return result
+    
+    elif anim_type == 'fadeOutLeftBig':
+        # Fade out while sliding to left (big distance)
+        h, w = frame.shape[:2]
+        offset = int(w * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, :w-offset] = blended[:, offset:]
+        return result
+    
+    elif anim_type == 'fadeOutRight':
+        # Fade out while sliding to right
+        h, w = frame.shape[:2]
+        offset = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = blended[:, :w-offset]
+        return result
+    
+    elif anim_type == 'fadeOutRightBig':
+        # Fade out while sliding to right (big distance)
+        h, w = frame.shape[:2]
+        offset = int(w * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset < w:
+            result[:, offset:] = blended[:, :w-offset]
+        return result
+    
+    elif anim_type == 'fadeOutTopLeft':
+        # Fade out to top-left corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * progress)
+        offset_x = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[offset_y:, offset_x:] = blended[:h-offset_y, :w-offset_x]
+        return result
+    
+    elif anim_type == 'fadeOutTopRight':
+        # Fade out to top-right corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * progress)
+        offset_x = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[offset_y:, :w-offset_x] = blended[:h-offset_y, offset_x:]
+        return result
+    
+    elif anim_type == 'fadeOutBottomLeft':
+        # Fade out to bottom-left corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * progress)
+        offset_x = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[:h-offset_y, offset_x:] = blended[offset_y:, :w-offset_x]
+        return result
+    
+    elif anim_type == 'fadeOutBottomRight':
+        # Fade out to bottom-right corner
+        h, w = frame.shape[:2]
+        offset_y = int(h * 0.3 * progress)
+        offset_x = int(w * 0.3 * progress)
+        alpha = 1 - progress
+        white = np.ones_like(frame) * 255
+        blended = cv2.addWeighted(frame, alpha, white, 1 - alpha, 0)
+        result = np.ones_like(frame) * 255
+        if offset_y < h and offset_x < w:
+            result[:h-offset_y, :w-offset_x] = blended[offset_y:, offset_x:]
+        return result
+    
+    # Flip exit variants
+    elif anim_type == 'flipOutX':
+        # Flip out around X-axis (horizontal flip)
+        h, w = frame.shape[:2]
+        scale_y = 1.0 - progress
+        new_h = max(1, int(h * scale_y))
+        if new_h > 0:
+            resized = cv2.resize(frame, (w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            result[y_offset:y_offset+new_h, :] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'flipOutY':
+        # Flip out around Y-axis (vertical flip)
+        h, w = frame.shape[:2]
+        scale_x = 1.0 - progress
+        new_w = max(1, int(w * scale_x))
+        if new_w > 0:
+            resized = cv2.resize(frame, (new_w, h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            x_offset = (w - new_w) // 2
+            result[:, x_offset:x_offset+new_w] = resized
+            return result
+        return np.ones_like(frame) * 255
+    
+    # LightSpeed exit variants
+    elif anim_type == 'lightSpeedOutRight':
+        # Light speed exit to right with skew
+        h, w = frame.shape[:2]
+        offset = int(w * progress)
+        skew = 0.3 * progress
+        alpha = 1 - progress
+        M = np.float32([[1, skew, offset], [0, 1, 0]])
+        result = cv2.warpAffine(frame, M, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    elif anim_type == 'lightSpeedOutLeft':
+        # Light speed exit to left with skew
+        h, w = frame.shape[:2]
+        offset = -int(w * progress)
+        skew = -0.3 * progress
+        alpha = 1 - progress
+        M = np.float32([[1, skew, offset], [0, 1, 0]])
+        result = cv2.warpAffine(frame, M, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    # Rotate exit variants
+    elif anim_type == 'rotateOutDownLeft':
+        # Rotate out to bottom-left
+        h, w = frame.shape[:2]
+        angle = -45 * progress
+        alpha = 1 - progress
+        scale = 1.0 - progress * 0.5
+        center = (0, h)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateOutDownRight':
+        # Rotate out to bottom-right
+        h, w = frame.shape[:2]
+        angle = 45 * progress
+        alpha = 1 - progress
+        scale = 1.0 - progress * 0.5
+        center = (w, h)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateOutUpLeft':
+        # Rotate out to top-left
+        h, w = frame.shape[:2]
+        angle = 45 * progress
+        alpha = 1 - progress
+        scale = 1.0 - progress * 0.5
+        center = (0, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    elif anim_type == 'rotateOutUpRight':
+        # Rotate out to top-right
+        h, w = frame.shape[:2]
+        angle = -45 * progress
+        alpha = 1 - progress
+        scale = 1.0 - progress * 0.5
+        center = (w, 0)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    # Roll exit
+    elif anim_type == 'rollOut':
+        # Roll out to right
+        h, w = frame.shape[:2]
+        offset = int(w * progress)
+        angle = 360 * progress
+        alpha = 1 - progress
+        center = (w // 2, h // 2)
+        rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+        rotation_matrix[0, 2] += offset
+        result = cv2.warpAffine(frame, rotation_matrix, (w, h),
+                                borderMode=cv2.BORDER_CONSTANT,
+                                borderValue=(255, 255, 255))
+        white = np.ones_like(frame) * 255
+        result = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+        return result
+    
+    # Zoom exit variants
+    elif anim_type == 'zoomOutDown':
+        # Zoom out to bottom
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.9 * progress
+        offset_y = int(h * 0.5 * progress)
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2 + offset_y
+            x_offset = (w - new_w) // 2
+            if y_offset + new_h <= h:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                h_copy = h - y_offset
+                result[y_offset:h, x_offset:x_offset+new_w] = resized[:h_copy, :]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomOutUp':
+        # Zoom out to top
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.9 * progress
+        offset_y = int(h * 0.5 * progress)
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2 - offset_y
+            x_offset = (w - new_w) // 2
+            if y_offset >= 0:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                y_src = -y_offset
+                result[0:new_h+y_offset, x_offset:x_offset+new_w] = resized[y_src:, :]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomOutLeft':
+        # Zoom out to left
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.9 * progress
+        offset_x = int(w * 0.5 * progress)
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2 - offset_x
+            if x_offset >= 0:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                x_src = -x_offset
+                result[y_offset:y_offset+new_h, 0:new_w+x_offset] = resized[:, x_src:]
+            return result
+        return np.ones_like(frame) * 255
+    
+    elif anim_type == 'zoomOutRight':
+        # Zoom out to right
+        h, w = frame.shape[:2]
+        scale = 1.0 - 0.9 * progress
+        offset_x = int(w * 0.5 * progress)
+        new_h, new_w = int(h * scale), int(w * scale)
+        if new_h > 0 and new_w > 0:
+            resized = cv2.resize(frame, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+            result = np.ones_like(frame) * 255
+            y_offset = (h - new_h) // 2
+            x_offset = (w - new_w) // 2 + offset_x
+            if x_offset + new_w <= w:
+                result[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+            else:
+                w_copy = w - x_offset
+                result[y_offset:y_offset+new_h, x_offset:w] = resized[:, :w_copy]
+            return result
         return np.ones_like(frame) * 255
     
     return frame
@@ -8717,6 +9762,264 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
             
             # Apply mask efficiently
             frame = np.where(mask_3ch == 255, frame2, frame1)
+            transition_frames.append(frame)
+    
+    # Animate.css style transition variants
+    elif transition_type in ['bounce_transition', 'bounce']:
+        # Bounce transition - frame2 bounces in
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # Apply bounce easing
+            bounce_t = progress
+            if bounce_t < 0.5:
+                bounce_progress = 2 * bounce_t * bounce_t
+            else:
+                bounce_progress = 1 - 2 * (1 - bounce_t) * (1 - bounce_t)
+            # Add bounce effect
+            bounce_progress = bounce_progress + 0.1 * np.sin(bounce_progress * np.pi * 4)
+            bounce_progress = max(0, min(1, bounce_progress))
+            frame = cv2.addWeighted(frame1, 1 - bounce_progress, frame2, bounce_progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['flip_transition', 'flip']:
+        # Flip transition - 3D flip from frame1 to frame2
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # First half: flip frame1 out
+            # Second half: flip frame2 in
+            if progress < 0.5:
+                local_progress = progress * 2
+                scale_x = 1.0 - local_progress
+                new_w = max(1, int(width * scale_x))
+                if new_w > 0:
+                    resized = cv2.resize(frame1, (new_w, height), interpolation=cv2.INTER_LANCZOS4)
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    x_offset = (width - new_w) // 2
+                    frame[:, x_offset:x_offset+new_w] = resized
+                else:
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+            else:
+                local_progress = (progress - 0.5) * 2
+                scale_x = local_progress
+                new_w = max(1, int(width * scale_x))
+                if new_w > 0:
+                    resized = cv2.resize(frame2, (new_w, height), interpolation=cv2.INTER_LANCZOS4)
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                    x_offset = (width - new_w) // 2
+                    frame[:, x_offset:x_offset+new_w] = resized
+                else:
+                    frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+            transition_frames.append(frame)
+    
+    elif transition_type in ['lightspeed_transition', 'lightspeed']:
+        # LightSpeed transition - fast skewed transition
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # frame1 exits with lightspeed to right
+                local_progress = progress * 2
+                offset = int(width * local_progress)
+                skew = 0.3 * local_progress
+                alpha = 1 - local_progress
+                M = np.float32([[1, skew, offset], [0, 1, 0]])
+                result = cv2.warpAffine(frame1, M, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # frame2 enters with lightspeed from right
+                local_progress = (progress - 0.5) * 2
+                offset = int(width * (1 - local_progress))
+                skew = -0.3 * (1 - local_progress)
+                alpha = local_progress
+                M = np.float32([[1, skew, offset], [0, 1, 0]])
+                result = cv2.warpAffine(frame2, M, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['rotate_in_out', 'rotate_diagonal']:
+        # Rotate transition with diagonal rotation
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Rotate frame1 out
+                local_progress = progress * 2
+                angle = 45 * local_progress
+                scale = 1.0 - 0.3 * local_progress
+                alpha = 1 - local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Rotate frame2 in
+                local_progress = (progress - 0.5) * 2
+                angle = -45 * (1 - local_progress)
+                scale = 0.7 + 0.3 * local_progress
+                alpha = local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, scale)
+                result = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['rubber_band', 'rubberband']:
+        # RubberBand transition - elastic effect
+        height, width = frame1.shape[:2]
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            # Apply rubber band deformation during transition
+            scale_x = 1.0 + 0.2 * np.sin(progress * np.pi * 4)
+            scale_y = 1.0 - 0.15 * np.sin(progress * np.pi * 4)
+            new_h, new_w = int(height * scale_y), int(width * scale_x)
+            
+            if new_h > 0 and new_w > 0:
+                # Blend between frames
+                blended = cv2.addWeighted(frame1, 1 - progress, frame2, progress, 0)
+                # Apply rubber band effect
+                resized = cv2.resize(blended, (new_w, new_h), interpolation=cv2.INTER_LANCZOS4)
+                frame = np.ones((height, width, 3), dtype=np.uint8) * 255
+                y_offset = (height - new_h) // 2
+                x_offset = (width - new_w) // 2
+                
+                if y_offset >= 0 and x_offset >= 0:
+                    frame[y_offset:y_offset+new_h, x_offset:x_offset+new_w] = resized
+                else:
+                    # Handle overflow
+                    y_src = max(0, -y_offset)
+                    x_src = max(0, -x_offset)
+                    y_dst = max(0, y_offset)
+                    x_dst = max(0, x_offset)
+                    h_copy = min(new_h - y_src, height - y_dst)
+                    w_copy = min(new_w - x_src, width - x_dst)
+                    frame[y_dst:y_dst+h_copy, x_dst:x_dst+w_copy] = resized[y_src:y_src+h_copy, x_src:x_src+w_copy]
+            else:
+                frame = cv2.addWeighted(frame1, 1 - progress, frame2, progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['swing_transition', 'swing']:
+        # Swing transition - pendulum effect
+        height, width = frame1.shape[:2]
+        center = (width // 2, 0)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            angle = 15 * np.sin(progress * np.pi * 2)
+            alpha = progress
+            
+            # Apply swing to blended frame
+            blended = cv2.addWeighted(frame1, 1 - alpha, frame2, alpha, 0)
+            rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+            frame = cv2.warpAffine(blended, rotation_matrix, (width, height),
+                                  borderMode=cv2.BORDER_CONSTANT,
+                                  borderValue=(255, 255, 255))
+            transition_frames.append(frame)
+    
+    elif transition_type in ['roll_transition', 'roll']:
+        # Roll transition - rolling effect
+        height, width = frame1.shape[:2]
+        center = (width // 2, height // 2)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.5:
+                # Roll frame1 out
+                local_progress = progress * 2
+                offset = int(width * local_progress)
+                angle = 360 * local_progress
+                alpha = 1 - local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                rotation_matrix[0, 2] += offset
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Roll frame2 in
+                local_progress = (progress - 0.5) * 2
+                offset = int(width * (local_progress - 1))
+                angle = -360 * (1 - local_progress)
+                alpha = local_progress
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                rotation_matrix[0, 2] += offset
+                result = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(white, 1 - alpha, result, alpha, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['hinge_transition', 'hinge']:
+        # Hinge transition - frame1 rotates away like a hinge
+        height, width = frame1.shape[:2]
+        center = (0, 0)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.7:
+                # Hinge rotation of frame1
+                local_progress = progress / 0.7
+                angle = 90 * local_progress
+                alpha = 1.0
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+                if progress > 0.5:
+                    # Add falling motion
+                    rotation_matrix[1, 2] += int(height * ((progress - 0.5) / 0.2) * 1.5)
+                    alpha = 1.0 - ((progress - 0.5) / 0.2) * 0.5
+                result = cv2.warpAffine(frame1, rotation_matrix, (width, height),
+                                       borderMode=cv2.BORDER_CONSTANT,
+                                       borderValue=(255, 255, 255))
+                white = np.ones((height, width, 3), dtype=np.uint8) * 255
+                frame = cv2.addWeighted(result, alpha, white, 1 - alpha, 0)
+            else:
+                # Fade in frame2
+                local_progress = (progress - 0.7) / 0.3
+                frame = cv2.addWeighted(np.ones((height, width, 3), dtype=np.uint8) * 255, 
+                                       1 - local_progress, frame2, local_progress, 0)
+            transition_frames.append(frame)
+    
+    elif transition_type in ['jack_in_box', 'jackinbox']:
+        # Jack in the box transition
+        height, width = frame1.shape[:2]
+        center = (width // 2, height)
+        for i in range(num_frames):
+            progress = (i + 1) / (num_frames + 1)
+            if progress < 0.3:
+                # frame1 fades out
+                local_progress = progress / 0.3
+                frame = cv2.addWeighted(frame1, 1 - local_progress, 
+                                       np.ones((height, width, 3), dtype=np.uint8) * 255, 
+                                       local_progress, 0)
+            else:
+                # frame2 pops up with bounce
+                local_progress = (progress - 0.3) / 0.7
+                # Apply bounce easing
+                bounce_progress = local_progress
+                if bounce_progress < 0.6:
+                    bounce_progress = bounce_progress / 0.6
+                    bounce_scale = 0.1 + 0.9 * (1 - (1 - bounce_progress) ** 2)
+                else:
+                    bounce_progress = (bounce_progress - 0.6) / 0.4
+                    bounce_scale = 1.0 + 0.1 * np.sin(bounce_progress * np.pi * 2)
+                
+                offset = int(height * 0.5 * (1 - local_progress))
+                angle = 30 * (1 - local_progress)
+                rotation_matrix = cv2.getRotationMatrix2D(center, angle, bounce_scale)
+                rotation_matrix[1, 2] += offset
+                frame = cv2.warpAffine(frame2, rotation_matrix, (width, height),
+                                      borderMode=cv2.BORDER_CONSTANT,
+                                      borderValue=(255, 255, 255))
             transition_frames.append(frame)
     
     return transition_frames

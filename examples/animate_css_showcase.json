@@ -1,0 +1,440 @@
+{
+  "project_name": "Animate.css Style Animations Showcase",
+  "output_path": "animate_css_showcase.mp4",
+  "fps": 30,
+  "width": 1920,
+  "height": 1080,
+  "background": "#FFFFFF",
+  "scenes": [
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Attention Seekers",
+          "position": {"x": 0.5, "y": 0.3},
+          "size": 72,
+          "color": "#2C3E50",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "bounce",
+            "duration": 1.2
+          }
+        },
+        {
+          "type": "text",
+          "text": "bounce • flash • pulse • rubberBand",
+          "position": {"x": 0.5, "y": 0.5},
+          "size": 36,
+          "color": "#34495E",
+          "entrance_animation": {
+            "type": "fadeInUp",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "shake • swing • tada • wobble • jello",
+          "position": {"x": 0.5, "y": 0.6},
+          "size": 36,
+          "color": "#34495E",
+          "entrance_animation": {
+            "type": "fadeInUp",
+            "duration": 1.0
+          }
+        }
+      ],
+      "transition": {
+        "type": "bounce_transition",
+        "duration": 1.0
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Bounce Entrances",
+          "position": {"x": 0.5, "y": 0.2},
+          "size": 72,
+          "color": "#E74C3C",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "bounceInDown",
+            "duration": 1.2
+          }
+        },
+        {
+          "type": "text",
+          "text": "↓ bounceInDown",
+          "position": {"x": 0.25, "y": 0.5},
+          "size": 32,
+          "color": "#C0392B",
+          "entrance_animation": {
+            "type": "bounceInDown",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "↑ bounceInUp",
+          "position": {"x": 0.75, "y": 0.5},
+          "size": 32,
+          "color": "#C0392B",
+          "entrance_animation": {
+            "type": "bounceInUp",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "→ bounceInLeft",
+          "position": {"x": 0.25, "y": 0.7},
+          "size": 32,
+          "color": "#C0392B",
+          "entrance_animation": {
+            "type": "bounceInLeft",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "← bounceInRight",
+          "position": {"x": 0.75, "y": 0.7},
+          "size": 32,
+          "color": "#C0392B",
+          "entrance_animation": {
+            "type": "bounceInRight",
+            "duration": 1.0
+          }
+        }
+      ],
+      "transition": {
+        "type": "flip_transition",
+        "duration": 1.0
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Fade Entrances",
+          "position": {"x": 0.5, "y": 0.15},
+          "size": 72,
+          "color": "#3498DB",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "fadeIn",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInDown",
+          "position": {"x": 0.25, "y": 0.35},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInDown",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInUp",
+          "position": {"x": 0.5, "y": 0.35},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInUp",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInLeft",
+          "position": {"x": 0.75, "y": 0.35},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInLeft",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInTopLeft",
+          "position": {"x": 0.25, "y": 0.55},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInTopLeft",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInTopRight",
+          "position": {"x": 0.5, "y": 0.55},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInTopRight",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "fadeInBottomLeft",
+          "position": {"x": 0.75, "y": 0.55},
+          "size": 28,
+          "color": "#2980B9",
+          "entrance_animation": {
+            "type": "fadeInBottomLeft",
+            "duration": 0.8
+          }
+        }
+      ],
+      "transition": {
+        "type": "lightspeed_transition",
+        "duration": 0.8
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Flip & Rotate",
+          "position": {"x": 0.5, "y": 0.2},
+          "size": 72,
+          "color": "#9B59B6",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "flipInX",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "flipInY",
+          "position": {"x": 0.25, "y": 0.45},
+          "size": 36,
+          "color": "#8E44AD",
+          "entrance_animation": {
+            "type": "flipInY",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "rotateInUpLeft",
+          "position": {"x": 0.75, "y": 0.45},
+          "size": 36,
+          "color": "#8E44AD",
+          "entrance_animation": {
+            "type": "rotateInUpLeft",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "rotateInDownRight",
+          "position": {"x": 0.5, "y": 0.65},
+          "size": 36,
+          "color": "#8E44AD",
+          "entrance_animation": {
+            "type": "rotateInDownRight",
+            "duration": 1.0
+          }
+        }
+      ],
+      "transition": {
+        "type": "rotate_in_out",
+        "duration": 1.0
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "LightSpeed",
+          "position": {"x": 0.5, "y": 0.3},
+          "size": 72,
+          "color": "#F39C12",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "lightSpeedInRight",
+            "duration": 0.75
+          }
+        },
+        {
+          "type": "text",
+          "text": "⚡ Ultra Fast Animations",
+          "position": {"x": 0.5, "y": 0.5},
+          "size": 42,
+          "color": "#E67E22",
+          "entrance_animation": {
+            "type": "lightSpeedInLeft",
+            "duration": 0.75
+          },
+          "exit_animation": {
+            "type": "lightSpeedOutRight",
+            "duration": 0.75
+          }
+        }
+      ],
+      "transition": {
+        "type": "rubber_band",
+        "duration": 1.0
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Special Effects",
+          "position": {"x": 0.5, "y": 0.2},
+          "size": 72,
+          "color": "#1ABC9C",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "rollIn",
+            "duration": 1.2
+          }
+        },
+        {
+          "type": "text",
+          "text": "🎪 jackInTheBox",
+          "position": {"x": 0.25, "y": 0.5},
+          "size": 36,
+          "color": "#16A085",
+          "entrance_animation": {
+            "type": "jackInTheBox",
+            "duration": 1.2
+          }
+        },
+        {
+          "type": "text",
+          "text": "🎭 hinge",
+          "position": {"x": 0.5, "y": 0.5},
+          "size": 36,
+          "color": "#16A085",
+          "entrance_animation": {
+            "type": "hinge",
+            "duration": 1.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "🎲 rollIn",
+          "position": {"x": 0.75, "y": 0.5},
+          "size": 36,
+          "color": "#16A085",
+          "entrance_animation": {
+            "type": "rollIn",
+            "duration": 1.0
+          }
+        }
+      ],
+      "transition": {
+        "type": "swing_transition",
+        "duration": 1.2
+      }
+    },
+    {
+      "duration": 3.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "Zoom Effects",
+          "position": {"x": 0.5, "y": 0.25},
+          "size": 72,
+          "color": "#E91E63",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "zoomInDown",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "text": "zoomInLeft",
+          "position": {"x": 0.3, "y": 0.55},
+          "size": 36,
+          "color": "#C2185B",
+          "entrance_animation": {
+            "type": "zoomInLeft",
+            "duration": 0.8
+          },
+          "exit_animation": {
+            "type": "zoomOutRight",
+            "duration": 0.8
+          }
+        },
+        {
+          "type": "text",
+          "text": "zoomInRight",
+          "position": {"x": 0.7, "y": 0.55},
+          "size": 36,
+          "color": "#C2185B",
+          "entrance_animation": {
+            "type": "zoomInRight",
+            "duration": 0.8
+          },
+          "exit_animation": {
+            "type": "zoomOutLeft",
+            "duration": 0.8
+          }
+        }
+      ],
+      "transition": {
+        "type": "roll_transition",
+        "duration": 1.0
+      }
+    },
+    {
+      "duration": 4.0,
+      "layers": [
+        {
+          "type": "text",
+          "text": "100+ Animations",
+          "position": {"x": 0.5, "y": 0.35},
+          "size": 84,
+          "color": "#27AE60",
+          "font": "Arial",
+          "bold": true,
+          "entrance_animation": {
+            "type": "tada",
+            "duration": 1.5
+          }
+        },
+        {
+          "type": "text",
+          "text": "✨ Powered by animate.css",
+          "position": {"x": 0.5, "y": 0.55},
+          "size": 48,
+          "color": "#229954",
+          "entrance_animation": {
+            "type": "heartBeat",
+            "duration": 1.5
+          }
+        }
+      ],
+      "transition": {
+        "type": "jack_in_box",
+        "duration": 1.5
+      }
+    }
+  ]
+}
