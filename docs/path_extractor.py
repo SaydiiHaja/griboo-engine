@@ -25,6 +25,60 @@ except ImportError:
 SUBPATH_DISTANCE_THRESHOLD = 0.01  # Maximum distance to consider segments as connected
 
 
+def apply_stroke_overlay(root, stroke_width="1px"):
+    """
+    Apply a stroke (border) overlay to all path elements in the SVG.
+    This helps accentuate borders before path extraction.
+    
+    Args:
+        root: The root element of the SVG tree
+        stroke_width: The width of the stroke to apply (default: "1px")
+    
+    Returns:
+        The number of paths modified
+    """
+    paths_modified = 0
+    
+    for elem in root.iter():
+        if elem.tag.endswith('path'):
+            # Check if path already has a stroke
+            existing_stroke = elem.get('stroke')
+            style = elem.get('style', '')
+            
+            # Parse existing style to check for stroke
+            has_stroke_in_style = False
+            if style:
+                for prop in style.split(';'):
+                    if ':' in prop:
+                        key, value = prop.split(':', 1)
+                        if key.strip() == 'stroke' and value.strip() not in ['none', '']:
+                            has_stroke_in_style = True
+                            break
+            
+            # Apply stroke overlay if no stroke exists or if stroke is 'none'
+            if not existing_stroke or existing_stroke == 'none':
+                if not has_stroke_in_style:
+                    # Add stroke attribute
+                    elem.set('stroke', '#000000')
+                    elem.set('stroke-width', stroke_width)
+                    paths_modified += 1
+            else:
+                # Ensure stroke-width is at least 1px
+                existing_width = elem.get('stroke-width', '0')
+                try:
+                    # Parse numeric value from stroke-width
+                    width_value = float(existing_width.replace('px', '').replace('pt', ''))
+                    if width_value < 1:
+                        elem.set('stroke-width', stroke_width)
+                        paths_modified += 1
+                except (ValueError, AttributeError):
+                    # If parsing fails, set to default
+                    elem.set('stroke-width', stroke_width)
+                    paths_modified += 1
+    
+    return paths_modified
+
+
 def parse_transform(transform_str):
     """Parse SVG transform attribute and return a transformation matrix."""
     if not transform_str:
@@ -279,7 +333,7 @@ def extract_svg_viewbox(svg_path):
         return None
 
 
-def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
+def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
     """
     Extrait les points d'un SVG avec simplification automatique.
     Détecte automatiquement les sous-chemins séparés (multiples M commands).
@@ -287,6 +341,7 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
     Args:
         sampling_rate: Distance minimale entre points (10-20 recommandé)
         simplify_epsilon: Facteur de simplification RDP (2.0-5.0 recommandé)
+        apply_stroke: Appliquer une surcouche de bordure 1px (default: True)
     """
     try:
         from svgpathtools import svg2paths, parse_path, Path as SVGPath
@@ -298,6 +353,12 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
     except FileNotFoundError:
         print(f"❌ Fichier SVG introuvable: {svg_path}")
         return []
+    
+    # Apply 1px stroke overlay to accentuate borders before extraction
+    if apply_stroke:
+        paths_modified = apply_stroke_overlay(root, stroke_width="1px")
+        if paths_modified > 0:
+            print(f"  ✨ Appliqué surcouche de bordure 1px sur {paths_modified} path(s)")
     
     paths_and_elements = []
     for elem in root.iter():
@@ -444,13 +505,14 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
     return all_points
 
 
-def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
+def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
     """
     Extrait les points avec simplification automatique.
     
     Args:
         sampling_rate: Distance entre points (10-20 = fluide, 5 = détaillé)
         simplify_epsilon: Simplification RDP (2-5 = équilibré, 0 = désactivé)
+        apply_stroke: Appliquer une surcouche de bordure 1px pour SVG (default: True)
     """
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
         parsed_url = urlparse(file_path)
@@ -464,7 +526,7 @@ def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_eps
     print(f"  Sampling: {sampling_rate}px, Simplification: {simplify_epsilon}")
     
     if ext == '.svg':
-        points = extract_from_svg(file_path, sampling_rate, reverse, simplify_epsilon)
+        points = extract_from_svg(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke)
     elif ext in ['.png', '.jpg', '.jpeg']:
         points = extract_from_png(file_path, sampling_rate, reverse, simplify_epsilon)
     else:
@@ -596,6 +658,7 @@ if __name__ == "__main__":
         print("  --sampling N: Distance entre points (défaut: 10, recommandé: 10-20)")
         print("  --simplify N: Facteur de simplification (défaut: 2.0, recommandé: 2-5)")
         print("  --reverse: Inverser l'ordre des points")
+        print("  --no-stroke: Désactiver la surcouche de bordure 1px (SVG uniquement)")
         print("\nConseils:")
         print("  - Plus le sampling est élevé, moins il y a de points")
         print("  - Plus le simplify est élevé, plus la forme est simplifiée")
@@ -606,12 +669,15 @@ if __name__ == "__main__":
     sampling_rate = 10
     simplify_epsilon = 3.0
     reverse = False
+    apply_stroke = True
     
     i = 2
     while i < len(sys.argv):
         arg = sys.argv[i]
         if arg == '--reverse':
             reverse = True
+        elif arg == '--no-stroke':
+            apply_stroke = False
         elif arg == '--sampling' and i + 1 < len(sys.argv):
             sampling_rate = int(sys.argv[i + 1])
             i += 1
@@ -621,7 +687,7 @@ if __name__ == "__main__":
         i += 1
     
     try:
-        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon)
+        points = extract_path_points(file_path, sampling_rate, reverse, simplify_epsilon, apply_stroke)
         
         colors = None
         viewbox_info = None
