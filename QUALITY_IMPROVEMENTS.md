@@ -187,15 +187,103 @@ For best quality results:
 4. **Custom Colors**: Use `final_fill_color` to specify exact colors for path_follow fill
 5. **High Resolution**: Benefits are most visible at higher resolutions
 
+## Best Practices Guide
+
+### For Best Quality
+
+1. **Use High-Resolution Source Images**
+   - Recommended: 1920x1080 or higher
+   - Higher resolution preserves more detail during SVG conversion
+   - Better results with zoom and camera operations
+
+2. **SVG Conversion Settings**
+   - Keep `simplify_factor` at default (0.002) for SVG conversion
+   - Lower values (0.001) for maximum detail preservation
+   - Higher values (0.005+) for simpler, faster rendering
+
+3. **Skip Rate Configuration**
+   - Avoid aggressive `skip_rate` values
+   - Use 5-10 range for optimal quality/speed balance
+   - Lower values (2-4) for detailed, slow animations
+   - Higher values (15-20+) sacrifice quality for speed
+
+4. **Image Scaling**
+   - Let LANCZOS4 handle all scaling automatically
+   - Avoid multiple resize operations
+   - Scale once at the beginning for best results
+
+### For Best Performance
+
+1. **Pre-scale Images**
+   - Scale images to target resolution before conversion
+   - Reduces processing time during animation
+   - Use: `cv2.resize(img, (width, height), interpolation=cv2.INTER_LANCZOS4)`
+
+2. **Use Simpler Shapes**
+   - Reduce complexity when possible
+   - Consider using shape layers instead of complex images
+   - Geometric shapes render faster than raster images
+
+3. **Reduce Path Points in SVG**
+   - Increase `simplify_factor` (0.005-0.01) for faster rendering
+   - Balance between visual quality and point count
+   - Monitor point reduction percentage in converter output
+
+4. **Preview Mode for Testing**
+   - Use `--preview` flag for quick tests
+   - Test configurations before final high-quality render
+   - Reduces iteration time during development
+
+### For Transparency
+
+1. **Overlay Usage**
+   - Use `apply_final_fill: false` for overlays
+   - Keeps background transparent for compositing
+   - Ideal for logos, watermarks, and decorative elements
+
+2. **Consistent Branding**
+   - Use `final_fill_color` for brand colors
+   - Ensures consistent appearance across animations
+   - Example: `"final_fill_color": "#FF6600"` for brand orange
+
+3. **Testing Transparency**
+   - Test with different backgrounds to verify transparency
+   - Check output in video editor with various backgrounds
+   - Ensure alpha channel is preserved in output format
+
+4. **Alpha Channel Verification**
+   - Use formats that support transparency (WebM, PNG sequence)
+   - Verify alpha channel in output: `--export-formats webm-alpha`
+   - Test transparency with: `ffprobe -show_streams output.webm`
+
 ## Future Improvements
 
 Potential enhancements for even better quality:
 
-1. Bezier curve smoothing for paths
-2. Adaptive simplification based on zoom level
-3. Sub-pixel rendering for ultra-smooth lines
-4. GPU acceleration for interpolation
-5. Multi-scale edge detection for complex images
+1. **Bezier Curve Smoothing for Paths**
+   - Implement cubic Bezier curves for smoother path interpolation
+   - Would provide more natural-looking curves than current linear segments
+   - Already partially available via `catmull_rom_spline()` in converter
+
+2. **Adaptive Simplification Based on Zoom Level**
+   - Dynamically adjust detail level based on camera zoom
+   - More detail when zoomed in, less when zoomed out
+   - Reduces processing overhead for distant objects
+
+3. **Sub-pixel Rendering for Ultra-Smooth Lines**
+   - Render at higher internal resolution and downsample
+   - Even smoother edges than current anti-aliasing
+   - Trade-off: increased memory and processing time
+
+4. **GPU Acceleration for Interpolation**
+   - Use GPU for resize operations via CUDA/OpenCL
+   - Significant speedup for high-resolution operations
+   - Requires additional dependencies (cupy, pyopencl)
+
+5. **Multi-scale Edge Detection for Complex Images**
+   - Apply edge detection at multiple scales
+   - Better handling of images with both fine and coarse features
+   - Improves SVG conversion for complex photographs
 
 ## Files Modified
 
