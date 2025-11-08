@@ -54,11 +54,15 @@ def detect_edges_canny(image: np.ndarray, low_threshold: int = 50,
     Returns:
         Binary edge image
     """
-    # Apply Gaussian blur to reduce noise
-    blurred = cv2.GaussianBlur(image, (5, 5), 0)
+    # Apply Gaussian blur to reduce noise - increased kernel for smoother edges
+    blurred = cv2.GaussianBlur(image, (7, 7), 1.5)
     
     # Detect edges
     edges = cv2.Canny(blurred, low_threshold, high_threshold)
+    
+    # Apply morphological closing to connect nearby edges for smoother contours
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    edges = cv2.morphologyEx(edges, cv2.MORPH_CLOSE, kernel)
     
     return edges
 
@@ -100,16 +104,25 @@ def detect_filled_regions(image: np.ndarray, threshold: int = 127, invert: bool 
     Returns:
         Binary image with filled regions
     """
+    # Apply Gaussian blur before thresholding for smoother edges
+    blurred = cv2.GaussianBlur(image, (5, 5), 1.0)
+    
     if use_adaptive:
         # Use adaptive thresholding for better quality
         # This adjusts the threshold locally based on the neighborhood
         binary = cv2.adaptiveThreshold(
-            image, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
+            blurred, 255, cv2.ADAPTIVE_THRESH_GAUSSIAN_C,
             cv2.THRESH_BINARY, 11, 2
         )
     else:
         # Apply simple threshold to separate foreground from background
-        _, binary = cv2.threshold(image, threshold, 255, cv2.THRESH_BINARY)
+        _, binary = cv2.threshold(blurred, threshold, 255, cv2.THRESH_BINARY)
+    
+    # Apply morphological operations to smooth the edges
+    # Opening removes small noise, closing fills small gaps
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (3, 3))
+    binary = cv2.morphologyEx(binary, cv2.MORPH_OPEN, kernel, iterations=1)
+    binary = cv2.morphologyEx(binary, cv2.MORPH_CLOSE, kernel, iterations=2)
     
     # Invert if requested (for images with dark content on white background)
     if invert:
