@@ -5477,11 +5477,23 @@ def draw_path_follow(
                 # Format tableau direct: [{"x": 1, "y": 2}, ...]
                 print(f"  🎨 Mode suivi de tracé: utilisation des points prédéfinis (format tableau)...")
                 path_points = []
+                segment_start_idx = 0  # Track where each segment begins
                 for i, p in enumerate(path_config):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
-                        pen_up_markers.add(i)
+                        # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
+                        if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
+                            # Insérer un point de fermeture (retour au début du segment)
+                            closing_point = path_points[segment_start_idx]
+                            path_points.append(closing_point)
+                            # Le pen_up marker se déplace au nouveau point de fermeture
+                            pen_up_markers.add(len(path_points) - 1)
+                        else:
+                            # Pas de fermeture, juste lever le crayon au point actuel
+                            pen_up_markers.add(len(path_points) - 1)
+                        # Le prochain point sera le début d'un nouveau segment
+                        segment_start_idx = len(path_points)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
                     print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
@@ -5489,11 +5501,23 @@ def draw_path_follow(
                 # Format objet: {"points": [{"x": 1, "y": 2}, ...]}
                 print(f"  🎨 Mode suivi de tracé: utilisation des points prédéfinis (format objet)...")
                 path_points = []
+                segment_start_idx = 0  # Track where each segment begins
                 for i, p in enumerate(path_config['points']):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
-                        pen_up_markers.add(i)
+                        # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
+                        if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
+                            # Insérer un point de fermeture (retour au début du segment)
+                            closing_point = path_points[segment_start_idx]
+                            path_points.append(closing_point)
+                            # Le pen_up marker se déplace au nouveau point de fermeture
+                            pen_up_markers.add(len(path_points) - 1)
+                        else:
+                            # Pas de fermeture, juste lever le crayon au point actuel
+                            pen_up_markers.add(len(path_points) - 1)
+                        # Le prochain point sera le début d'un nouveau segment
+                        segment_start_idx = len(path_points)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
                 if pen_up_markers:
                     print(f"  ✂️  Détection de {len(pen_up_markers)} ruptures de tracé (levées de crayon)")
