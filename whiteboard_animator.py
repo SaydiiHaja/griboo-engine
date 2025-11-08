@@ -2173,40 +2173,45 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand follows the element, positioned at its leading edge
-        # Hand starts off-screen and moves with the element
-        hand_x = max(0, offset - int(hand_wd * 0.7))  # More overlap for better "pushing" look
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = w - offset
+        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'right':
         # Push from right side - element slides in from right
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, :w-offset] = frame[:, offset:]
-        # Hand positioned at the right side, pushing left
-        hand_x = min(w - hand_wd, w - offset + int(hand_wd * 0.2))  # Slight offset for visibility
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = w - offset
+        hand_x = int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'top':
         # Push from top - element slides in from top
         offset = int(h * (1 - progress))
         if offset < h:
             result[offset:, :] = frame[:h-offset, :]
-        # Hand positioned at top, pushing down
+        # Hand positioned in the middle of the visible layer, moving with it
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = max(0, offset - int(hand_ht * 0.7))  # More overlap for better "pushing" look
+        visible_height = h - offset
+        hand_y = offset + int(visible_height / 2 - hand_ht / 2)
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom
         offset = int(h * (1 - progress))
         if offset < h:
             result[:h-offset, :] = frame[offset:, :]
-        # Hand positioned at bottom, pushing up
+        # Hand positioned in the middle of the visible layer, moving with it
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = min(h - hand_ht, h - offset + int(hand_ht * 0.2))  # Slight offset for visibility
+        visible_height = h - offset
+        hand_y = int(visible_height / 2 - hand_ht / 2)
     else:
         # Default to left if direction not recognized
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        hand_x = max(0, offset - int(hand_wd * 0.7))
+        # Hand positioned in the middle of the visible layer, moving with it
+        visible_width = w - offset
+        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     
     # Draw hand on the result frame
