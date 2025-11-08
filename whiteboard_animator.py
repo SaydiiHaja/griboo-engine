@@ -2173,45 +2173,45 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned in the middle of the visible layer, moving with it
+        # Hand positioned behind the leading edge for natural pushing effect
         visible_width = w - offset
-        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
+        hand_x = offset + int(visible_width * 0.35 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'right':
         # Push from right side - element slides in from right
         offset = int(w * progress)
         if offset > 0:
             result[:, w-offset:] = frame[:, :offset]
-        # Hand positioned in the middle of the visible layer, moving with it
+        # Hand positioned behind the leading edge for natural pushing effect
         visible_width = offset
-        hand_x = w - offset + int(visible_width / 2 - hand_wd / 2)
+        hand_x = w - offset + int(visible_width * 0.65 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'top':
         # Push from top - element slides in from top
         offset = int(h * (1 - progress))
         if offset < h:
             result[offset:, :] = frame[:h-offset, :]
-        # Hand positioned in the middle of the visible layer, moving with it
+        # Hand positioned behind the leading edge for natural pushing effect
         hand_x = int(w / 2 - hand_wd / 2)
         visible_height = h - offset
-        hand_y = offset + int(visible_height / 2 - hand_ht / 2)
+        hand_y = offset + int(visible_height * 0.35 - hand_ht / 2)
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom
         offset = int(h * progress)
         if offset > 0:
             result[h-offset:, :] = frame[:offset, :]
-        # Hand positioned in the middle of the visible layer, moving with it
+        # Hand positioned behind the leading edge for natural pushing effect (lower in the visible area)
         hand_x = int(w / 2 - hand_wd / 2)
         visible_height = offset
-        hand_y = h - offset + int(visible_height / 2 - hand_ht / 2)
+        hand_y = h - offset + int(visible_height * 0.65 - hand_ht / 2)
     else:
         # Default to left if direction not recognized
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned in the middle of the visible layer, moving with it
+        # Hand positioned behind the leading edge for natural pushing effect
         visible_width = w - offset
-        hand_x = offset + int(visible_width / 2 - hand_wd / 2)
+        hand_x = offset + int(visible_width * 0.35 - hand_wd / 2)
         hand_y = int(h / 2 - hand_ht / 2)
     
     # Draw hand on the result frame
