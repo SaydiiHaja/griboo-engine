@@ -5776,23 +5776,28 @@ def draw_path_follow(
             kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
             drawn_mask_dilated = cv2.dilate(drawn_mask, kernel, iterations=1)
             
-            # Appliquer une fermeture morphologique pour éliminer les petits gaps (pen_up)
-            # Cela connecte les segments qui sont proches et élimine les discontinuités visuelles
-            close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
-            drawn_mask_closed = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
+            # Appliquer une fermeture morphologique UNIQUEMENT s'il n'y a PAS de marqueurs pen_up
+            # La fermeture morphologique élimine les petits gaps dans un tracé continu
+            # MAIS elle connecterait aussi les segments intentionnellement séparés par pen_up
+            if len(pen_up_markers) == 0:
+                # Pas de pen_up: appliquer la fermeture pour éliminer les petits gaps
+                close_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+                final_drawn_mask = cv2.morphologyEx(drawn_mask_dilated, cv2.MORPH_CLOSE, close_kernel)
+            else:
+                # Pen_up présents: utiliser le masque dilaté directement pour préserver les gaps intentionnels
+                final_drawn_mask = drawn_mask_dilated
 
             # Si une couleur spécifique est fournie, l'utiliser
             if final_fill_color is not None:
                 # Remplir avec la couleur spécifiée
-                final_mask = drawn_mask_closed > 0
+                final_mask = final_drawn_mask > 0
                 variables.drawn_frame[final_mask] = final_fill_color
             else:
                 # Sinon, utiliser l'image originale (comportement par défaut)
                 # Créer un masque de contenu: pixels non-blancs dans l'image originale
                 content_mask = np.any(variables.img < 255, axis=2)
-                # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée (avec masque fermé) ET qui ont du contenu
-                # Le masque fermé (drawn_mask_closed) connecte les segments séparés par pen_up, éliminant les gaps
-                final_mask = (drawn_mask_closed > 0) & content_mask
+                # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée ET qui ont du contenu
+                final_mask = (final_drawn_mask > 0) & content_mask
                 variables.drawn_frame[final_mask] = variables.img[final_mask]
     
     # Écrire plusieurs frames finales SANS la main pour montrer le dessin terminé
