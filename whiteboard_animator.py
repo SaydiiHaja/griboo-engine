@@ -6745,6 +6745,7 @@ def draw_layered_whiteboard_animations(
                                 offset_y = layer_position.get('y', 0) * scale_y
                                 print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
                                 # Apply offset to all points (preserve pen_up markers and other attributes)
+                               
                                 points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                             
                             # Apply layer-level is_closed property if specified
@@ -6782,9 +6783,7 @@ def draw_layered_whiteboard_animations(
                             }
                             
                             # Add fill color if available
-                            if colors and colors.get('fill'):
-                                shape_config['fill_color'] = shape_config.get('fill_color', colors['fill'])
-                            elif 'fill_color' in layer.get('shape_config', {}):
+                            if 'fill_color' in layer.get('shape_config', {}):
                                 shape_config['fill_color'] = layer['shape_config']['fill_color']
                             
                             # Store the shape_config back into the layer
