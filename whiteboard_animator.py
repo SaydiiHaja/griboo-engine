@@ -6748,22 +6748,23 @@ def draw_layered_whiteboard_animations(
                                 points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                             
                             # Apply layer-level is_closed property if specified
-                            # This allows overriding or ensuring closure marking when auto-extracting from SVG
+                            # This allows setting closure marking when auto-extracting from SVG
+                            # Only applies to pen_up points that don't already have is_closed set by the SVG extractor
                             layer_is_closed = layer.get('is_closed', None)
                             if layer_is_closed is not None:
                                 print(f"    🔒 Layer is_closed property: {layer_is_closed}")
                                 if layer_is_closed and len(points) > 0:
-                                    # Find ALL points that have pen_up=True and mark them as closed
-                                    # This ensures all segments in multi-segment paths are closed
-                                    pen_up_indices = [i for i, p in enumerate(points) if p.get('pen_up', False)]
+                                    # Find points with pen_up=True that don't already have is_closed defined
+                                    # This respects the SVG extractor's closure detection
+                                    pen_up_indices = [i for i, p in enumerate(points) if p.get('pen_up', False) and 'is_closed' not in p]
                                     
                                     if pen_up_indices:
-                                        # Mark all pen_up points as closed
+                                        # Mark only pen_up points without existing is_closed value
                                         for idx in pen_up_indices:
                                             points[idx]['is_closed'] = True
-                                        print(f"    ✅ Applied is_closed=True to {len(pen_up_indices)} pen_up point(s)")
+                                        print(f"    ✅ Applied is_closed=True to {len(pen_up_indices)} pen_up point(s) without existing is_closed")
                                     # If no pen_up marker exists, add it to the last point
-                                    elif len(points) > 1:
+                                    elif len(points) > 1 and not any(p.get('pen_up', False) for p in points):
                                         points[-1]['pen_up'] = True
                                         points[-1]['is_closed'] = True
                                         print(f"    ✅ Added pen_up=True and is_closed=True to last point (index {len(points)-1})")

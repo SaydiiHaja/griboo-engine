@@ -1,7 +1,7 @@
 # Fix: is_closed Property for Multi-Segment Paths
 
 ## Issue Description
-When using auto-generated `path_config` from SVG files with the layer-level `is_closed: true` property, only the last segment was being marked as closed. This caused incomplete shape closure during animation, unlike manually specified `path_config` where all segments were properly closed.
+When using auto-generated `path_config` from SVG files, the layer-level `is_closed: true` property was not being applied correctly to segments. The code needed to respect the SVG extractor's closure detection while allowing layer-level override for segments without existing `is_closed` values.
 
 ## Visual Comparison
 
@@ -51,15 +51,18 @@ if last_pen_up_idx is not None:
 ### The Solution
 **New Code:**
 ```python
-# Find ALL points that have pen_up=True and mark them as closed
-pen_up_indices = [i for i, p in enumerate(points) if p.get('pen_up', False)]
+# Find points with pen_up=True that don't already have is_closed defined
+# This respects the SVG extractor's closure detection
+pen_up_indices = [i for i, p in enumerate(points) if p.get('pen_up', False) and 'is_closed' not in p]
 
 if pen_up_indices:
-    # Mark all pen_up points as closed
+    # Mark only pen_up points without existing is_closed value
     for idx in pen_up_indices:
         points[idx]['is_closed'] = True
-    print(f"✅ Applied is_closed=True to {len(pen_up_indices)} pen_up point(s)")
+    print(f"✅ Applied is_closed=True to {len(pen_up_indices)} pen_up point(s) without existing is_closed")
 ```
+
+**Key Change:** The code now checks `'is_closed' not in p` to avoid overwriting closure values that were already determined by the SVG extractor based on the SVG's Z commands.
 
 ## Example Configurations
 
@@ -95,15 +98,21 @@ if pen_up_indices:
 ## Impact
 
 ### What Changes
-- ✅ Auto-generated path configs now match manual path configs
-- ✅ All segments in multi-segment paths close properly during animation
-- ✅ Consistent behavior between manual and auto-generated configs
+- ✅ SVG extractor's closure detection is now respected
+- ✅ Layer-level `is_closed` acts as a fallback/default for segments without explicit closure
+- ✅ Segments with SVG-defined closure (Z commands) keep their original values
+- ✅ Only segments without `is_closed` from SVG get the layer-level value applied
 
 ### What Stays the Same
 - ✅ Single-segment paths work exactly as before
 - ✅ Paths without layer-level `is_closed` are unaffected
 - ✅ All other animation features remain unchanged
 - ✅ No breaking changes to existing configs
+
+### Behavior by Segment Type
+1. **Segment with `is_closed=True` from SVG**: Remains closed ✅
+2. **Segment with `is_closed=False` from SVG**: Remains open ✅
+3. **Segment without `is_closed` from SVG**: Gets layer-level value (if specified) ✅
 
 ## Testing
 
