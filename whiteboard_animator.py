@@ -6443,17 +6443,19 @@ def draw_layered_whiteboard_animations(
                 # Render shape to image
                 shape_config = layer.get('shape_config', {})
                 
-                # Check if we need to auto-extract from SVG
+                # Check if we need to auto-extract from SVG or use a template
                 # However, if path_config is provided, use it instead of extracting from SVG
                 svg_path = layer.get('svg_path', None)
+                path_template_path = layer.get('path_template', None)
                 path_config_from_layer = layer.get('path_config', None)
                 
-                if svg_path and path_config_from_layer is None:
-                    print(f"    📄 Auto-extraction depuis SVG: {svg_path}")
-                    
-                    # Handle URLs by downloading to temporary file
+                if (svg_path or path_template_path) and path_config_from_layer is None:
+                    # Handle URLs by downloading to temporary file (only for svg_path)
                     svg_temp_file = None
-                    if isinstance(svg_path, str) and (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                    if svg_path:
+                        print(f"    📄 Auto-extraction depuis SVG: {svg_path}")
+                    
+                    if svg_path and isinstance(svg_path, str) and (svg_path.startswith('http://') or svg_path.startswith('https://')):
                         try:
                             print(f"    📥 SVG téléchargé depuis URL: {svg_path}")
                             with tempfile.NamedTemporaryFile(delete=False, suffix='.svg') as tmp_file:
@@ -6494,8 +6496,8 @@ def draw_layered_whiteboard_animations(
                                 except OSError:
                                     pass
                             continue
-                    else:
-                        # Resolve local path
+                    elif svg_path:
+                        # Resolve local SVG path
                         if not os.path.isabs(svg_path):
                             svg_path = os.path.join(base_path, svg_path)
                         
@@ -6507,7 +6509,6 @@ def draw_layered_whiteboard_animations(
                     # Priority: path_template > svg_path (for backward compatibility)
                     try:
                         # Check if a path_template is specified (new template-based system)
-                        path_template_path = layer.get('path_template', None)
                         
                         if path_template_path:
                             # Use path_template system (new approach)
@@ -6752,20 +6753,22 @@ def draw_layered_whiteboard_animations(
                             layer['shape_config'] = shape_config
                         
                         # Common logic for both path_template and path_extractor approaches
-                        # Create shape_config if using path_template (which doesn't create it above)
-                        if path_template_path and 'shape_config' not in layer:
+                        # Create or update shape_config if using path_template (which doesn't create it above)
+                        if path_template_path:
+                            # Get existing shape_config or create new one
+                            existing_shape_config = layer.get('shape_config', {})
                             shape_config = {
                                 'shape': 'polygon',
                                 'points': points,  # Keep as list of dicts with pen_up markers
-                                'color': layer.get('shape_config', {}).get('color', colors.get('stroke', '#000000') if colors else '#000000'),
-                                'stroke_width': layer.get('shape_config', {}).get('stroke_width', 2)
+                                'color': existing_shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
+                                'stroke_width': existing_shape_config.get('stroke_width', 2)
                             }
                             
                             # Add fill color if available
                             if colors and colors.get('fill'):
-                                shape_config['fill_color'] = layer.get('shape_config', {}).get('fill_color', colors['fill'])
-                            elif 'fill_color' in layer.get('shape_config', {}):
-                                shape_config['fill_color'] = layer['shape_config']['fill_color']
+                                shape_config['fill_color'] = existing_shape_config.get('fill_color', colors['fill'])
+                            elif 'fill_color' in existing_shape_config:
+                                shape_config['fill_color'] = existing_shape_config['fill_color']
                             
                             # Store the shape_config back into the layer
                             layer['shape_config'] = shape_config

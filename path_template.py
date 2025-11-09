@@ -411,8 +411,12 @@ class PathConfigTemplate:
         
         # Ajouter le dossier du script d'extraction au path
         script_dir = Path(__file__).parent
-        if str(script_dir) not in sys.path:
-            sys.path.insert(0, str(script_dir))
+        docs_dir = script_dir / 'docs'
+        
+        # Add both script dir and docs dir to path
+        for dir_path in [str(script_dir), str(docs_dir)]:
+            if dir_path not in sys.path:
+                sys.path.insert(0, dir_path)
         
         try:
             from path_extractor import extract_path_points, extract_svg_colors
