@@ -5754,6 +5754,56 @@ def draw_path_follow(
                     "points_remaining": int(len(path_points) - idx - 1)
                 }
                 variables.animation_data["frames_written"].append(frame_data)
+        
+        # Gérer l'animation de levée de main lorsque pen_up est vrai
+        # Cela empêche la main de sembler "sauter" vers le segment suivant
+        if idx in pen_up_markers and idx < len(path_points) - 1:
+            # Ajouter des frames montrant la main se levant et s'éloignant
+            # Cela crée une transition naturelle entre les segments déconnectés
+            NUM_LIFT_FRAMES = 3  # Nombre de frames pour l'animation de levée
+            
+            # Animer la main se déplaçant vers le haut et légèrement sur le côté
+            for lift_frame in range(NUM_LIFT_FRAMES):
+                # Progression de 0 à 1 à travers l'animation de levée
+                lift_progress = (lift_frame + 1) / NUM_LIFT_FRAMES
+                
+                # Déplacer la main vers le haut et légèrement vers la droite (mouvement naturel de levée de main)
+                lift_offset_y = -int(30 * lift_progress)  # Déplacer vers le haut de 30 pixels
+                lift_offset_x = int(15 * lift_progress)   # Déplacer vers la droite de 15 pixels
+                
+                lifted_hand_x = max(0, min(hand_coord_x + lift_offset_x, variables.resize_wd - 1))
+                lifted_hand_y = max(0, min(hand_coord_y + lift_offset_y, variables.resize_ht - 1))
+                
+                # Dessiner la frame sans main sur la dernière frame de levée (main complètement levée)
+                if lift_frame == NUM_LIFT_FRAMES - 1:
+                    # La main est complètement levée - montrer juste le dessin
+                    lifted_frame = variables.drawn_frame.copy()
+                else:
+                    # La main se lève - montrer la main en position levée
+                    lifted_frame = draw_hand_on_img(
+                        variables.drawn_frame.copy(),
+                        variables.hand,
+                        lifted_hand_x,
+                        lifted_hand_y,
+                        variables.hand_mask_inv,
+                        variables.hand_ht,
+                        variables.hand_wd,
+                        variables.resize_ht,
+                        variables.resize_wd,
+                    )
+                
+                # Appliquer le filigrane si spécifié
+                if variables.watermark_path:
+                    lifted_frame = apply_watermark(
+                        lifted_frame,
+                        variables.watermark_path,
+                        variables.watermark_position,
+                        variables.watermark_opacity,
+                        variables.watermark_scale
+                    )
+                
+                variables.video_object.write(lifted_frame)
+                variables.frames_written += 1
 
         # Indicateur de progression
         if idx > 0 and idx % PATH_FOLLOW_PROGRESS_INTERVAL == 0:
