@@ -198,25 +198,29 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 # Smooth the path using Gaussian kernel for natural curves
                 smoothing_enabled = shape_config.get('smooth_polygon', True)
                 if smoothing_enabled and len(pts_array) > 4:
-                    # Apply light smoothing to reduce jaggedness
+                    # Apply stronger smoothing to eliminate sharp connection points
+                    # Increased sigma from 0.8 to 1.5 for smoother curves
                     kernel_size = min(5, len(pts_array) // 3)
                     if kernel_size >= 3 and kernel_size % 2 == 1:
                         from scipy.ndimage import gaussian_filter1d
                         try:
-                            # Smooth x and y coordinates separately
-                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=0.8, mode='nearest')
-                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=0.8, mode='nearest')
+                            # Smooth x and y coordinates separately with higher sigma for smoother junctions
+                            # Use 'wrap' mode for closed paths to smooth junction point, 'nearest' for open paths
+                            mode = 'wrap' if close_path else 'nearest'
+                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=1.5, mode=mode)
+                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=1.5, mode=mode)
                         except:
                             pass  # Fallback to original points if scipy not available
                 
                 # Convert back to integer coordinates
                 pts = pts_array.astype(np.int32).reshape((-1, 1, 2))
                 
-                # Draw with enhanced anti-aliasing
+                # Draw with enhanced anti-aliasing and LINE_AA for smooth rendering
                 if fill_color:
                     cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
                 
-                # Draw outline with rounded joins for smooth corners
+                # Draw outline with rounded joins (MITER_JOIN would be sharp, we want smooth)
+                # LINE_AA provides anti-aliasing for smoother visual appearance
                 cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
             
             # Handle both formats with pen_up support
