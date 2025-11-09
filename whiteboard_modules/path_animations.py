@@ -544,7 +544,8 @@ def draw_path_follow(
         
         # Update previous point for next iteration
         # IMPORTANT: Handle pen_up AFTER drawing current point and is_closed
-        if idx in pen_up_markers:
+        is_pen_up_point = idx in pen_up_markers
+        if is_pen_up_point:
             prev_point = None  # Lift pen - next point starts a new segment
             first_point_of_segment = None  # Reset segment tracking
         else:
@@ -611,6 +612,56 @@ def draw_path_follow(
                     "points_remaining": int(len(path_points) - idx - 1)
                 }
                 variables.animation_data["frames_written"].append(frame_data)
+        
+        # Handle hand lift animation when pen_up is true
+        # This prevents the hand from appearing to "jump" to the next segment
+        if is_pen_up_point and idx < len(path_points) - 1:
+            # Add frames showing hand lifting up and moving away
+            # This creates a natural transition between disconnected segments
+            NUM_LIFT_FRAMES = 3  # Number of frames for lift animation
+            
+            # Animate hand moving up and slightly away
+            for lift_frame in range(NUM_LIFT_FRAMES):
+                # Progress from 0 to 1 through the lift animation
+                lift_progress = (lift_frame + 1) / NUM_LIFT_FRAMES
+                
+                # Move hand up and slightly to the right (natural hand lift motion)
+                lift_offset_y = -int(30 * lift_progress)  # Move up 30 pixels
+                lift_offset_x = int(15 * lift_progress)   # Move right 15 pixels
+                
+                lifted_hand_x = max(0, min(hand_coord_x + lift_offset_x, variables.resize_wd - 1))
+                lifted_hand_y = max(0, min(hand_coord_y + lift_offset_y, variables.resize_ht - 1))
+                
+                # Draw frame without hand on last lift frame (hand fully lifted)
+                if lift_frame == NUM_LIFT_FRAMES - 1:
+                    # Hand is fully lifted - show just the drawing
+                    lifted_frame = variables.drawn_frame.copy()
+                else:
+                    # Hand is lifting - show hand in lifted position
+                    lifted_frame = draw_hand_on_img(
+                        variables.drawn_frame.copy(),
+                        variables.hand,
+                        lifted_hand_x,
+                        lifted_hand_y,
+                        variables.hand_mask_inv,
+                        variables.hand_ht,
+                        variables.hand_wd,
+                        variables.resize_ht,
+                        variables.resize_wd,
+                    )
+                
+                # Apply watermark if specified
+                if variables.watermark_path:
+                    lifted_frame = apply_watermark(
+                        lifted_frame,
+                        variables.watermark_path,
+                        variables.watermark_position,
+                        variables.watermark_opacity,
+                        variables.watermark_scale
+                    )
+                
+                variables.video_object.write(lifted_frame)
+                variables.frames_written += 1
         
         # Progress indicator
         if idx > 0 and idx % PATH_FOLLOW_PROGRESS_INTERVAL == 0:
