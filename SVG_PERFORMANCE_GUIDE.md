@@ -9,6 +9,8 @@ This guide covers two powerful performance optimizations for the whiteboard anim
 
 Together, these features provide **50-80% performance improvement** when working with SVG files and enable path-based animation for raster images.
 
+**→ See also: [PATH_TRANSFORMATION_PERFORMANCE.md](PATH_TRANSFORMATION_PERFORMANCE.md)** for advanced optimization techniques on applying transformations (scale, rotate, flip) to cached points without re-extraction, achieving up to 90% performance gains.
+
 ---
 
 ## 1. SVG Points Caching System

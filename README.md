@@ -50,6 +50,16 @@ Ce guide couvre :
 - ✅ Validation de configuration
 - ✅ Exemples complets et cas d'usage
 
+**→ [PATH_TRANSFORMATION_PERFORMANCE.md](PATH_TRANSFORMATION_PERFORMANCE.md) - Guide d'optimisation des transformations de tracés (NOUVEAU! ⚡)**
+
+Ce guide d'optimisation couvre :
+- ✅ Transformations applicables sans recalcul (scale, flip, rotate, translate)
+- ✅ Gain de performance jusqu'à 90% sur les variations de tracés
+- ✅ Exemples de code pour chaque transformation
+- ✅ Stratégies d'optimisation (cache, pré-calcul, lazy evaluation)
+- ✅ Intégration avec le système de cache SVG
+- ✅ Tableau récapitulatif des opérations optimisées
+
 **C'est LA ressource ultime pour exploiter whiteboard-cli au maximum ! 🚀**
 
 ## Fonctionnalités
