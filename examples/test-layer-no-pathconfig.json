@@ -1,0 +1,39 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "width": 640.2456894974074,
+          "height": 640.2456894974074,
+          "scale": 0.6241875898849901,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "doodle/fin.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "reveal_radius": 1,
+          "apply_final_fill": true,
+          "final_fill_color": "#222222",
+          "reveal_mode": true,
+          "shape_config": {
+            "color": "#222222",
+            "width": 640.2456894974074,
+            "height": 640.2456894974074
+          },
+          "position": {
+            "x": 457.6169627094141,
+            "y": 98.55649373470112
+          },
+          "is_closed": true
+        }
+      ]
+    }
+  ]
+}
