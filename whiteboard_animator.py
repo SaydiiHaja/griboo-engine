@@ -6778,6 +6778,7 @@ def draw_layered_whiteboard_animations(
                             # The shape_config keeps metadata like colors but not the points themselves
                             shape_config = {
                                 'shape': 'polygon',
+                                "smooth_polygon": True,
                                 'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                                 'stroke_width': shape_config.get('stroke_width', 2)
                             }
@@ -6814,6 +6815,7 @@ def draw_layered_whiteboard_animations(
                             existing_shape_config = layer.get('shape_config', {})
                             shape_config = {
                                 'shape': 'polygon',
+                                'smooth_polygon': True,
                                 'color': existing_shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                                 'stroke_width': existing_shape_config.get('stroke_width', 2)
                             }
@@ -6924,7 +6926,8 @@ def draw_layered_whiteboard_animations(
                         # Create shape_config without points (only metadata)
                         # Preserve existing shape_config properties
                         polygon_config = {
-                            'shape': 'polygon'
+                            'shape': 'polygon',
+                            'smooth_polygon': True
                         }
                         # Only set defaults if not already present in shape_config
                         if 'color' not in shape_config:

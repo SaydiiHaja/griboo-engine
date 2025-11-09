@@ -233,8 +233,8 @@ def render_shape_to_image(shape_config, target_width, target_height):
                             # Smooth x and y coordinates separately with higher sigma for smoother junctions
                             # Use 'wrap' mode for closed paths to smooth junction point, 'nearest' for open paths
                             mode = 'wrap' if close_path else 'nearest'
-                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=1.5, mode=mode)
-                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=1.5, mode=mode)
+                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=2, mode=mode)
+                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=2, mode=mode)
                         except:
                             pass  # Fallback to original points if scipy not available
                 

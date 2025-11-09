@@ -10,9 +10,9 @@
           "mode": "follow_path",
           "path_template": "templates/fin.json",
           "scale_factor": 1,
-          "width": 640.2456894974074,
-          "height": 640.2456894974074,
-          "scale": 0.6241875898849901,
+          "width": 120,
+          "height": 120,
+          "scale": 0.6241875898849901,s
           "source_width": 800,
           "source_height": 450,
           "opacity": 1,
@@ -26,8 +26,9 @@
           "reveal_mode": true,
           "shape_config": {
             "color": "#222222",
-            "width": 640.2456894974074,
-            "height": 640.2456894974074
+            "smooth_polygon": true,
+            "width": 120,
+            "height": 120
           },
           "position": {
             "x": 457.6169627094141,
