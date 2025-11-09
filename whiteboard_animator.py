@@ -6753,17 +6753,15 @@ def draw_layered_whiteboard_animations(
                             if layer_is_closed is not None:
                                 print(f"    🔒 Layer is_closed property: {layer_is_closed}")
                                 if layer_is_closed and len(points) > 0:
-                                    # Find the last point that has pen_up=True, or use the last point
-                                    last_pen_up_idx = None
-                                    for i in range(len(points) - 1, -1, -1):
-                                        if points[i].get('pen_up', False):
-                                            last_pen_up_idx = i
-                                            break
+                                    # Find ALL points that have pen_up=True and mark them as closed
+                                    # This ensures all segments in multi-segment paths are closed
+                                    pen_up_indices = [i for i, p in enumerate(points) if p.get('pen_up', False)]
                                     
-                                    # If we found a pen_up point, mark it as closed
-                                    if last_pen_up_idx is not None:
-                                        points[last_pen_up_idx]['is_closed'] = True
-                                        print(f"    ✅ Applied is_closed=True to point at index {last_pen_up_idx}")
+                                    if pen_up_indices:
+                                        # Mark all pen_up points as closed
+                                        for idx in pen_up_indices:
+                                            points[idx]['is_closed'] = True
+                                        print(f"    ✅ Applied is_closed=True to {len(pen_up_indices)} pen_up point(s)")
                                     # If no pen_up marker exists, add it to the last point
                                     elif len(points) > 1:
                                         points[-1]['pen_up'] = True
