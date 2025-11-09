@@ -8,6 +8,28 @@ This module contains functions for:
 - Rendering geometric shapes (circles, rectangles, triangles, polygons, lines, arrows)
 - Progressive arrow drawing
 - Advanced SVG path rendering with Bezier curves
+
+ARCHITECTURE NOTE - Path Config vs Shape Config:
+================================================
+For polygon shapes, there's an important architectural distinction:
+- layer['path_config']: Contains the actual path points (coordinates)
+- shape_config: Contains only metadata (color, stroke_width, etc.)
+
+When calling render_shape_to_image(), the caller must:
+1. Copy shape_config
+2. Add 'points' from layer['path_config'] to create a render_config
+3. Pass the render_config to this function
+
+Example from whiteboard_animator.py:
+    render_config = shape_config.copy()
+    if shape_type == 'polygon' and 'path_config' in layer:
+        render_config['points'] = layer['path_config']
+    layer_img = render_shape_to_image(render_config, width, height)
+
+This separation ensures:
+- Points are stored once in layer['path_config'] for path_follow animations
+- Shape metadata is kept separate for rendering configuration
+- No duplication of point data
 """
 
 import cv2
@@ -92,11 +114,15 @@ def render_shape_to_image(shape_config, target_width, target_height):
             - width: Width for rectangle (alternative to size)
             - height: Height for rectangle (alternative to size)
             - points: List of points for polygon [[x1, y1], [x2, y2], ...]
+                     NOTE: For polygon shapes, points should come from layer['path_config'],
+                     not from the original shape_config. The caller must add them to a 
+                     render_config before calling this function. See module docstring.
             - start: Start point for line/arrow [x, y]
             - end: End point for line/arrow [x, y]
             - arrow_size: Arrow head size for arrow type (default: 20)
             - line_join: Line join style ("miter", "round", "bevel") for polygons (default: "round")
             - line_cap: Line cap style ("butt", "round", "square") for lines (default: "round")
+            - smooth_polygon: Enable Gaussian smoothing for polygon curves (default: True)
         target_width: Canvas width
         target_height: Canvas height
         
@@ -198,25 +224,29 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 # Smooth the path using Gaussian kernel for natural curves
                 smoothing_enabled = shape_config.get('smooth_polygon', True)
                 if smoothing_enabled and len(pts_array) > 4:
-                    # Apply light smoothing to reduce jaggedness
+                    # Apply stronger smoothing to eliminate sharp connection points
+                    # Increased sigma from 0.8 to 1.5 for smoother curves
                     kernel_size = min(5, len(pts_array) // 3)
                     if kernel_size >= 3 and kernel_size % 2 == 1:
                         from scipy.ndimage import gaussian_filter1d
                         try:
-                            # Smooth x and y coordinates separately
-                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=0.8, mode='nearest')
-                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=0.8, mode='nearest')
+                            # Smooth x and y coordinates separately with higher sigma for smoother junctions
+                            # Use 'wrap' mode for closed paths to smooth junction point, 'nearest' for open paths
+                            mode = 'wrap' if close_path else 'nearest'
+                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=1.5, mode=mode)
+                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=1.5, mode=mode)
                         except:
                             pass  # Fallback to original points if scipy not available
                 
                 # Convert back to integer coordinates
                 pts = pts_array.astype(np.int32).reshape((-1, 1, 2))
                 
-                # Draw with enhanced anti-aliasing
+                # Draw with enhanced anti-aliasing and LINE_AA for smooth rendering
                 if fill_color:
                     cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
                 
-                # Draw outline with rounded joins for smooth corners
+                # Draw outline with rounded joins (MITER_JOIN would be sharp, we want smooth)
+                # LINE_AA provides anti-aliasing for smoother visual appearance
                 cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
             
             # Handle both formats with pen_up support
