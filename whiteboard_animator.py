@@ -6769,11 +6769,14 @@ def draw_layered_whiteboard_animations(
                                         points[-1]['is_closed'] = True
                                         print(f"    ✅ Added pen_up=True and is_closed=True to last point (index {len(points)-1})")
                             
-                            # Create shape_config from extracted data
-                            # Keep points as list of dicts to preserve pen_up markers for path breaks
+                            # Store path_config in the layer (not in shape_config)
+                            # The points should be in path_config at the layer level for path_follow animations
+                            layer['path_config'] = points
+                            
+                            # Create shape_config from extracted data without the points
+                            # The shape_config keeps metadata like colors but not the points themselves
                             shape_config = {
                                 'shape': 'polygon',
-                                'points': points,  # Keep as list of dicts with pen_up markers
                                 'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                                 'stroke_width': shape_config.get('stroke_width', 2)
                             }
@@ -6784,7 +6787,10 @@ def draw_layered_whiteboard_animations(
                             elif 'fill_color' in layer.get('shape_config', {}):
                                 shape_config['fill_color'] = layer['shape_config']['fill_color']
                             
-                            print(f"    ✅ {len(points)} points extraits depuis SVG")
+                            # Store the shape_config back into the layer
+                            layer['shape_config'] = shape_config
+                            
+                            print(f"    ✅ {len(points)} points extraits depuis SVG et stockés dans path_config")
                             
                             # Log is_closed markers in extracted points for debugging
                             points_with_is_closed = [i for i, p in enumerate(points) if p.get('is_closed', False)]
@@ -6798,21 +6804,17 @@ def draw_layered_whiteboard_animations(
                                     print(f"    🎨 Couleur de remplissage: {colors['fill']}")
                                 if colors.get('stroke'):
                                     print(f"    🎨 Couleur de contour: {colors['stroke']}")
-                            
-                            # Store the shape_config back into the layer so it's available later
-                            # for path_follow animation. This is necessary because the automatic
-                            # polygon-to-path_follow conversion (line 4371) retrieves shape_config
-                            # from the layer, and needs the extracted polygon points to work correctly.
-                            layer['shape_config'] = shape_config
                         
                         # Common logic for both path_template and path_extractor approaches
                         # Create or update shape_config if using path_template (which doesn't create it above)
                         if path_template_path:
-                            # Get existing shape_config or create new one
+                            # Store path_config in the layer for path_follow animations
+                            layer['path_config'] = points
+                            
+                            # Get existing shape_config or create new one without points
                             existing_shape_config = layer.get('shape_config', {})
                             shape_config = {
                                 'shape': 'polygon',
-                                'points': points,  # Keep as list of dicts with pen_up markers
                                 'color': existing_shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
                                 'stroke_width': existing_shape_config.get('stroke_width', 2)
                             }
@@ -6916,13 +6918,15 @@ def draw_layered_whiteboard_animations(
                             print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f}")
                             points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
-                        # Create shape_config from path_config points
-                        # Preserve existing shape_config properties and add/override with polygon data
+                        # Store path_config in the layer (not in shape_config)
+                        # The points should be in path_config at the layer level
+                        layer['path_config'] = points
+                        
+                        # Create shape_config without points (only metadata)
+                        # Preserve existing shape_config properties
                         polygon_config = {
-                            'shape': 'polygon',
-                            'points': points
+                            'shape': 'polygon'
                         }
-                        print(points)
                         # Only set defaults if not already present in shape_config
                         if 'color' not in shape_config:
                             polygon_config['color'] = '#000000'
@@ -6935,7 +6939,7 @@ def draw_layered_whiteboard_animations(
                         # Store the shape_config back into the layer
                         layer['shape_config'] = shape_config
                         
-                        print(f"    ✅ {len(points)} points loaded from path_config")
+                        print(f"    ✅ {len(points)} points loaded from path_config et stockés dans layer.path_config")
                     else:
                         print(f"    ⚠️ path_config is empty or invalid")
                         continue
@@ -6947,8 +6951,15 @@ def draw_layered_whiteboard_animations(
                 
                 shape_type = shape_config.get('shape', 'circle')
                 print(f"    🔷 Génération de forme: {shape_type}")
+                
+                # For polygon shapes, temporarily add points from path_config for rendering
+                # The points are stored in layer.path_config, not in shape_config
+                render_config = shape_config.copy()
+                if shape_type == 'polygon' and 'path_config' in layer:
+                    render_config['points'] = layer['path_config']
+                
                 layer_img_original = render_shape_to_image(
-                    shape_config,
+                    render_config,
                     variables.resize_wd,
                     variables.resize_ht
                 )
@@ -8354,6 +8365,10 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
                     shape_config_for_render['position'] = layer_position
                 # else shape_config already has its position
                 
+                # For polygon shapes, temporarily add points from path_config for rendering
+                if shape_type == 'polygon' and 'path_config' in layer:
+                    shape_config_for_render['points'] = layer['path_config']
+                
                 layer_img = render_shape_to_image(
                     shape_config_for_render,
                     target_width,
@@ -8698,8 +8713,13 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 shape_config = layer.get('shape_config', {})
                 if not shape_config:
                     continue
+                # For polygon shapes, temporarily add points from path_config for rendering
+                render_config = shape_config.copy()
+                shape_type = shape_config.get('shape', 'circle')
+                if shape_type == 'polygon' and 'path_config' in layer:
+                    render_config['points'] = layer['path_config']
                 # Render shape to full scene size
-                layer_img = render_shape_to_image(shape_config, scene_width, scene_height)
+                layer_img = render_shape_to_image(render_config, scene_width, scene_height)
                 
             elif layer_type == 'arrow':
                 arrow_config = layer.get('arrow_config', {})
