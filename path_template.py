@@ -511,7 +511,49 @@ class PathConfigTemplate:
         
         # Inverser l'ordre des points si demandé
         if reverse:
-            points = points[::-1]
+            # When reversing, we need to handle segments properly to preserve pen_up and is_closed markers
+            # on the correct points (segment endpoints)
+            reversed_points = []
+            segment_start = 0
+            
+            for i, point in enumerate(points):
+                if point.get('pen_up', False):
+                    # Found end of a segment - extract and reverse this segment
+                    segment = points[segment_start:i+1]
+                    
+                    # Store the metadata from the last point
+                    last_point_metadata = {
+                        'pen_up': segment[-1].get('pen_up', False),
+                        'is_closed': segment[-1].get('is_closed', False),
+                        'path_id': segment[-1].get('path_id')
+                    }
+                    
+                    # Reverse the segment
+                    reversed_segment = segment[::-1]
+                    
+                    # Remove metadata from first point (was last before reversal)
+                    reversed_segment[0] = {k: v for k, v in reversed_segment[0].items() 
+                                          if k not in ['pen_up', 'is_closed']}
+                    if 'path_id' in last_point_metadata and last_point_metadata['path_id'] is not None:
+                        reversed_segment[0]['path_id'] = last_point_metadata['path_id']
+                    
+                    # Add metadata to the new last point
+                    if last_point_metadata['pen_up']:
+                        reversed_segment[-1]['pen_up'] = True
+                    if last_point_metadata['is_closed']:
+                        reversed_segment[-1]['is_closed'] = True
+                    if 'path_id' in last_point_metadata and last_point_metadata['path_id'] is not None:
+                        reversed_segment[-1]['path_id'] = last_point_metadata['path_id']
+                    
+                    reversed_points.extend(reversed_segment)
+                    segment_start = i + 1
+            
+            # Handle any remaining points (segment without pen_up at the end)
+            if segment_start < len(points):
+                remaining = points[segment_start:]
+                reversed_points.extend(remaining[::-1])
+            
+            points = reversed_points
         
         # Si une position est spécifiée, recalculer les coordonnées
         if position is not None:
