@@ -326,10 +326,9 @@ def simplify_points_rdp(points, epsilon=2.0):
         # Ajouter le point de retour s'il existe, avec les marqueurs appropriés
         if is_return_point:
             return_point = last_point.copy()
-            # Si ce n'est pas le dernier subpath, ajouter pen_up et is_closed
-            if subpath_idx < len(subpaths) - 1:
-                return_point["pen_up"] = True
-                return_point["is_closed"] = True
+            # Ajouter pen_up et is_closed pour tous les points de retour (y compris le dernier subpath)
+            return_point["pen_up"] = True
+            return_point["is_closed"] = True
             result.append(return_point)
     
     print(f"  📉 Simplification RDP: {total_before} → {len(result)} points ({len(subpaths)} sous-chemins, epsilon={epsilon})")
@@ -571,6 +570,15 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
                     # Le chemin est déjà géométriquement fermé, marquer juste le dernier point comme point de retour
                     all_points[-1]["is_closed_segment"] = True
                     print(f"      🔒 Segment déjà fermé géométriquement (dernier point = premier point)")
+
+    # Mark the last point of the final segment with pen_up and is_closed
+    # This is needed because the loop only marks previous segments when a new segment starts
+    if len(all_points) > 0:
+        last_segment_was_closed = all_points[-1].get('is_closed_segment', False)
+        all_points[-1]["pen_up"] = True
+        all_points[-1]["is_closed"] = last_segment_was_closed
+        if last_segment_was_closed:
+            print(f"  🔒 Dernier segment marqué comme fermé")
 
     if simplify_epsilon > 0 and len(all_points) > 20:
         all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
