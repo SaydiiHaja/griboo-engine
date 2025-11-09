@@ -8,6 +8,28 @@ This module contains functions for:
 - Rendering geometric shapes (circles, rectangles, triangles, polygons, lines, arrows)
 - Progressive arrow drawing
 - Advanced SVG path rendering with Bezier curves
+
+ARCHITECTURE NOTE - Path Config vs Shape Config:
+================================================
+For polygon shapes, there's an important architectural distinction:
+- layer['path_config']: Contains the actual path points (coordinates)
+- shape_config: Contains only metadata (color, stroke_width, etc.)
+
+When calling render_shape_to_image(), the caller must:
+1. Copy shape_config
+2. Add 'points' from layer['path_config'] to create a render_config
+3. Pass the render_config to this function
+
+Example from whiteboard_animator.py:
+    render_config = shape_config.copy()
+    if shape_type == 'polygon' and 'path_config' in layer:
+        render_config['points'] = layer['path_config']
+    layer_img = render_shape_to_image(render_config, width, height)
+
+This separation ensures:
+- Points are stored once in layer['path_config'] for path_follow animations
+- Shape metadata is kept separate for rendering configuration
+- No duplication of point data
 """
 
 import cv2
@@ -92,11 +114,15 @@ def render_shape_to_image(shape_config, target_width, target_height):
             - width: Width for rectangle (alternative to size)
             - height: Height for rectangle (alternative to size)
             - points: List of points for polygon [[x1, y1], [x2, y2], ...]
+                     NOTE: For polygon shapes, points should come from layer['path_config'],
+                     not from the original shape_config. The caller must add them to a 
+                     render_config before calling this function. See module docstring.
             - start: Start point for line/arrow [x, y]
             - end: End point for line/arrow [x, y]
             - arrow_size: Arrow head size for arrow type (default: 20)
             - line_join: Line join style ("miter", "round", "bevel") for polygons (default: "round")
             - line_cap: Line cap style ("butt", "round", "square") for lines (default: "round")
+            - smooth_polygon: Enable Gaussian smoothing for polygon curves (default: True)
         target_width: Canvas width
         target_height: Canvas height
         
