@@ -730,11 +730,47 @@ def save_path_config(points, colors=None, num_points=None, reversed_path=False, 
         "path_config": float_points
     }
 
+
+    # Nettoyer la liste des points
+    cleaned_points = []
+    for i, point in enumerate(float_points):
+        # Si c'est le dernier point
+        is_last = (i == len(float_points) - 1)
+        first_point = float_points[0]
+        is_same_as_first = (abs(point["x"] - first_point["x"]) < 0.01 and abs(point["y"] - first_point["y"]) < 0.01)
+        # Si le chemin est fermé, on veut garder le dernier point et le marquer is_closed
+        if is_last:
+            if is_truly_closed:
+                new_point = point.copy()
+                new_point["pen_up"] = True
+                new_point["is_closed"] = True
+                cleaned_points.append(new_point)
+            else:
+                # Si le dernier point est le même que le premier et non fermé, on ne l'ajoute pas
+                if is_same_as_first and not point.get("is_closed", False):
+                    if cleaned_points:
+                        cleaned_points[-1]["pen_up"] = True
+                    continue
+                new_point = point.copy()
+                new_point["pen_up"] = True
+                cleaned_points.append(new_point)
+        else:
+            cleaned_points.append(point.copy())
+
+
+    # Forcer is_closed: True sur le dernier point
+    if cleaned_points:
+        cleaned_points[-1]["is_closed"] = True
+    output["path_config"] = cleaned_points
+
+    # Convertir les points nettoyés en tableau pour suggested_shape_config
+    points_array = [[p["x"], p["y"]] for p in cleaned_points]
+
     shape_config = {
         "type": "shape",
         "shape_config": {
             "shape": "polygon",
-            "points": [[p["x"], p["y"]] for p in float_points],
+            "points": points_array,
             "color": colors.get('stroke', '#000000') if colors else '#000000',
             "stroke_width": 2
         },
