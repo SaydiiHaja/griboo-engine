@@ -1,0 +1,142 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "width": 640.2456894974074,
+          "height": 640.2456894974074,
+          "scale": 0.6241875898849901,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "doodle/fin.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "reveal_radius": 1,
+          "apply_final_fill": true,
+          "final_fill_color": "#222222",
+          "reveal_mode": true,
+          "shape_config": {
+            "color": "#222222",
+            "width": 640.2456894974074,
+            "height": 640.2456894974074
+          },
+          "position": {
+            "x": 457.6169627094141,
+            "y": 98.55649373470112
+          },
+          "is_closed": true,
+          "_comment": "OPTIMIZABLE PROPERTIES - Can be changed without SVG re-extraction:",
+          "_optimizable": {
+            "width": "✅ Change instantly - scale transformation",
+            "height": "✅ Change instantly - scale transformation",
+            "scale": "✅ Change instantly - scale transformation",
+            "position": "✅ Change instantly - translate transformation",
+            "opacity": "✅ Change instantly - no recalculation needed",
+            "rotation": "✅ Can add - rotate transformation (see note below)",
+            "flip_horizontal": "✅ Can add - flip transformation (see note below)",
+            "flip_vertical": "✅ Can add - flip transformation (see note below)"
+          },
+          "_non_optimizable": {
+            "svg_path": "❌ Requires re-extraction - different source file",
+            "svg_sampling_rate": "❌ Requires re-extraction - changes number of points",
+            "svg_reverse": "❌ Requires re-extraction - changes extraction order"
+          },
+          "_note": "rotation, flip_horizontal, and flip_vertical are not currently in the schema but can be easily added - see PATH_TRANSFORMATION_PERFORMANCE.md for implementation"
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "_comment": "Example: Same SVG with different transformations",
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "svg_path": "doodle/fin.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "width": 400,
+          "height": 400,
+          "position": {
+            "x": 200,
+            "y": 100
+          },
+          "opacity": 0.8,
+          "shape_config": {
+            "color": "#3498db"
+          },
+          "_comment": "This variation uses cached points from slide 0 - only scale and translate are applied"
+        }
+      ]
+    },
+    {
+      "index": 2,
+      "_comment": "Example: Another variation with different size",
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "svg_path": "doodle/fin.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "width": 800,
+          "height": 600,
+          "position": {
+            "x": 100,
+            "y": 150
+          },
+          "opacity": 1.0,
+          "shape_config": {
+            "color": "#e74c3c"
+          },
+          "_comment": "This variation also uses cached points - scale and translate applied instantly"
+        }
+      ]
+    },
+    {
+      "index": 3,
+      "_comment": "Example: Variation with different sampling rate (requires re-extraction)",
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "svg_path": "doodle/fin.svg",
+          "svg_sampling_rate": 4,
+          "svg_reverse": false,
+          "width": 640,
+          "height": 640,
+          "position": {
+            "x": 400,
+            "y": 100
+          },
+          "shape_config": {
+            "color": "#2ecc71"
+          },
+          "_comment": "⚠️ Different sampling_rate (4 vs 8) - requires new extraction and creates separate cache entry"
+        }
+      ]
+    }
+  ],
+  "_documentation": {
+    "description": "This example demonstrates path transformation optimization",
+    "performance_notes": [
+      "Slides 0, 1, and 2 share the same SVG with sampling_rate=8",
+      "Cache extraction happens once on slide 0 (~50ms)",
+      "Slides 1 and 2 use cached points with transformations (~0.5ms each)",
+      "Slide 3 has different sampling_rate, requires new extraction (~50ms)",
+      "Total time: ~100.5ms instead of ~200ms (4 extractions) = 50% time saved"
+    ],
+    "optimization_guide": "See PATH_TRANSFORMATION_PERFORMANCE.md for complete documentation",
+    "demo_script": "Run 'python3 demo_path_transformations.py' to see performance benchmarks"
+  }
+}
