@@ -6503,184 +6503,272 @@ def draw_layered_whiteboard_animations(
                             print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
                             continue
                     
-                    # Import path_extractor functions
+                    # Import path_template or path_extractor functions based on what's provided
+                    # Priority: path_template > svg_path (for backward compatibility)
                     try:
-                        from path_extractor import extract_path_points, extract_svg_colors
+                        # Check if a path_template is specified (new template-based system)
+                        path_template_path = layer.get('path_template', None)
                         
-                        # Extract configuration parameters
-                        sampling_rate = layer.get('svg_sampling_rate', 10)
-                        num_points = layer.get('svg_num_points', None)
-                        # svg_reverse controls animation start point:
-                        # - False: animation starts at path beginning (e.g., arrow tail)
-                        # - True: animation starts at path end (e.g., arrow tip)
-                        # This is useful for arrows pointing in different directions
-                        reverse = layer.get('svg_reverse', False)
-                        
-                        # Try to get points from cache first for performance
-                        points = None
-                        cached_data = None
-                        if SVG_CACHE_AVAILABLE:
-                            svg_cache = get_svg_cache()
-                            cached_data = svg_cache.get(svg_path, sampling_rate, reverse)
+                        if path_template_path:
+                            # Use path_template system (new approach)
+                            from path_template import get_path_config_from_template
                             
-                            if cached_data:
-                                print(f"    ⚡ Utilisation des points mis en cache (sampling={sampling_rate}, reverse={reverse})...")
-                                points = cached_data['points'].copy()
+                            # Resolve template path
+                            if not os.path.isabs(path_template_path):
+                                path_template_path = os.path.join(base_path, path_template_path)
+                            
+                            if not os.path.exists(path_template_path):
+                                print(f"    ⚠️ Fichier template introuvable: {path_template_path}")
+                                continue
+                            
+                            print(f"    📦 Utilisation du template: {os.path.basename(path_template_path)}")
+                            
+                            # Get configuration parameters for template
+                            layer_width = layer.get('width', variables.resize_wd)
+                            layer_height = layer.get('height', variables.resize_ht)
+                            scale_factor = layer.get('scale_factor', None)
+                            maintain_aspect = layer.get('maintain_aspect', True)
+                            center = layer.get('center', True)
+                            reverse = layer.get('svg_reverse', False)  # Keep svg_reverse for consistency
+                            
+                            # Get position if specified
+                            layer_position = layer.get('position', None)
+                            template_position = None
+                            if layer_position:
+                                # Calculate scaling factors for position adaptation if source dimensions are specified
+                                source_width = layer.get('source_width', variables.resize_wd)
+                                source_height = layer.get('source_height', variables.resize_ht)
+                                
+                                # Validate source dimensions
+                                if source_width <= 0 or source_height <= 0:
+                                    source_width = variables.resize_wd
+                                    source_height = variables.resize_ht
+                                
+                                scale_x = variables.resize_wd / source_width
+                                scale_y = variables.resize_ht / source_height
+                                
+                                # Scale the position coordinates from source resolution to target resolution
+                                template_position = (
+                                    layer_position.get('x', 0) * scale_x,
+                                    layer_position.get('y', 0) * scale_y
+                                )
+                                print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
+                            
+                            # Get points from template
+                            points = get_path_config_from_template(
+                                path_template_path,
+                                width=layer_width,
+                                height=layer_height,
+                                scale_factor=scale_factor,
+                                maintain_aspect=maintain_aspect,
+                                center=center,
+                                position=template_position,
+                                reverse=reverse
+                            )
+                            
+                            print(f"    ✅ {len(points)} points obtenus du template")
+                            
+                            # Extract colors from template metadata if available
+                            import json
+                            with open(path_template_path, 'r') as f:
+                                template_data = json.load(f)
+                            colors = template_data.get('metadata', {}).get('extracted_colors', None)
+                            
+                        else:
+                            # Fall back to path_extractor (old approach for backward compatibility)
+                            from path_extractor import extract_path_points, extract_svg_colors
+                            
+                            # Extract configuration parameters
+                            sampling_rate = layer.get('svg_sampling_rate', 10)
+                            num_points = layer.get('svg_num_points', None)
+                            # svg_reverse controls animation start point:
+                            # - False: animation starts at path beginning (e.g., arrow tail)
+                            # - True: animation starts at path end (e.g., arrow tip)
+                            # This is useful for arrows pointing in different directions
+                            reverse = layer.get('svg_reverse', False)
+                            
+                            # Try to get points from cache first for performance
+                            points = None
+                            cached_data = None
+                            if SVG_CACHE_AVAILABLE:
+                                svg_cache = get_svg_cache()
+                                cached_data = svg_cache.get(svg_path, sampling_rate, reverse)
+                                
+                                if cached_data:
+                                    print(f"    ⚡ Utilisation des points mis en cache (sampling={sampling_rate}, reverse={reverse})...")
+                                    points = cached_data['points'].copy()
+                                else:
+                                    print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
                             else:
                                 print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
-                        else:
-                            print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
-                        
-                        # Extract points if not in cache
-                        if points is None:
-                            points = extract_path_points(svg_path, sampling_rate=sampling_rate, reverse=reverse)
                             
-                            # Store in cache for future use (before any modifications like num_points sampling)
-                            if SVG_CACHE_AVAILABLE and points:
-                                svg_cache.put(svg_path, sampling_rate, reverse, points)
-                        
-                        # Limit number of points if specified
-                        if num_points and len(points) > num_points:
-                            step = len(points) / num_points
-                            points = [points[int(i * step)] for i in range(num_points)]
-                            print(f"    📉 Points échantillonnés: {len(points)}")
-                        
-                        # Extract colors
-                        colors = extract_svg_colors(svg_path)
-                        
-                        # Scale SVG points to match layer width/height if specified
-                        # This ensures the SVG shape renders at the correct size
-                        layer_width = layer.get('width', None)
-                        layer_height = layer.get('height', None)
-                        
-                        if layer_width is not None and layer_height is not None and len(points) > 0:
-                            # Use cached dimensions if available for better performance
-                            if cached_data:
-                                svg_width = cached_data['original_width']
-                                svg_height = cached_data['original_height']
-                                svg_min_x = cached_data['original_min_x']
-                                svg_min_y = cached_data['original_min_y']
-                            else:
-                                # Calculate bounding box of extracted SVG points
-                                xs = [p['x'] for p in points]
-                                ys = [p['y'] for p in points]
-                                svg_min_x, svg_max_x = min(xs), max(xs)
-                                svg_min_y, svg_max_y = min(ys), max(ys)
-                                svg_width = svg_max_x - svg_min_x
-                                svg_height = svg_max_y - svg_min_y
-                            
-                            # Prevent division by zero
-                            if svg_width > 0 and svg_height > 0:
-                                # Check for non-uniform scaling that may cause distortion
-                                check_aspect_ratio_and_warn(svg_width, svg_height, layer_width, layer_height, "SVG")
+                            # Extract points if not in cache
+                            if points is None:
+                                points = extract_path_points(svg_path, sampling_rate=sampling_rate, reverse=reverse)
                                 
-                                # Use the optimized scale_points function if available
-                                if SVG_CACHE_AVAILABLE and cached_data:
-                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f}")
-                                    points = scale_points(
-                                        points, layer_width, layer_height,
-                                        svg_width, svg_height, svg_min_x, svg_min_y
-                                    )
+                                # Store in cache for future use (before any modifications like num_points sampling)
+                                if SVG_CACHE_AVAILABLE and points:
+                                    svg_cache.put(svg_path, sampling_rate, reverse, points)
+                            
+                            # Limit number of points if specified
+                            if num_points and len(points) > num_points:
+                                step = len(points) / num_points
+                                points = [points[int(i * step)] for i in range(num_points)]
+                                print(f"    📉 Points échantillonnés: {len(points)}")
+                            
+                            # Extract colors
+                            colors = extract_svg_colors(svg_path)
+                            
+                            # Scale SVG points to match layer width/height if specified
+                            # This ensures the SVG shape renders at the correct size
+                            layer_width = layer.get('width', None)
+                            layer_height = layer.get('height', None)
+                            
+                            if layer_width is not None and layer_height is not None and len(points) > 0:
+                                # Use cached dimensions if available for better performance
+                                if cached_data:
+                                    svg_width = cached_data['original_width']
+                                    svg_height = cached_data['original_height']
+                                    svg_min_x = cached_data['original_min_x']
+                                    svg_min_y = cached_data['original_min_y']
                                 else:
-                                    # Fallback to inline scaling
-                                    svg_scale_x = layer_width / svg_width
-                                    svg_scale_y = layer_height / svg_height
-                                    
-                                    print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
-                                    
-                                    # Translate to origin and scale to target dimensions
-                                    # This normalizes the SVG to start at (0,0) and fit layer dimensions
-                                    points = [{**p, 
-                                              'x': (p['x'] - svg_min_x) * svg_scale_x,
-                                              'y': (p['y'] - svg_min_y) * svg_scale_y} 
-                                             for p in points]
-                        
-                        # Calculate scaling factors for position adaptation if source dimensions are specified
-                        # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
-                        source_width = layer.get('source_width', variables.resize_wd)
-                        source_height = layer.get('source_height', variables.resize_ht)
-                        
-                        # Validate source dimensions to prevent division by zero
-                        if source_width <= 0 or source_height <= 0:
-                            print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
-                            source_width = variables.resize_wd
-                            source_height = variables.resize_ht
-                        
-                        scale_x = variables.resize_wd / source_width
-                        scale_y = variables.resize_ht / source_height
-                        
-                        # Apply position offset if specified in layer
-                        # This allows positioning SVG shapes at specific coordinates on the canvas
-                        # without modifying the original SVG file
-                        layer_position = layer.get('position', None)
-                        if layer_position:
-                            # Scale the position coordinates from source resolution to target resolution
-                            offset_x = layer_position.get('x', 0) * scale_x
-                            offset_y = layer_position.get('y', 0) * scale_y
-                            print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
-                            # Apply offset to all points (preserve pen_up markers and other attributes)
-                            points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
-                        
-                        # Apply layer-level is_closed property if specified
-                        # This allows overriding or ensuring closure marking when auto-extracting from SVG
-                        layer_is_closed = layer.get('is_closed', None)
-                        if layer_is_closed is not None:
-                            print(f"    🔒 Layer is_closed property: {layer_is_closed}")
-                            if layer_is_closed and len(points) > 0:
-                                # Find the last point that has pen_up=True, or use the last point
-                                last_pen_up_idx = None
-                                for i in range(len(points) - 1, -1, -1):
-                                    if points[i].get('pen_up', False):
-                                        last_pen_up_idx = i
-                                        break
+                                    # Calculate bounding box of extracted SVG points
+                                    xs = [p['x'] for p in points]
+                                    ys = [p['y'] for p in points]
+                                    svg_min_x, svg_max_x = min(xs), max(xs)
+                                    svg_min_y, svg_max_y = min(ys), max(ys)
+                                    svg_width = svg_max_x - svg_min_x
+                                    svg_height = svg_max_y - svg_min_y
                                 
-                                # If we found a pen_up point, mark it as closed
-                                if last_pen_up_idx is not None:
-                                    points[last_pen_up_idx]['is_closed'] = True
-                                    print(f"    ✅ Applied is_closed=True to point at index {last_pen_up_idx}")
-                                # If no pen_up marker exists, add it to the last point
-                                elif len(points) > 1:
-                                    points[-1]['pen_up'] = True
-                                    points[-1]['is_closed'] = True
-                                    print(f"    ✅ Added pen_up=True and is_closed=True to last point (index {len(points)-1})")
+                                # Prevent division by zero
+                                if svg_width > 0 and svg_height > 0:
+                                    # Check for non-uniform scaling that may cause distortion
+                                    check_aspect_ratio_and_warn(svg_width, svg_height, layer_width, layer_height, "SVG")
+                                    
+                                    # Use the optimized scale_points function if available
+                                    if SVG_CACHE_AVAILABLE and cached_data:
+                                        print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f}")
+                                        points = scale_points(
+                                            points, layer_width, layer_height,
+                                            svg_width, svg_height, svg_min_x, svg_min_y
+                                        )
+                                    else:
+                                        # Fallback to inline scaling
+                                        svg_scale_x = layer_width / svg_width
+                                        svg_scale_y = layer_height / svg_height
+                                        
+                                        print(f"    📏 SVG bounding box: {svg_width:.1f}x{svg_height:.1f}, mise à l'échelle vers {layer_width:.1f}x{layer_height:.1f} (scale: {svg_scale_x:.3f}, {svg_scale_y:.3f})")
+                                        
+                                        # Translate to origin and scale to target dimensions
+                                        # This normalizes the SVG to start at (0,0) and fit layer dimensions
+                                        points = [{**p, 
+                                                  'x': (p['x'] - svg_min_x) * svg_scale_x,
+                                                  'y': (p['y'] - svg_min_y) * svg_scale_y} 
+                                                 for p in points]
+                            
+                            # Calculate scaling factors for position adaptation if source dimensions are specified
+                            # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
+                            source_width = layer.get('source_width', variables.resize_wd)
+                            source_height = layer.get('source_height', variables.resize_ht)
+                            
+                            # Validate source dimensions to prevent division by zero
+                            if source_width <= 0 or source_height <= 0:
+                                print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                                source_width = variables.resize_wd
+                                source_height = variables.resize_ht
+                            
+                            scale_x = variables.resize_wd / source_width
+                            scale_y = variables.resize_ht / source_height
+                            
+                            # Apply position offset if specified in layer
+                            # This allows positioning SVG shapes at specific coordinates on the canvas
+                            # without modifying the original SVG file
+                            layer_position = layer.get('position', None)
+                            if layer_position:
+                                # Scale the position coordinates from source resolution to target resolution
+                                offset_x = layer_position.get('x', 0) * scale_x
+                                offset_y = layer_position.get('y', 0) * scale_y
+                                print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
+                                # Apply offset to all points (preserve pen_up markers and other attributes)
+                                points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                            
+                            # Apply layer-level is_closed property if specified
+                            # This allows overriding or ensuring closure marking when auto-extracting from SVG
+                            layer_is_closed = layer.get('is_closed', None)
+                            if layer_is_closed is not None:
+                                print(f"    🔒 Layer is_closed property: {layer_is_closed}")
+                                if layer_is_closed and len(points) > 0:
+                                    # Find the last point that has pen_up=True, or use the last point
+                                    last_pen_up_idx = None
+                                    for i in range(len(points) - 1, -1, -1):
+                                        if points[i].get('pen_up', False):
+                                            last_pen_up_idx = i
+                                            break
+                                    
+                                    # If we found a pen_up point, mark it as closed
+                                    if last_pen_up_idx is not None:
+                                        points[last_pen_up_idx]['is_closed'] = True
+                                        print(f"    ✅ Applied is_closed=True to point at index {last_pen_up_idx}")
+                                    # If no pen_up marker exists, add it to the last point
+                                    elif len(points) > 1:
+                                        points[-1]['pen_up'] = True
+                                        points[-1]['is_closed'] = True
+                                        print(f"    ✅ Added pen_up=True and is_closed=True to last point (index {len(points)-1})")
+                            
+                            # Create shape_config from extracted data
+                            # Keep points as list of dicts to preserve pen_up markers for path breaks
+                            shape_config = {
+                                'shape': 'polygon',
+                                'points': points,  # Keep as list of dicts with pen_up markers
+                                'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
+                                'stroke_width': shape_config.get('stroke_width', 2)
+                            }
+                            
+                            # Add fill color if available
+                            if colors and colors.get('fill'):
+                                shape_config['fill_color'] = shape_config.get('fill_color', colors['fill'])
+                            elif 'fill_color' in layer.get('shape_config', {}):
+                                shape_config['fill_color'] = layer['shape_config']['fill_color']
+                            
+                            print(f"    ✅ {len(points)} points extraits depuis SVG")
+                            
+                            # Log is_closed markers in extracted points for debugging
+                            points_with_is_closed = [i for i, p in enumerate(points) if p.get('is_closed', False)]
+                            if points_with_is_closed:
+                                print(f"    🔒 Points with is_closed=True: {len(points_with_is_closed)} point(s) at indices {points_with_is_closed[:5]}{'...' if len(points_with_is_closed) > 5 else ''}")
+                            else:
+                                print(f"    🔒 No points with is_closed=True found in extracted SVG")
+                            
+                            if colors:
+                                if colors.get('fill'):
+                                    print(f"    🎨 Couleur de remplissage: {colors['fill']}")
+                                if colors.get('stroke'):
+                                    print(f"    🎨 Couleur de contour: {colors['stroke']}")
+                            
+                            # Store the shape_config back into the layer so it's available later
+                            # for path_follow animation. This is necessary because the automatic
+                            # polygon-to-path_follow conversion (line 4371) retrieves shape_config
+                            # from the layer, and needs the extracted polygon points to work correctly.
+                            layer['shape_config'] = shape_config
                         
-                        # Create shape_config from extracted data
-                        # Keep points as list of dicts to preserve pen_up markers for path breaks
-                        shape_config = {
-                            'shape': 'polygon',
-                            'points': points,  # Keep as list of dicts with pen_up markers
-                            'color': shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
-                            'stroke_width': shape_config.get('stroke_width', 2)
-                        }
-
-                       
-                        
-                        # Add fill color if available
-                        if colors and colors.get('fill'):
-                            shape_config['fill_color'] = shape_config.get('fill_color', colors['fill'])
-                        elif 'fill_color' in layer.get('shape_config', {}):
-                            shape_config['fill_color'] = layer['shape_config']['fill_color']
-                        
-                        print(f"    ✅ {len(points)} points extraits depuis SVG")
-                        
-                        # Log is_closed markers in extracted points for debugging
-                        points_with_is_closed = [i for i, p in enumerate(points) if p.get('is_closed', False)]
-                        if points_with_is_closed:
-                            print(f"    🔒 Points with is_closed=True: {len(points_with_is_closed)} point(s) at indices {points_with_is_closed[:5]}{'...' if len(points_with_is_closed) > 5 else ''}")
-                        else:
-                            print(f"    🔒 No points with is_closed=True found in extracted SVG")
-                        
-                        if colors:
-                            if colors.get('fill'):
-                                print(f"    🎨 Couleur de remplissage: {colors['fill']}")
-                            if colors.get('stroke'):
-                                print(f"    🎨 Couleur de contour: {colors['stroke']}")
-                        
-                        # Store the shape_config back into the layer so it's available later
-                        # for path_follow animation. This is necessary because the automatic
-                        # polygon-to-path_follow conversion (line 4371) retrieves shape_config
-                        # from the layer, and needs the extracted polygon points to work correctly.
-                        layer['shape_config'] = shape_config
+                        # Common logic for both path_template and path_extractor approaches
+                        # Create shape_config if using path_template (which doesn't create it above)
+                        if path_template_path and 'shape_config' not in layer:
+                            shape_config = {
+                                'shape': 'polygon',
+                                'points': points,  # Keep as list of dicts with pen_up markers
+                                'color': layer.get('shape_config', {}).get('color', colors.get('stroke', '#000000') if colors else '#000000'),
+                                'stroke_width': layer.get('shape_config', {}).get('stroke_width', 2)
+                            }
+                            
+                            # Add fill color if available
+                            if colors and colors.get('fill'):
+                                shape_config['fill_color'] = layer.get('shape_config', {}).get('fill_color', colors['fill'])
+                            elif 'fill_color' in layer.get('shape_config', {}):
+                                shape_config['fill_color'] = layer['shape_config']['fill_color']
+                            
+                            # Store the shape_config back into the layer
+                            layer['shape_config'] = shape_config
                     
                     except ImportError:
                         print(f"    ⚠️ path_extractor module non disponible")
@@ -6895,58 +6983,123 @@ def draw_layered_whiteboard_animations(
                         if not os.path.exists(svg_path):
                             print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
                         else:
-                            # Import path_extractor functions
+                            # Check if a path_template is specified (new template-based system)
+                            path_template_path = layer.get('path_template', None)
+                            
                             try:
-                                from path_extractor import extract_path_points
+                                if path_template_path:
+                                    # Use path_template system (new approach)
+                                    from path_template import get_path_config_from_template
+                                    
+                                    # Resolve template path
+                                    if not os.path.isabs(path_template_path):
+                                        path_template_path = os.path.join(base_path, path_template_path)
+                                    
+                                    if not os.path.exists(path_template_path):
+                                        print(f"    ⚠️ Fichier template introuvable: {path_template_path}")
+                                    else:
+                                        print(f"    📦 Utilisation du template: {os.path.basename(path_template_path)}")
+                                        
+                                        # Get configuration parameters for template
+                                        layer_width = layer.get('width', variables.resize_wd)
+                                        layer_height = layer.get('height', variables.resize_ht)
+                                        scale_factor = layer.get('scale_factor', None)
+                                        maintain_aspect = layer.get('maintain_aspect', True)
+                                        center = layer.get('center', True)
+                                        reverse = layer.get('svg_reverse', False)
+                                        
+                                        # Calculate scaling factors for position adaptation
+                                        source_width = layer.get('source_width', variables.resize_wd)
+                                        source_height = layer.get('source_height', variables.resize_ht)
+                                        
+                                        # Validate source dimensions
+                                        if source_width <= 0 or source_height <= 0:
+                                            source_width = variables.resize_wd
+                                            source_height = variables.resize_ht
+                                        
+                                        scale_x = variables.resize_wd / source_width
+                                        scale_y = variables.resize_ht / source_height
+                                        
+                                        # Get position if specified
+                                        layer_position = layer.get('position', None)
+                                        template_position = None
+                                        if layer_position:
+                                            # Scale the position coordinates from source resolution to target resolution
+                                            template_position = (
+                                                layer_position.get('x', 0) * scale_x,
+                                                layer_position.get('y', 0) * scale_y
+                                            )
+                                            print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
+                                        
+                                        # Get points from template
+                                        points = get_path_config_from_template(
+                                            path_template_path,
+                                            width=layer_width,
+                                            height=layer_height,
+                                            scale_factor=scale_factor,
+                                            maintain_aspect=maintain_aspect,
+                                            center=center,
+                                            position=template_position,
+                                            reverse=reverse
+                                        )
+                                        
+                                        # Store the path_config in the layer for path_follow animation
+                                        layer['path_config'] = points
+                                        
+                                        print(f"    ✅ {len(points)} points obtenus du template pour path_follow sur image")
                                 
-                                # Extract configuration parameters
-                                sampling_rate = layer.get('svg_sampling_rate', 10)
-                                num_points = layer.get('svg_num_points', None)
-                                reverse = layer.get('svg_reverse', False)
-                                
-                                print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
-                                
-                                # Extract points (reverse parameter controls animation direction)
-                                points = extract_path_points(svg_path, sampling_rate, reverse)
-                                
-                                # Limit number of points if specified
-                                if num_points and len(points) > num_points:
-                                    step = len(points) / num_points
-                                    points = [points[int(i * step)] for i in range(num_points)]
-                                    print(f"    📉 Points échantillonnés: {len(points)}")
-                                
-                                # Calculate scaling factors for position adaptation if source dimensions are specified
-                                source_width = layer.get('source_width', variables.resize_wd)
-                                source_height = layer.get('source_height', variables.resize_ht)
-                                
-                                # Validate source dimensions to prevent division by zero
-                                if source_width <= 0 or source_height <= 0:
-                                    print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
-                                    source_width = variables.resize_wd
-                                    source_height = variables.resize_ht
-                                
-                                scale_x = variables.resize_wd / source_width
-                                scale_y = variables.resize_ht / source_height
-                                
-                                # Apply position offset if specified in layer
-                                layer_position = layer.get('position', None)
-                                if layer_position:
-                                    # Scale the position coordinates from source resolution to target resolution
-                                    offset_x = layer_position.get('x', 0) * scale_x
-                                    offset_y = layer_position.get('y', 0) * scale_y
-                                    print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
-                                    # Apply offset to all points
-                                    points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
-                                
-                                # Store the path_config in the layer for path_follow animation
-                                layer['path_config'] = points
-                                
-                                print(f"    ✅ {len(points)} points extraits depuis SVG pour path_follow sur image")
+                                else:
+                                    # Fall back to path_extractor (old approach for backward compatibility)
+                                    from path_extractor import extract_path_points
+                                    
+                                    # Extract configuration parameters
+                                    sampling_rate = layer.get('svg_sampling_rate', 10)
+                                    num_points = layer.get('svg_num_points', None)
+                                    reverse = layer.get('svg_reverse', False)
+                                    
+                                    print(f"    🔍 Extraction des points (sampling={sampling_rate}, num_points={num_points}, reverse={reverse})...")
+                                    
+                                    # Extract points (reverse parameter controls animation direction)
+                                    points = extract_path_points(svg_path, sampling_rate, reverse)
+                                    
+                                    # Limit number of points if specified
+                                    if num_points and len(points) > num_points:
+                                        step = len(points) / num_points
+                                        points = [points[int(i * step)] for i in range(num_points)]
+                                        print(f"    📉 Points échantillonnés: {len(points)}")
+                                    
+                                    # Calculate scaling factors for position adaptation if source dimensions are specified
+                                    source_width = layer.get('source_width', variables.resize_wd)
+                                    source_height = layer.get('source_height', variables.resize_ht)
+                                    
+                                    # Validate source dimensions to prevent division by zero
+                                    if source_width <= 0 or source_height <= 0:
+                                        print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                                        source_width = variables.resize_wd
+                                        source_height = variables.resize_ht
+                                    
+                                    scale_x = variables.resize_wd / source_width
+                                    scale_y = variables.resize_ht / source_height
+                                    
+                                    # Apply position offset if specified in layer
+                                    layer_position = layer.get('position', None)
+                                    if layer_position:
+                                        # Scale the position coordinates from source resolution to target resolution
+                                        offset_x = layer_position.get('x', 0) * scale_x
+                                        offset_y = layer_position.get('y', 0) * scale_y
+                                        print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
+                                        # Apply offset to all points
+                                        points = [{'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
+                                    
+                                    # Store the path_config in the layer for path_follow animation
+                                    layer['path_config'] = points
+                                    
+                                    print(f"    ✅ {len(points)} points extraits depuis SVG pour path_follow sur image")
                             
                             except ImportError:
-                                print(f"    ⚠️ path_extractor module non disponible")
+                                print(f"    ⚠️ Module path_template ou path_extractor non disponible")
                             except Exception as e:
-                                print(f"    ⚠️ Erreur lors de l'extraction SVG: {e}")
+                                print(f"    ⚠️ Erreur lors de l'extraction: {e}")
                             finally:
                                 # Clean up temporary file if it exists
                                 if svg_temp_file and os.path.exists(svg_temp_file):
