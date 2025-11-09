@@ -6621,6 +6621,29 @@ def draw_layered_whiteboard_animations(
                             # Apply offset to all points (preserve pen_up markers and other attributes)
                             points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
+                        # Apply layer-level is_closed property if specified
+                        # This allows overriding or ensuring closure marking when auto-extracting from SVG
+                        layer_is_closed = layer.get('is_closed', None)
+                        if layer_is_closed is not None:
+                            print(f"    🔒 Layer is_closed property: {layer_is_closed}")
+                            if layer_is_closed and len(points) > 0:
+                                # Find the last point that has pen_up=True, or use the last point
+                                last_pen_up_idx = None
+                                for i in range(len(points) - 1, -1, -1):
+                                    if points[i].get('pen_up', False):
+                                        last_pen_up_idx = i
+                                        break
+                                
+                                # If we found a pen_up point, mark it as closed
+                                if last_pen_up_idx is not None:
+                                    points[last_pen_up_idx]['is_closed'] = True
+                                    print(f"    ✅ Applied is_closed=True to point at index {last_pen_up_idx}")
+                                # If no pen_up marker exists, add it to the last point
+                                elif len(points) > 1:
+                                    points[-1]['pen_up'] = True
+                                    points[-1]['is_closed'] = True
+                                    print(f"    ✅ Added pen_up=True and is_closed=True to last point (index {len(points)-1})")
+                        
                         # Create shape_config from extracted data
                         # Keep points as list of dicts to preserve pen_up markers for path breaks
                         shape_config = {
@@ -6639,6 +6662,14 @@ def draw_layered_whiteboard_animations(
                             shape_config['fill_color'] = layer['shape_config']['fill_color']
                         
                         print(f"    ✅ {len(points)} points extraits depuis SVG")
+                        
+                        # Log is_closed markers in extracted points for debugging
+                        points_with_is_closed = [i for i, p in enumerate(points) if p.get('is_closed', False)]
+                        if points_with_is_closed:
+                            print(f"    🔒 Points with is_closed=True: {len(points_with_is_closed)} point(s) at indices {points_with_is_closed[:5]}{'...' if len(points_with_is_closed) > 5 else ''}")
+                        else:
+                            print(f"    🔒 No points with is_closed=True found in extracted SVG")
+                        
                         if colors:
                             if colors.get('fill'):
                                 print(f"    🎨 Couleur de remplissage: {colors['fill']}")
