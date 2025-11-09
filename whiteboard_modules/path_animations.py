@@ -328,6 +328,8 @@ def draw_path_follow(
     """
     # Check if we have predefined path points from config
     pen_up_markers = set()  # Track indices where pen should be lifted (path breaks)
+    is_closed_markers = set()  # Track indices where path should be closed
+    
     if path_config:
         # Support both formats: array directly or object with 'points' key
         try:
@@ -340,9 +342,14 @@ def draw_path_follow(
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
+                    # Check for is_closed marker to detect closed paths
+                    if p.get('is_closed', False):
+                        is_closed_markers.add(i)
                 print(f"  📍 Using {len(path_points)} predefined path points")
                 if pen_up_markers:
                     print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
+                if is_closed_markers:
+                    print(f"  🔄 Detected {len(is_closed_markers)} closed paths")
             elif isinstance(path_config, dict) and 'points' in path_config:
                 # Object format: {"points": [{"x": 1, "y": 2}, ...]}
                 print(f"  🎨 Path follow mode: using predefined path points from config (object format)...")
@@ -352,9 +359,14 @@ def draw_path_follow(
                     # Check for pen_up marker to detect path breaks
                     if p.get('pen_up', False):
                         pen_up_markers.add(i)
+                    # Check for is_closed marker to detect closed paths
+                    if p.get('is_closed', False):
+                        is_closed_markers.add(i)
                 print(f"  📍 Using {len(path_points)} predefined path points")
                 if pen_up_markers:
                     print(f"  ✂️  Detected {len(pen_up_markers)} path breaks (pen lifts)")
+                if is_closed_markers:
+                    print(f"  🔄 Detected {len(is_closed_markers)} closed paths")
             else:
                 # Invalid format, fall through to image extraction
                 print(f"  ⚠️ Invalid path_config format (received {type(path_config).__name__}), falling back to image extraction")
@@ -367,6 +379,7 @@ def draw_path_follow(
     if not path_config:
         print(f"  🎨 Path follow mode: extracting path points from image...")
         pen_up_markers = set()  # No path breaks when extracting from image
+        is_closed_markers = set()  # No closed paths when extracting from image
         
         # Extract path points from the drawing
         path_points = extract_path_points(
@@ -393,6 +406,7 @@ def draw_path_follow(
     counter = 0
     drawn_points = set()  # Track which points we've already drawn
     prev_point = None  # Track previous point for line drawing
+    first_point_of_segment = None  # Track first point of current segment for is_closed
     
     # Reuse a single line mask buffer for efficiency (avoid repeated allocation)
     # Note: We use full image size rather than bounding boxes for simplicity and
@@ -406,9 +420,11 @@ def draw_path_follow(
         
         # Check if we should lift the pen before this point (path break)
         # This happens when prev_point is None (first point or after a previous pen lift)
-        # Note: We check if PREVIOUS index was a pen_up point, not current point
-        # This ensures we draw TO the pen_up point, then lift the pen AFTER it
         should_lift_pen = (prev_point is None)
+        
+        # If this is the start of a new segment, record the first point
+        if first_point_of_segment is None:
+            first_point_of_segment = (px, py)
         
         # Draw continuous line from previous point to current point (not dotted)
         # But only if pen was not lifted (no path break)
@@ -435,7 +451,7 @@ def draw_path_follow(
             # Check which pixels are part of the drawing (vectorized)
             is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
             
-            # ✅ FIX: Convert to int32 BEFORE using as indices
+            # Convert to int32 BEFORE using as indices
             content_y = valid_y[is_content].astype(np.int32)
             content_x = valid_x[is_content].astype(np.int32)
             
@@ -445,8 +461,10 @@ def draw_path_follow(
                 # Add to drawn_points set
                 for lx, ly in zip(content_x, content_y):
                     drawn_points.add((int(lx), int(ly)))
-        else:
-            # For the first point, draw a small circle around it (vectorized)
+        elif not should_lift_pen or idx == 0:
+            # For the first point OR if continuing after a non-pen-up point, 
+            # draw a small circle around it (vectorized)
+            # Skip drawing if this point immediately follows a pen_up
             y_range = np.arange(max(0, py - PATH_FOLLOW_DRAW_RADIUS), 
                                min(variables.resize_ht, py + PATH_FOLLOW_DRAW_RADIUS + 1))
             x_range = np.arange(max(0, px - PATH_FOLLOW_DRAW_RADIUS), 
@@ -458,7 +476,7 @@ def draw_path_follow(
             # Check which pixels are content
             is_content = variables.img_thresh[yy, xx] < PATH_FOLLOW_PIXEL_THRESHOLD
             
-            # ✅ FIX: Convert to int32 BEFORE using as indices
+            # Convert to int32 BEFORE using as indices
             content_y = yy[is_content].astype(np.int32)
             content_x = xx[is_content].astype(np.int32)
             
@@ -466,6 +484,30 @@ def draw_path_follow(
             if len(content_y) > 0:
                 variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
                 # Add to drawn_points set
+                for lx, ly in zip(content_x, content_y):
+                    drawn_points.add((int(lx), int(ly)))
+        
+        # Handle is_closed: draw closing line back to first point of segment
+        if idx in is_closed_markers and first_point_of_segment is not None:
+            first_px, first_py = first_point_of_segment
+            
+            # Draw closing line
+            line_mask.fill(0)
+            cv2.line(line_mask, (px, py), (first_px, first_py), 255, 
+                    thickness=PATH_FOLLOW_DRAW_RADIUS * 2, lineType=cv2.LINE_AA)
+            
+            # Apply the closing line to the drawing
+            line_pixels_y, line_pixels_x = np.where(line_mask > 0)
+            in_bounds = ((line_pixels_x >= 0) & (line_pixels_x < variables.resize_wd) & 
+                        (line_pixels_y >= 0) & (line_pixels_y < variables.resize_ht))
+            valid_y = line_pixels_y[in_bounds]
+            valid_x = line_pixels_x[in_bounds]
+            is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+            content_y = valid_y[is_content].astype(np.int32)
+            content_x = valid_x[is_content].astype(np.int32)
+            
+            if len(content_y) > 0:
+                variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
                 for lx, ly in zip(content_x, content_y):
                     drawn_points.add((int(lx), int(ly)))
         
@@ -501,12 +543,10 @@ def draw_path_follow(
                     variables.drawn_frame[content_mask] = blended
         
         # Update previous point for next iteration
-        # This must be done after drawing the path content (lines 414-501)
-        # but before hand positioning for this frame
-        # IMPORTANT: If current point has pen_up marker, reset prev_point to None
-        # This prevents drawing a line FROM this lifted point TO the next point
+        # IMPORTANT: Handle pen_up AFTER drawing current point and is_closed
         if idx in pen_up_markers:
             prev_point = None  # Lift pen - next point starts a new segment
+            first_point_of_segment = None  # Reset segment tracking
         else:
             prev_point = (px, py)  # Continue from this point
         
