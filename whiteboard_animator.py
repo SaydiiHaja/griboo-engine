@@ -5599,8 +5599,12 @@ def draw_path_follow(
     cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
 
     for idx, (px, py) in enumerate(path_points):
-        # Ignorer si déjà dessiné
+        # Ignorer si déjà dessiné, MAIS traiter quand même les pen_up markers pour ce point
         if (px, py) in drawn_points:
+            # Même si on skip le dessin, on doit traiter les marqueurs pen_up
+            # pour éviter de dessiner des lignes indésirables vers le prochain segment
+            if idx in pen_up_markers:
+                prev_point = None
             continue
 
         # Lever le crayon seulement si c'est le premier point
