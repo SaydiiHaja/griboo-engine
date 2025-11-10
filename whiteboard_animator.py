@@ -7723,11 +7723,14 @@ def draw_layered_whiteboard_animations(
                     reveal_mode = layer.get('reveal_mode', False)
                     reveal_radius = layer.get('reveal_radius', PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
                     
-                    # For shape layers with polygon type, automatically use path_follow animation
-                    # if mode is 'draw' or 'path_follow' and shape has points
+                    # For shape layers, automatically use path_follow animation for point-by-point drawing
+                    # if mode is 'draw' or 'path_follow'
                     if layer_type == 'shape' and layer_mode in ('draw', 'path_follow'):
                         shape_config = layer.get('shape_config', {})
-                        if shape_config.get('shape') == 'polygon' and 'points' in shape_config and path_config is None:
+                        shape_type = shape_config.get('shape', 'circle')
+                        
+                        # For polygon shapes with predefined points, use those points directly
+                        if shape_type == 'polygon' and 'points' in shape_config and path_config is None:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
                             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
@@ -7737,8 +7740,14 @@ def draw_layered_whiteboard_animations(
                             else:
                                 # Convert from 2D array format [[x, y], ...]
                                 path_config = [{'x': int(p[0]), 'y': int(p[1])} for p in polygon_points]
-                            layer_mode = 'path_follow'  # Switch to path_follow mode
                             print(f"    🔄 Utilisation automatique de path_follow pour polygon avec {len(path_config)} points")
+                        else:
+                            # For non-polygon shapes (circle, rectangle, triangle, line, etc.),
+                            # switch to path_follow mode and let draw_path_follow extract points from the rendered shape
+                            print(f"    🔄 Utilisation automatique de path_follow pour {shape_type} (extraction de points depuis le rendu)")
+                        
+                        # Switch to path_follow mode for point-by-point animation
+                        layer_mode = 'path_follow'
                     
                     # For image layers with path_config, automatically use path_follow animation
                     # if mode is 'draw' (similar to shape layers)
