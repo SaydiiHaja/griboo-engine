@@ -21,7 +21,6 @@
           "svg_reverse": false,
           "reveal_radius": 1,
           "apply_final_fill": true,
-          "scale_factor": 1,
           "final_fill_color": "#222222",
           "reveal_mode": true,
           "shape_config": {
