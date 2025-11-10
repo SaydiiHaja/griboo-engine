@@ -8,16 +8,14 @@
           "type": "shape",
           "z_index": 0,
           "mode": "follow_path",
-          "path_template": "templates/fin.json",
-          "scale_factor": 1,
-          "width": 120,
-          "height": 120,
-          "scale": 0.6241875898849901,s
+          "path_template": "templates/fint.json",
+          "width": 800,
+          "height": 800,
           "source_width": 800,
           "source_height": 450,
           "opacity": 1,
           "skip_rate": 6,
-          "svg_path": "doodle/fin.svg",
+          "svg_path": "docs/img/spinning-arrows-svgrepo-com.svg",
           "svg_sampling_rate": 8,
           "svg_reverse": false,
           "reveal_radius": 1,
@@ -27,8 +25,8 @@
           "shape_config": {
             "color": "#222222",
             "smooth_polygon": true,
-            "width": 120,
-            "height": 120
+            "width": 800,
+            "height": 800
           },
           "position": {
             "x": 457.6169627094141,
