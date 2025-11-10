@@ -8,6 +8,8 @@ import re
 import uuid
 import sys
 import os
+import tempfile
+import requests
 
 # Add parent directory to path to import polygon_connectivity
 parent_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,6 +54,61 @@ except ImportError:
         return points + [points[0].copy()]
 
 SUBPATH_DISTANCE_THRESHOLD = 0.01
+
+
+def download_url_to_temp(url):
+    """
+    Télécharge une URL vers un fichier temporaire.
+    
+    Args:
+        url: L'URL à télécharger
+        
+    Returns:
+        str: Chemin vers le fichier temporaire téléchargé
+        
+    Raises:
+        Exception: Si le téléchargement échoue
+    """
+    try:
+        print(f"  📥 Téléchargement depuis URL...")
+        response = requests.get(url, timeout=30)
+        response.raise_for_status()
+        
+        # Extraire l'extension depuis l'URL (ignorer les query params)
+        parsed_url = urlparse(url)
+        path_component = unquote(parsed_url.path)
+        ext = Path(path_component).suffix
+        
+        # Créer un fichier temporaire avec la bonne extension
+        temp_file = tempfile.NamedTemporaryFile(mode='wb', suffix=ext, delete=False)
+        temp_file.write(response.content)
+        temp_file.close()
+        
+        print(f"  ✅ Téléchargé vers: {temp_file.name}")
+        return temp_file.name
+    except requests.RequestException as e:
+        raise Exception(f"Échec du téléchargement de l'URL: {e}")
+
+
+def is_url(path):
+    """Vérifie si un chemin est une URL."""
+    return isinstance(path, str) and (path.startswith('http://') or path.startswith('https://'))
+
+
+def handle_file_or_url(file_path):
+    """
+    Gère à la fois les fichiers locaux et les URLs.
+    
+    Args:
+        file_path: Chemin vers un fichier local ou une URL
+        
+    Returns:
+        tuple: (chemin_fichier_local, est_temporaire)
+    """
+    if is_url(file_path):
+        temp_path = download_url_to_temp(file_path)
+        return temp_path, True
+    return file_path, False
 
 
 def has_closepath_command(path_data):
@@ -337,74 +394,80 @@ def simplify_points_rdp(points, epsilon=2.0):
 
 def extract_svg_colors(svg_path):
     """Extrait les couleurs de remplissage et de contour d'un SVG."""
-    tree = ET.parse(svg_path)
-    root = tree.getroot()
-    
-    colors = {'fill': None, 'stroke': None, 'has_fill_rule': False}
-    
-    root_fill = root.get('fill')
-    if root_fill and root_fill != 'none':
-        colors['fill'] = root_fill
-    
-    root_stroke = root.get('stroke')
-    if root_stroke and root_stroke != 'none':
-        colors['stroke'] = root_stroke
-    
-    paths = []
-    for ns in ['svg:path', 'path', './/path', './/{http://www.w3.org/2000/svg}path']:
-        try:
-            paths = root.findall(ns, {'svg': 'http://www.w3.org/2000/svg'})
-            if paths:
-                break
-        except:
-            continue
-    
-    if not paths:
-        paths = root.findall('.//path')
-    
-    if not paths:
-        for elem in root.iter():
-            if elem.tag.endswith('path'):
-                paths.append(elem)
-    
-    if paths:
-        path_elem = paths[0]
+    local_path, is_temp = handle_file_or_url(svg_path)
+    try:
+        tree = ET.parse(local_path)
+        root = tree.getroot()
         
-        fill = path_elem.get('fill')
-        if fill and fill != 'none':
-            colors['fill'] = fill
+        colors = {'fill': None, 'stroke': None, 'has_fill_rule': False}
         
-        stroke = path_elem.get('stroke')
-        if stroke and stroke != 'none':
-            colors['stroke'] = stroke
+        root_fill = root.get('fill')
+        if root_fill and root_fill != 'none':
+            colors['fill'] = root_fill
         
-        style = path_elem.get('style', '')
-        if style:
-            for prop in style.split(';'):
-                if ':' in prop:
-                    key, value = prop.split(':', 1)
-                    key = key.strip()
-                    value = value.strip()
-                    if key == 'fill' and value != 'none':
-                        colors['fill'] = value
-                    elif key == 'stroke' and value != 'none':
-                        colors['stroke'] = value
-                    elif key == 'fill-rule':
-                        colors['has_fill_rule'] = True
+        root_stroke = root.get('stroke')
+        if root_stroke and root_stroke != 'none':
+            colors['stroke'] = root_stroke
         
-        if colors['has_fill_rule'] and not colors['fill']:
-            colors['fill'] = '#000000'
+        paths = []
+        for ns in ['svg:path', 'path', './/path', './/{http://www.w3.org/2000/svg}path']:
+            try:
+                paths = root.findall(ns, {'svg': 'http://www.w3.org/2000/svg'})
+                if paths:
+                    break
+            except:
+                continue
         
-        if not colors['stroke'] and not colors['fill']:
-            colors['stroke'] = '#000000'
-    
-    return colors if (colors['fill'] or colors['stroke']) else None
+        if not paths:
+            paths = root.findall('.//path')
+        
+        if not paths:
+            for elem in root.iter():
+                if elem.tag.endswith('path'):
+                    paths.append(elem)
+        
+        if paths:
+            path_elem = paths[0]
+            
+            fill = path_elem.get('fill')
+            if fill and fill != 'none':
+                colors['fill'] = fill
+            
+            stroke = path_elem.get('stroke')
+            if stroke and stroke != 'none':
+                colors['stroke'] = stroke
+            
+            style = path_elem.get('style', '')
+            if style:
+                for prop in style.split(';'):
+                    if ':' in prop:
+                        key, value = prop.split(':', 1)
+                        key = key.strip()
+                        value = value.strip()
+                        if key == 'fill' and value != 'none':
+                            colors['fill'] = value
+                        elif key == 'stroke' and value != 'none':
+                            colors['stroke'] = value
+                        elif key == 'fill-rule':
+                            colors['has_fill_rule'] = True
+            
+            if colors['has_fill_rule'] and not colors['fill']:
+                colors['fill'] = '#000000'
+            
+            if not colors['stroke'] and not colors['fill']:
+                colors['stroke'] = '#000000'
+        
+        return colors if (colors['fill'] or colors['stroke']) else None
+    finally:
+        if is_temp and os.path.exists(local_path):
+            os.unlink(local_path)
 
 
 def extract_svg_viewbox(svg_path):
     """Extrait le viewBox et les dimensions du SVG original."""
+    local_path, is_temp = handle_file_or_url(svg_path)
     try:
-        tree = ET.parse(svg_path)
+        tree = ET.parse(local_path)
         root = tree.getroot()
         
         viewbox_str = root.get('viewBox')
@@ -424,18 +487,26 @@ def extract_svg_viewbox(svg_path):
         }
     except Exception:
         return None
+    finally:
+        if is_temp and os.path.exists(local_path):
+            os.unlink(local_path)
 
 
 def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
     """Extrait les points d'un SVG avec détection de la commande Z et gestion améliorée."""
+    local_path, is_temp = handle_file_or_url(svg_path)
     try:
         from svgpathtools import svg2paths, parse_path, Path as SVGPath
-        tree = ET.parse(svg_path)
+        tree = ET.parse(local_path)
         root = tree.getroot()
     except ImportError:
+        if is_temp and os.path.exists(local_path):
+            os.unlink(local_path)
         print("⚠️  svgpathtools non disponible")
         return []
     except FileNotFoundError:
+        if is_temp and os.path.exists(local_path):
+            os.unlink(local_path)
         print(f"❌ Fichier SVG introuvable: {svg_path}")
         return []
     
@@ -599,48 +670,57 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
         # Ne pas copier is_closed_segment (c'était temporaire)
         final_points.append(rp)
     
+    # Nettoyer le fichier temporaire si nécessaire
+    if is_temp and os.path.exists(local_path):
+        os.unlink(local_path)
+    
     # Retourner les points ET les infos de fermeture
     return final_points, all_closure_info
 
 
 def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
     """Extrait les points d'une image PNG/JPG avec simplification."""
-    img = cv2.imread(image_path, cv2.IMREAD_UNCHANGED)
-    
-    if img is None:
-        raise ValueError(f"Impossible de charger: {image_path}")
-    
-    if len(img.shape) == 3:
-        if img.shape[2] == 4:
-            gray = 255 - img[:, :, 3]
+    local_path, is_temp = handle_file_or_url(image_path)
+    try:
+        img = cv2.imread(local_path, cv2.IMREAD_UNCHANGED)
+        
+        if img is None:
+            raise ValueError(f"Impossible de charger: {image_path}")
+        
+        if len(img.shape) == 3:
+            if img.shape[2] == 4:
+                gray = 255 - img[:, :, 3]
+            else:
+                gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
         else:
-            gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
-    else:
-        gray = img
-    
-    blurred = cv2.GaussianBlur(gray, (5, 5), 0)
-    binary = cv2.Canny(blurred, 50, 150)
-    
-    contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-    
-    if len(contours) == 0:
-        raise ValueError("Aucun contour trouvé")
-    
-    largest_contour = max(contours, key=cv2.contourArea)
-    
-    all_points = []
-    for i, point in enumerate(largest_contour):
-        if i % sampling_rate == 0:
-            x, y = point[0]
-            all_points.append({"x": int(x), "y": int(y)})
-    
-    if simplify_epsilon > 0 and len(all_points) > 20:
-        all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
-    
-    if reverse:
-        all_points = all_points[::-1]
-    
-    return all_points, None
+            gray = img
+        
+        blurred = cv2.GaussianBlur(gray, (5, 5), 0)
+        binary = cv2.Canny(blurred, 50, 150)
+        
+        contours, _ = cv2.findContours(binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+        
+        if len(contours) == 0:
+            raise ValueError("Aucun contour trouvé")
+        
+        largest_contour = max(contours, key=cv2.contourArea)
+        
+        all_points = []
+        for i, point in enumerate(largest_contour):
+            if i % sampling_rate == 0:
+                x, y = point[0]
+                all_points.append({"x": int(x), "y": int(y)})
+        
+        if simplify_epsilon > 0 and len(all_points) > 20:
+            all_points = simplify_points_rdp(all_points, epsilon=simplify_epsilon)
+        
+        if reverse:
+            all_points = all_points[::-1]
+        
+        return all_points, None
+    finally:
+        if is_temp and os.path.exists(local_path):
+            os.unlink(local_path)
 
 
 def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=True):
