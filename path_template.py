@@ -928,8 +928,13 @@ if __name__ == "__main__":
 CRÉER UN TEMPLATE (une seule fois):
   python path_template.py create <svg_path> <output> <width> <height>
   
-  Exemple:
+  <svg_path> peut être:
+    - Un chemin de fichier local: fin.svg
+    - Une URL (doit être entre guillemets): "http://example.com/shape.svg"
+  
+  Exemples:
     python path_template.py create fin.svg fin_template.json 640 640
+    python path_template.py create "http://localhost:9000/shapes/fin.svg?token=xyz" fin_template.json 640 640
 
 OBTENIR JUSTE LE PATH_CONFIG:
   python path_template.py get <template> <width> <height> [options]
