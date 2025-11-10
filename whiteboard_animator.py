@@ -250,6 +250,211 @@ def load_font_config(config_path=None):
         _FONT_CONFIG_PATH = config_path
         return _FONT_CONFIG_CACHE
 
+def scan_system_fonts():
+    """Scan system for available fonts and their paths.
+    
+    Returns:
+        Dictionary mapping font family names to their file paths
+    """
+    import platform
+    import glob
+    
+    font_paths = {}
+    system = platform.system()
+    
+    # Common font directories for different OS
+    if system == "Windows":
+        search_dirs = [
+            "C:\\Windows\\Fonts",
+            os.path.expanduser("~\\AppData\\Local\\Microsoft\\Windows\\Fonts")
+        ]
+    elif system == "Darwin":  # macOS
+        search_dirs = [
+            "/Library/Fonts",
+            "/System/Library/Fonts",
+            os.path.expanduser("~/Library/Fonts")
+        ]
+    else:  # Linux and others
+        search_dirs = [
+            "/usr/share/fonts",
+            "/usr/local/share/fonts",
+            os.path.expanduser("~/.fonts"),
+            os.path.expanduser("~/.local/share/fonts")
+        ]
+    
+    # Find all .ttf and .otf files
+    for search_dir in search_dirs:
+        if not os.path.exists(search_dir):
+            continue
+        
+        for ext in ['ttf', 'TTF', 'otf', 'OTF']:
+            pattern = os.path.join(search_dir, f'**/*.{ext}')
+            for font_file in glob.glob(pattern, recursive=True):
+                try:
+                    # Try to extract font family name from the file
+                    font = TTFont(font_file)
+                    name_table = font['name']
+                    
+                    # Get font family name (ID 1)
+                    family_name = None
+                    for record in name_table.names:
+                        if record.nameID == 1:  # Font Family name
+                            if record.platformID == 3:  # Windows
+                                family_name = record.toUnicode()
+                                break
+                            elif record.platformID == 1:  # Mac
+                                family_name = record.toUnicode()
+                    
+                    if family_name:
+                        # Determine style from file name or font metadata
+                        file_lower = os.path.basename(font_file).lower()
+                        if 'bold' in file_lower and 'italic' in file_lower:
+                            style = 'bold_italic'
+                        elif 'bold' in file_lower:
+                            style = 'bold'
+                        elif 'italic' in file_lower or 'oblique' in file_lower:
+                            style = 'italic'
+                        else:
+                            style = 'normal'
+                        
+                        if family_name not in font_paths:
+                            font_paths[family_name] = {}
+                        
+                        # Only add if this style doesn't exist or if path is shorter (prefer main fonts directory)
+                        if style not in font_paths[family_name] or len(font_file) < len(font_paths[family_name][style]):
+                            font_paths[family_name][style] = font_file
+                    
+                    font.close()
+                except Exception as e:
+                    # Skip fonts that can't be read
+                    continue
+    
+    return font_paths
+
+def generate_font_config(output_path=None, include_system_fonts=True):
+    """Generate font configuration file with available fonts.
+    
+    Args:
+        output_path: Path to save fonts.json. If None, uses default location.
+        include_system_fonts: If True, includes system fonts. If False, only custom fonts.
+    
+    Returns:
+        Number of fonts found and added to configuration
+    """
+    if output_path is None:
+        output_path = os.path.join(base_path, 'fonts.json')
+    
+    # Load existing config if it exists
+    existing_config = {}
+    if os.path.exists(output_path):
+        try:
+            with open(output_path, 'r', encoding='utf-8') as f:
+                existing_config = json.load(f)
+        except Exception as e:
+            print(f"  ⚠️ Warning: Could not load existing config: {e}")
+    
+    fonts_dict = existing_config.get('fonts', {})
+    initial_count = len(fonts_dict)
+    
+    if include_system_fonts:
+        print("  🔍 Scanning system for fonts...")
+        system_fonts = scan_system_fonts()
+        
+        for font_name, styles in system_fonts.items():
+            if font_name not in fonts_dict:
+                fonts_dict[font_name] = styles
+                print(f"  ✅ Added: {font_name} ({', '.join(styles.keys())})")
+    
+    # Add fonts from local fonts directory
+    local_fonts_dir = os.path.join(base_path, 'fonts')
+    if os.path.exists(local_fonts_dir):
+        print(f"  🔍 Scanning local fonts directory: {local_fonts_dir}")
+        for root, dirs, files in os.walk(local_fonts_dir):
+            for file in files:
+                if file.endswith(('.ttf', '.TTF', '.otf', '.OTF')):
+                    font_path = os.path.join(root, file)
+                    rel_path = os.path.relpath(font_path, base_path)
+                    
+                    try:
+                        font = TTFont(font_path)
+                        name_table = font['name']
+                        
+                        family_name = None
+                        for record in name_table.names:
+                            if record.nameID == 1:
+                                if record.platformID == 3:
+                                    family_name = record.toUnicode()
+                                    break
+                                elif record.platformID == 1:
+                                    family_name = record.toUnicode()
+                        
+                        if family_name:
+                            file_lower = file.lower()
+                            if 'bold' in file_lower and 'italic' in file_lower:
+                                style = 'bold_italic'
+                            elif 'bold' in file_lower:
+                                style = 'bold'
+                            elif 'italic' in file_lower or 'oblique' in file_lower:
+                                style = 'italic'
+                            else:
+                                style = 'normal'
+                            
+                            if family_name not in fonts_dict:
+                                fonts_dict[family_name] = {}
+                            
+                            fonts_dict[family_name][style] = rel_path
+                            print(f"  ✅ Added local: {family_name} ({style})")
+                        
+                        font.close()
+                    except Exception as e:
+                        print(f"  ⚠️ Could not process {file}: {e}")
+    
+    # Save configuration
+    config = {'fonts': fonts_dict}
+    try:
+        with open(output_path, 'w', encoding='utf-8') as f:
+            json.dump(config, f, indent=2, ensure_ascii=False)
+        
+        new_count = len(fonts_dict)
+        added = new_count - initial_count
+        print(f"\n  ✅ Font configuration saved to: {output_path}")
+        print(f"  📊 Total fonts: {new_count} ({added} new)")
+        return new_count
+    except Exception as e:
+        print(f"  ❌ Error saving font configuration: {e}")
+        return 0
+
+def list_available_fonts():
+    """List all available fonts from configuration and system.
+    
+    Returns:
+        Dictionary of available fonts
+    """
+    # Load from config
+    font_config = load_font_config()
+    
+    # Also scan system fonts
+    system_fonts = scan_system_fonts()
+    
+    # Merge
+    all_fonts = {**system_fonts, **font_config}
+    
+    print("\n📝 Available Fonts:")
+    print("=" * 60)
+    
+    for font_name in sorted(all_fonts.keys()):
+        styles = all_fonts[font_name]
+        if isinstance(styles, dict):
+            style_list = ', '.join(styles.keys())
+            print(f"  {font_name:<40} [{style_list}]")
+        else:
+            print(f"  {font_name:<40} [from config]")
+    
+    print("=" * 60)
+    print(f"Total: {len(all_fonts)} fonts")
+    
+    return all_fonts
+
 # --- Classes et Fonctions ---
 
 def normalize_position(position, width, height):
@@ -10593,7 +10798,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.7, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.7, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None, from_scene=None, to_scene=None):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -10655,6 +10860,53 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     # If no image paths and no slides config, error
     if not image_paths and not has_slides_config:
         return {"status": False, "message": "Aucune image fournie"}
+    
+    # Apply scene selection filters if provided
+    scene_range_start = from_scene if from_scene is not None else 0
+    scene_range_end = to_scene if to_scene is not None else None
+    
+    # Filter slides/images based on scene selection
+    if has_slides_config and per_slide_config and 'slides' in per_slide_config:
+        # Filter slides based on scene range
+        all_slides = per_slide_config['slides']
+        
+        if scene_range_end is not None:
+            # Inclusive end range
+            filtered_slides = [s for i, s in enumerate(all_slides) if scene_range_start <= i <= scene_range_end]
+        else:
+            # From scene_range_start to end
+            filtered_slides = [s for i, s in enumerate(all_slides) if i >= scene_range_start]
+        
+        # Update slide indices to maintain correct sequence
+        for new_idx, slide in enumerate(filtered_slides):
+            slide['original_index'] = slide.get('index', new_idx + scene_range_start)
+            slide['index'] = new_idx
+        
+        per_slide_config['slides'] = filtered_slides
+        num_slides = len(filtered_slides)
+        
+        if from_scene is not None or to_scene is not None:
+            range_desc = f"[{scene_range_start}"
+            if scene_range_end is not None:
+                range_desc += f"-{scene_range_end}]"
+            else:
+                range_desc += f"-end]"
+            print(f"\n🎯 Mode Sélection de Scène: {range_desc}")
+            print(f"   Scènes sélectionnées: {num_slides} sur {len(all_slides)}")
+    elif not has_slides_config and image_paths:
+        # Filter image paths based on scene range
+        if scene_range_end is not None:
+            image_paths = image_paths[scene_range_start:scene_range_end + 1]
+        else:
+            image_paths = image_paths[scene_range_start:]
+        
+        if from_scene is not None or to_scene is not None:
+            range_desc = f"[{scene_range_start}"
+            if scene_range_end is not None:
+                range_desc += f"-{scene_range_end}]"
+            else:
+                range_desc += f"-end]"
+            print(f"\n🎯 Mode Sélection d'Image: {range_desc}")
     
     # Determine how many items to process
     if has_slides_config:
@@ -11489,6 +11741,36 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         action='store_true',
         help="Liste tous les fichiers SVG en cache et quitte."
     )
+    
+    # Scene selection arguments for preview mode
+    parser.add_argument(
+        '--from-scene',
+        type=int,
+        default=None,
+        metavar='N',
+        help="Démarrer la génération vidéo à partir de la scène N (0-indexed). Utile pour le mode preview multi-scène."
+    )
+    
+    parser.add_argument(
+        '--to-scene',
+        type=int,
+        default=None,
+        metavar='N',
+        help="Terminer la génération vidéo à la scène N (0-indexed, inclusive). Combiné avec --from-scene pour générer une plage de scènes."
+    )
+    
+    # Font configuration generation
+    parser.add_argument(
+        '--generate-font-config',
+        action='store_true',
+        help="Génère ou met à jour fonts.json avec les polices système disponibles et quitte."
+    )
+    
+    parser.add_argument(
+        '--list-fonts',
+        action='store_true',
+        help="Liste toutes les polices système disponibles et quitte."
+    )
 
     args = parser.parse_args()
     
@@ -11512,6 +11794,16 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             print_social_media_presets()
         else:
             print("❌ Export formats module not available.")
+        return
+    
+    # Handle font configuration commands
+    if args.generate_font_config:
+        print("🔧 Generating font configuration...")
+        generate_font_config()
+        return
+    
+    if args.list_fonts:
+        list_available_fonts()
         return
     
     # Handle social media preset
@@ -11874,7 +12166,9 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             music_fade_out=args.music_fade_out,
             enable_typewriter_sound=args.enable_typewriter_sound,
             enable_drawing_sound=args.enable_drawing_sound,
-            save_path_param=save_path
+            save_path_param=save_path,
+            from_scene=args.from_scene,
+            to_scene=args.to_scene
         )
         
         print("\n" + "="*60)
