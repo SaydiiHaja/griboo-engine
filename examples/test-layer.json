@@ -7,32 +7,31 @@
         {
           "type": "shape",
           "z_index": 0,
-          "mode": "follow_path",
-          "path_template": "templates/fin.json",
-          "scale_factor": 1,
-          "width": 120,
-          "height": 120,
-          "scale": 0.6241875898849901,s
+          "mode": "draw",
+          "width": 693.6746178290847,
+          "height": 693.6723072901575,
+          "scale": 1,
           "source_width": 800,
           "source_height": 450,
           "opacity": 1,
           "skip_rate": 6,
-          "svg_path": "doodle/fin.svg",
+          "svg_path": "docs/img/up-arrow-with-scribble-svgrepo-com.svg",
+          "path_template": "data/shape-templates/svg_shape_template_1762756708431.json",
           "svg_sampling_rate": 8,
           "svg_reverse": false,
           "reveal_radius": 1,
           "apply_final_fill": true,
+          "scale_factor": 1,
           "final_fill_color": "#222222",
           "reveal_mode": true,
           "shape_config": {
             "color": "#222222",
-            "smooth_polygon": true,
-            "width": 120,
-            "height": 120
+            "width": 693.6746178290847,
+            "height": 693.6723072901575
           },
           "position": {
-            "x": 457.6169627094141,
-            "y": 98.55649373470112
+            "x": 286.84343126341605,
+            "y": 107.8441844624353
           }
         }
       ]

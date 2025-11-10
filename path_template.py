@@ -411,12 +411,8 @@ class PathConfigTemplate:
         
         # Ajouter le dossier du script d'extraction au path
         script_dir = Path(__file__).parent
-        docs_dir = script_dir / 'docs'
-        
-        # Add both script dir and docs dir to path
-        for dir_path in [str(script_dir), str(docs_dir)]:
-            if dir_path not in sys.path:
-                sys.path.insert(0, dir_path)
+        if str(script_dir) not in sys.path:
+            sys.path.insert(0, str(script_dir))
         
         try:
             from path_extractor import extract_path_points, extract_svg_colors
@@ -511,49 +507,7 @@ class PathConfigTemplate:
         
         # Inverser l'ordre des points si demandé
         if reverse:
-            # When reversing, we need to handle segments properly to preserve pen_up and is_closed markers
-            # on the correct points (segment endpoints)
-            reversed_points = []
-            segment_start = 0
-            
-            for i, point in enumerate(points):
-                if point.get('pen_up', False):
-                    # Found end of a segment - extract and reverse this segment
-                    segment = points[segment_start:i+1]
-                    
-                    # Store the metadata from the last point
-                    last_point_metadata = {
-                        'pen_up': segment[-1].get('pen_up', False),
-                        'is_closed': segment[-1].get('is_closed', False),
-                        'path_id': segment[-1].get('path_id')
-                    }
-                    
-                    # Reverse the segment
-                    reversed_segment = segment[::-1]
-                    
-                    # Remove metadata from first point (was last before reversal)
-                    reversed_segment[0] = {k: v for k, v in reversed_segment[0].items() 
-                                          if k not in ['pen_up', 'is_closed']}
-                    if 'path_id' in last_point_metadata and last_point_metadata['path_id'] is not None:
-                        reversed_segment[0]['path_id'] = last_point_metadata['path_id']
-                    
-                    # Add metadata to the new last point
-                    if last_point_metadata['pen_up']:
-                        reversed_segment[-1]['pen_up'] = True
-                    if last_point_metadata['is_closed']:
-                        reversed_segment[-1]['is_closed'] = True
-                    if 'path_id' in last_point_metadata and last_point_metadata['path_id'] is not None:
-                        reversed_segment[-1]['path_id'] = last_point_metadata['path_id']
-                    
-                    reversed_points.extend(reversed_segment)
-                    segment_start = i + 1
-            
-            # Handle any remaining points (segment without pen_up at the end)
-            if segment_start < len(points):
-                remaining = points[segment_start:]
-                reversed_points.extend(remaining[::-1])
-            
-            points = reversed_points
+            points = points[::-1]
         
         # Si une position est spécifiée, recalculer les coordonnées
         if position is not None:
@@ -926,13 +880,8 @@ if __name__ == "__main__":
 CRÉER UN TEMPLATE (une seule fois):
   python path_template.py create <svg_path> <output> <width> <height>
   
-  <svg_path> peut être:
-    - Un chemin de fichier local: fin.svg
-    - Une URL (doit être entre guillemets): "http://example.com/shape.svg"
-  
-  Exemples:
+  Exemple:
     python path_template.py create fin.svg fin_template.json 640 640
-    python path_template.py create "http://localhost:9000/shapes/fin.svg?token=xyz" fin_template.json 640 640
 
 OBTENIR JUSTE LE PATH_CONFIG:
   python path_template.py get <template> <width> <height> [options]

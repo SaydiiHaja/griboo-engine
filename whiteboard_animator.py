@@ -7026,7 +7026,6 @@ def draw_layered_whiteboard_animations(
                                 'width': layer_width,
                                 'height': layer_height
                             }
-                            
                             # Add fill color if available
                             if colors and colors.get('fill'):
                                 shape_config['fill_color'] = existing_shape_config.get('fill_color', colors['fill'])
@@ -7166,6 +7165,7 @@ def draw_layered_whiteboard_animations(
                 render_config = shape_config.copy()
                 if shape_type == 'polygon' and 'path_config' in layer:
                     render_config['points'] = layer['path_config']
+                print(f"    🔷 Générateee : {shape_type}")
                 
                 layer_img_original = render_shape_to_image(
                     render_config,
