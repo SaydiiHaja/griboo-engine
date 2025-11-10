@@ -5689,11 +5689,17 @@ def draw_path_follow(
                     if p.get('pen_up', False):
                         # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
                         if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
-                            # Insérer un point de fermeture (retour au début du segment)
-                            closing_point = path_points[segment_start_idx]
-                            path_points.append(closing_point)
-                            # Le pen_up marker se déplace au nouveau point de fermeture
-                            pen_up_markers.add(len(path_points) - 1)
+                            # Vérifier si le segment est déjà fermé (dernier point = premier point)
+                            current_point = path_points[-1]
+                            first_point = path_points[segment_start_idx]
+                            if current_point != first_point:
+                                # Pas encore fermé, insérer un point de fermeture
+                                path_points.append(first_point)
+                                # Le pen_up marker se déplace au nouveau point de fermeture
+                                pen_up_markers.add(len(path_points) - 1)
+                            else:
+                                # Déjà fermé, juste marquer pen_up au point actuel
+                                pen_up_markers.add(len(path_points) - 1)
                         else:
                             # Pas de fermeture, juste lever le crayon au point actuel
                             pen_up_markers.add(len(path_points) - 1)
@@ -5713,11 +5719,17 @@ def draw_path_follow(
                     if p.get('pen_up', False):
                         # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
                         if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
-                            # Insérer un point de fermeture (retour au début du segment)
-                            closing_point = path_points[segment_start_idx]
-                            path_points.append(closing_point)
-                            # Le pen_up marker se déplace au nouveau point de fermeture
-                            pen_up_markers.add(len(path_points) - 1)
+                            # Vérifier si le segment est déjà fermé (dernier point = premier point)
+                            current_point = path_points[-1]
+                            first_point = path_points[segment_start_idx]
+                            if current_point != first_point:
+                                # Pas encore fermé, insérer un point de fermeture
+                                path_points.append(first_point)
+                                # Le pen_up marker se déplace au nouveau point de fermeture
+                                pen_up_markers.add(len(path_points) - 1)
+                            else:
+                                # Déjà fermé, juste marquer pen_up au point actuel
+                                pen_up_markers.add(len(path_points) - 1)
                         else:
                             # Pas de fermeture, juste lever le crayon au point actuel
                             pen_up_markers.add(len(path_points) - 1)
