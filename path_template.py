@@ -482,9 +482,9 @@ class PathConfigTemplate:
         Fonction simple et directe pour obtenir juste les points.
         
         Args:
-            width: Largeur cible du canvas
-            height: Hauteur cible du canvas
-            scale_factor: Facteur de scale optionnel (ex: 0.5 = 50% du canvas)
+            width: Largeur cible
+            height: Hauteur cible
+            scale_factor: Facteur de scale optionnel (ex: 0.5 = 50%)
             maintain_aspect: Garder le ratio d'aspect
             center: Centrer le path (ignoré si position est fournie)
             position: Position (x, y) optionnelle pour placer le path
@@ -494,17 +494,17 @@ class PathConfigTemplate:
             List[Dict]: Liste des points [{x, y, pen_up?, path_id?, is_closed?}, ...]
             
         Exemples:
-            # Points centrés automatiquement, rempli canvas 800x450
+            # Points centrés automatiquement
             points = template.get_path_config(800, 450)
-            
-            # Points à 50% de la taille du canvas 800x450
-            points = template.get_path_config(800, 450, scale_factor=0.5)
             
             # Points à une position spécifique
             points = template.get_path_config(800, 450, position=(100, 50))
             
             # Points inversés (animation en sens inverse)
             points = template.get_path_config(800, 450, reverse=True)
+            
+            # Points à 50% avec position personnalisée et inversés
+            points = template.get_path_config(640, 640, scale_factor=0.5, position=(200, 100), reverse=True)
         """
         scaled = self.scale_to(width, height, maintain_aspect, center, scale_factor)
         points = scaled['path_config']
@@ -579,28 +579,22 @@ class PathConfigTemplate:
         Scale le path_config vers une nouvelle taille.
         
         Args:
-            width: Nouvelle largeur cible du canvas
-            height: Nouvelle hauteur cible du canvas
+            width: Nouvelle largeur cible
+            height: Nouvelle hauteur cible
             maintain_aspect: Garder le ratio d'aspect
             center: Centrer le path dans les nouvelles dimensions
-            scale_factor: Facteur de scale manuel (ex: 0.5 = 50% de la taille du canvas)
-                         Si fourni, scale à partir des dimensions du canvas (width, height)
+            scale_factor: Facteur de scale manuel (ex: 0.5 = 50% de la taille)
             
         Returns:
             Dict contenant le path_config scalé et les infos de transformation
         """
-        # Calculer les ratios de scale de base (canvas vs base)
-        base_scale_x = width / self.base_width
-        base_scale_y = height / self.base_height
-        
-        # Appliquer le facteur de scale si fourni
+        # Calculer les ratios de scale
         if scale_factor is not None:
-            # scale_factor s'applique PAR RAPPORT au canvas, pas à base
-            scale_x = base_scale_x * scale_factor
-            scale_y = base_scale_y * scale_factor
+            # Utiliser le facteur de scale manuel
+            scale_x = scale_y = scale_factor
         else:
-            scale_x = base_scale_x
-            scale_y = base_scale_y
+            scale_x = width / self.base_width
+            scale_y = height / self.base_height
         
         if maintain_aspect and scale_factor is None:
             # Utiliser le plus petit ratio pour garder tout visible
@@ -791,9 +785,9 @@ def get_path_config_from_template(template_path: str, width: float, height: floa
     
     Args:
         template_path: Chemin vers le template JSON
-        width: Largeur cible du canvas
-        height: Hauteur cible du canvas
-        scale_factor: Facteur de scale optionnel (ex: 0.5 = 50% du canvas)
+        width: Largeur cible
+        height: Hauteur cible
+        scale_factor: Facteur de scale optionnel (ex: 0.5 = 50%)
         maintain_aspect: Garder le ratio d'aspect
         center: Centrer le path (ignoré si position fournie)
         position: Tuple (x, y) pour positionner le path
@@ -803,17 +797,18 @@ def get_path_config_from_template(template_path: str, width: float, height: floa
         Liste des points du path_config
         
     Exemples:
-        # Centré automatiquement, remplit le canvas
+        # Centré automatiquement
         points = get_path_config_from_template('fin_template.json', 800, 450)
-        
-        # À 50% de la taille du canvas
-        points = get_path_config_from_template('fin_template.json', 800, 450, scale_factor=0.5)
         
         # À une position spécifique
         points = get_path_config_from_template('fin_template.json', 800, 450, position=(100, 50))
         
         # Animation inversée
         points = get_path_config_from_template('fin_template.json', 800, 450, reverse=True)
+        
+        # 50% de la taille, inversé, à une position donnée
+        points = get_path_config_from_template('fin_template.json', 640, 640, 
+                                               scale_factor=0.5, position=(200, 100), reverse=True)
     """
     template = PathConfigTemplate.load(template_path)
     return template.get_path_config(width, height, scale_factor, maintain_aspect, center, position, reverse)
@@ -831,8 +826,11 @@ def scale_template(template_path: str, width: float, height: float,
         # Scale pour remplir 800x450
         scaled = scale_template('fin_template.json', 800, 450)
         
-        # Scale à 50% du canvas 800x450
-        scaled = scale_template('fin_template.json', 800, 450, scale_factor=0.5)
+        # Scale à 50% de la taille du template (320x320 si base=640x640)
+        scaled = scale_template('fin_template.json', 640, 640, scale_factor=0.5)
+        
+        # Scale à 75% dans un canvas 800x450
+        scaled = scale_template('fin_template.json', 800, 450, scale_factor=0.75)
     """
     template = PathConfigTemplate.load(template_path)
     scaled_config = template.scale_to(width, height, maintain_aspect, center, scale_factor)
@@ -865,7 +863,7 @@ def transform_template(template_path: str, transformation: str,
         flipped = transform_template('fin_template.json', 'flip_x', 
                                      width=800, height=450, position=(100, 50))
         
-        # Déformation en vague + scale à 50%
+        # Déformation en vague + scale
         waved = transform_template('fin_template.json', 'wave', 
                                    amplitude=20, frequency=0.02,
                                    width=640, height=640, scale_factor=0.5)
@@ -940,17 +938,17 @@ OBTENIR JUSTE LE PATH_CONFIG:
   python path_template.py get <template> <width> <height> [options]
   
   Exemples:
-    # Centré automatiquement, remplit le canvas
+    # Centré automatiquement
     python path_template.py get fin_template.json 800 450
-    
-    # À 50% de la taille du canvas
-    python path_template.py get fin_template.json 800 450 --factor 0.5
     
     # À une position spécifique (x=100, y=50)
     python path_template.py get fin_template.json 800 450 --position 100 50
     
     # Animation inversée (dessine dans l'autre sens)
     python path_template.py get fin_template.json 800 450 --reverse
+    
+    # 50% de la taille, inversé, à une position donnée
+    python path_template.py get fin_template.json 640 640 --factor 0.5 --position 200 100 --reverse
 
 SCALE UN TEMPLATE:
   python path_template.py scale <template> <width> <height> [output] [options]
@@ -959,8 +957,8 @@ SCALE UN TEMPLATE:
     # Scale pour remplir 800x450
     python path_template.py scale fin_template.json 800 450 fin_scaled.json
     
-    # Scale à 50% du canvas
-    python path_template.py scale fin_template.json 800 450 --factor 0.5
+    # Scale à 50% de la taille du template
+    python path_template.py scale fin_template.json 640 640 --factor 0.5
 
 APPLIQUER UNE TRANSFORMATION:
   python path_template.py transform <template> <transformation> [output] [options]
@@ -977,7 +975,7 @@ APPLIQUER UNE TRANSFORMATION:
   
   Options combinables:
     --width <w> --height <h>  Scale après transformation
-    --factor <n>              Facteur de scale (% du canvas)
+    --factor <n>              Facteur de scale après transformation
     --position <x> <y>        Position après transformation
     --reverse                 Inverser l'ordre des points
   
@@ -988,8 +986,14 @@ APPLIQUER UNE TRANSFORMATION:
     # Flip horizontal + positionnement
     python path_template.py transform fin_template.json flip_x --width 800 --height 450 --position 100 50
     
-    # Rotation + scale à 50% du canvas + position
+    # Rotation + scale à 50% + position
     python path_template.py transform fin_template.json rotate --angle 90 --width 640 --height 640 --factor 0.5 --position 200 100
+    
+    # Déformation en vague + scale + reverse
+    python path_template.py transform fin_template.json wave --amplitude 20 --frequency 0.02 --width 800 --height 450 --reverse
+    
+    # Skew + position spécifique
+    python path_template.py transform fin_template.json skew --skew_x 15 --position 300 200
 
 GÉNÉRER UNE LAYER CONFIG COMPLÈTE:
   python path_template.py layer <template> <width> <height> [output]
@@ -1000,7 +1004,7 @@ GÉNÉRER UNE LAYER CONFIG COMPLÈTE:
 Options globales:
   --sampling N          Distance entre points (défaut: 10)
   --simplify N          Facteur de simplification (défaut: 2.0)
-  --factor N            Facteur de scale (ex: 0.5 = 50% du canvas)
+  --factor N            Facteur de scale (ex: 0.5 = 50%, 1.5 = 150%)
   --position X Y        Position du path (coin supérieur gauche)
   --reverse             Inverser l'ordre des points
   --no-aspect          Ne pas maintenir le ratio d'aspect

@@ -39,8 +39,7 @@ import math
 # Constants for pen_up marker rendering
 PEN_UP_MARKER_SIZE_RATIO = 1.5  # Ratio of marker size to stroke width
 
-from scipy.ndimage import gaussian_filter1d 
-from scipy.interpolate import make_interp_spline
+
 def scale_shape_config(shape_config, scale_x, scale_y):
     """Scale shape configuration properties for resolution adaptation.
     
@@ -215,7 +214,6 @@ def render_shape_to_image(shape_config, target_width, target_height):
                     return [int(p[0] * scale_factor), int(p[1] * scale_factor)]
             
             # Enhanced polygon drawing with smooth curves
-            # Enhanced polygon drawing with smooth curves
             def draw_smooth_polygon(pts_list, close_path):
                 if len(pts_list) < 2:
                     return
@@ -223,124 +221,34 @@ def render_shape_to_image(shape_config, target_width, target_height):
                 # Convert to numpy array
                 pts_array = np.array(pts_list, dtype=np.float32)
                 
-                # --- LOGIQUE D'INTERPOLATION PARAMÉTRIQUE (R3) ---
+                # Smooth the path using Gaussian kernel for natural curves
                 smoothing_enabled = shape_config.get('smooth_polygon', True)
-                if smoothing_enabled and len(pts_array) >= 3:
-                    try:
-                        # 1. Préparer les données
-                        # Chaque ligne de pts_array est un point [x, y]
-                        
-                        # 2. Créer un paramètre de temps 't' pour l'interpolation
-                        t = np.arange(len(pts_array))
-                        
-                        # 3. Définir les conditions aux limites (Boundary Condition)
-                        bc = 'not-a-knot' # Par défaut pour les chemins ouverts
-                        
-                        if close_path:
-                            # 'periodic' est la clé pour une fermeture super lisse
-                            bc = 'periodic'
-                            
-                            # Pour une spline périodique, nous ajoutons le premier point
-                            # à la fin SEULEMENT si bc_type='periodic' n'est pas utilisé directement
-                            # Cependant, make_interp_spline gère cela pour nous en interne,
-                            # donc nous allons simplement passer les points initiaux et le type 'periodic'.
-                            
-                        # 4. Créer la spline B-spline cubique (k=3 par défaut)
-                        # axis=0 (par défaut) signifie qu'elle interpole le long de l'axe des points (le temps t)
-                        # y est maintenant la forme (N_points, 2)
-                        spl = make_interp_spline(t, pts_array, k=3, bc_type=bc)
-                        
-                        # 5. Générer de nombreux nouveaux points sur la courbe lisse
-                        N_POINTS = max(100, 50 * len(t)) # Générer au moins 100 points ou 50x les points initiaux
-                        t_new = np.linspace(t.min(), t.max(), N_POINTS)
-                        
-                        # 6. Calculer les nouvelles coordonnées lissées
-                        # spl(t_new) retourne un tableau (N_POINTS, 2)
-                        pts_array_smooth = spl(t_new)
-                        
-                        # Remplacer le tableau de points d'origine
-                        pts_array = pts_array_smooth
-                        
-                    except Exception as e:
-                        print(f"Spline interpolation failed: {e}. Falling back to original points.")
-                        # Si l'interpolation échoue (par ex., scipy non importé ou < 3 points), on continue
-                        pass
-                # --- FIN DE LA NOUVELLE LOGIQUE ---
+                if smoothing_enabled and len(pts_array) > 4:
+                    # Apply stronger smoothing to eliminate sharp connection points
+                    # Increased sigma from 0.8 to 1.5 for smoother curves
+                    kernel_size = min(5, len(pts_array) // 3)
+                    if kernel_size >= 3 and kernel_size % 2 == 1:
+                        from scipy.ndimage import gaussian_filter1d
+                        try:
+                            # Smooth x and y coordinates separately with higher sigma for smoother junctions
+                            # Use 'wrap' mode for closed paths to smooth junction point, 'nearest' for open paths
+                            mode = 'wrap' if close_path else 'nearest'
+                            pts_array[:, 0] = gaussian_filter1d(pts_array[:, 0], sigma=2, mode=mode)
+                            pts_array[:, 1] = gaussian_filter1d(pts_array[:, 1], sigma=2, mode=mode)
+                        except:
+                            pass  # Fallback to original points if scipy not available
                 
                 # Convert back to integer coordinates
-                # La nouvelle array 'pts_array' contient maintenant tous les points de la spline
-                pts = pts_array.astype(np.int32).reshape((-1, 1, 2))
-                
-                # Dessin du remplissage et de la ligne (la plus longue liste de points garantit la douceur)
-                if fill_color:
-                    cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
-                
-                # close_path est toujours True/False pour cv2.polylines (dessine la ligne entre le premier et le dernier point)
-                # Note : Avec 'periodic', le dernier point généré est très proche du premier, 
-                # donc close_path=True avec polylines garantit la fermeture complète.
-                cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
-                if len(pts_list) < 2:
-                    return
-                
-                # Convert to numpy array
-                pts_array = np.array(pts_list, dtype=np.float32)
-                
-                # --- NOUVELLE LOGIQUE D'INTERPOLATION PAR SPLINE (R3) ---
-                smoothing_enabled = shape_config.get('smooth_polygon', True)
-                if smoothing_enabled and len(pts_array) >= 3:
-                    try:
-                        # 1. Préparer les coordonnées (x et y)
-                        x = pts_array[:, 0]
-                        y = pts_array[:, 1]
-                        
-                        # 2. Créer un paramètre de temps 't' pour l'interpolation
-                        # Ceci est l'abscisse sur laquelle la spline est construite
-                        t = np.arange(len(x))
-                        
-                        # Si le chemin est fermé, ajuster les points pour une boucle parfaite
-                        if close_path:
-                            # Ajouter le premier point à la fin pour fermer la boucle de manière fluide
-                            x = np.append(x, x[0])
-                            y = np.append(y, y[0])
-                            t = np.arange(len(x))
-                        
-                        # 3. Créer les splines pour x et y séparément
-                        # k=3 pour une spline cubique (R3)
-                        spl_x = make_interp_spline(t, x, k=3)
-                        spl_y = make_interp_spline(t, y, k=3)
-                        
-                        # 4. Générer de nombreux nouveaux points (par exemple 100x le nombre initial)
-                        # Plus N_POINTS est grand, plus la courbe sera lisse
-                        N_POINTS = 50 * len(t)
-                        t_new = np.linspace(t.min(), t.max(), N_POINTS)
-                        
-                        # 5. Calculer les nouvelles coordonnées lissées
-                        x_smooth = spl_x(t_new)
-                        y_smooth = spl_y(t_new)
-                        
-                        # Remplacer le tableau de points d'origine par les points lissés
-                        pts_array = np.vstack((x_smooth, y_smooth)).T
-                        
-                    except Exception as e:
-                        # En cas d'erreur (ex: problème d'importation de scipy ou points dégénérés)
-                        print(f"Spline interpolation failed: {e}. Falling back to original points.")
-                        pass  
-                # --- FIN DE LA NOUVELLE LOGIQUE ---
-                
-                # Convert back to integer coordinates
-                # La nouvelle array 'pts_array' contient maintenant tous les points de la spline
                 pts = pts_array.astype(np.int32).reshape((-1, 1, 2))
                 
                 # Draw with enhanced anti-aliasing and LINE_AA for smooth rendering
                 if fill_color:
-                    # Note : Nous dessinons toujours le polygone FERMÉ si `close_path` est vrai, 
-                    # mais le remplissage utilise tous les points générés par la spline.
                     cv2.fillPoly(img, [pts], fill_color, cv2.LINE_AA)
                 
-                # Draw outline. Le paramètre 'close_path' pour polylines est toujours basé 
-                # sur l'intention originale, mais l'utilisation de splines rend la jointure 
-                # finale beaucoup plus douce si close_path est True.
+                # Draw outline with rounded joins (MITER_JOIN would be sharp, we want smooth)
+                # LINE_AA provides anti-aliasing for smoother visual appearance
                 cv2.polylines(img, [pts], close_path, color, stroke_width, cv2.LINE_AA)
+            
             # Handle both formats with pen_up support
             if isinstance(points[0], dict):
                 has_pen_up = any(p.get('pen_up', False) for p in points)
