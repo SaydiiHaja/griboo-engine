@@ -6791,22 +6791,28 @@ def draw_layered_whiteboard_animations(
                             center = layer.get('center', True)
                             reverse = layer.get('svg_reverse', False)  # Keep svg_reverse for consistency
                             
+                            # Calculate scaling factors for position AND size adaptation if source dimensions are specified
+                            # This ensures shapes render at correct size when target resolution differs from source
+                            source_width = layer.get('source_width', variables.resize_wd)
+                            source_height = layer.get('source_height', variables.resize_ht)
+                            
+                            # Validate source dimensions
+                            if source_width <= 0 or source_height <= 0:
+                                source_width = variables.resize_wd
+                                source_height = variables.resize_ht
+                            
+                            scale_x = variables.resize_wd / source_width
+                            scale_y = variables.resize_ht / source_height
+                            
+                            # Scale width and height from source resolution to target resolution
+                            layer_width = layer_width * scale_x
+                            layer_height = layer_height * scale_y
+                            print(f"    📏 Dimensions scalées: {layer_width:.1f}x{layer_height:.1f} (source: {layer.get('width', variables.resize_wd):.1f}x{layer.get('height', variables.resize_ht):.1f}, scale: {scale_x:.3f}, {scale_y:.3f})")
+                            
                             # Get position if specified
                             layer_position = layer.get('position', None)
                             template_position = None
                             if layer_position:
-                                # Calculate scaling factors for position adaptation if source dimensions are specified
-                                source_width = layer.get('source_width', variables.resize_wd)
-                                source_height = layer.get('source_height', variables.resize_ht)
-                                
-                                # Validate source dimensions
-                                if source_width <= 0 or source_height <= 0:
-                                    source_width = variables.resize_wd
-                                    source_height = variables.resize_ht
-                                
-                                scale_x = variables.resize_wd / source_width
-                                scale_y = variables.resize_ht / source_height
-                                
                                 # Scale the position coordinates from source resolution to target resolution
                                 template_position = (
                                     layer_position.get('x', 0) * scale_x,
@@ -6881,8 +6887,29 @@ def draw_layered_whiteboard_animations(
                             
                             # Scale SVG points to match layer width/height if specified
                             # This ensures the SVG shape renders at the correct size
-                            layer_width = layer.get('width', None)
-                            layer_height = layer.get('height', None)
+                            layer_width_raw = layer.get('width', None)
+                            layer_height_raw = layer.get('height', None)
+                            
+                            # Calculate scaling factors for size adaptation if source dimensions are specified
+                            # This ensures shapes render at correct size when target resolution differs from source
+                            source_width = layer.get('source_width', variables.resize_wd)
+                            source_height = layer.get('source_height', variables.resize_ht)
+                            
+                            # Validate source dimensions to prevent division by zero
+                            if source_width <= 0 or source_height <= 0:
+                                print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                                source_width = variables.resize_wd
+                                source_height = variables.resize_ht
+                            
+                            size_scale_x = variables.resize_wd / source_width
+                            size_scale_y = variables.resize_ht / source_height
+                            
+                            # Apply scaling to layer dimensions
+                            layer_width = layer_width_raw * size_scale_x if layer_width_raw is not None else None
+                            layer_height = layer_height_raw * size_scale_y if layer_height_raw is not None else None
+                            
+                            if layer_width_raw is not None and layer_height_raw is not None:
+                                print(f"    📏 Dimensions scalées: {layer_width:.1f}x{layer_height:.1f} (source: {layer_width_raw:.1f}x{layer_height_raw:.1f}, scale: {size_scale_x:.3f}, {size_scale_y:.3f})")
                             
                             if layer_width is not None and layer_height is not None and len(points) > 0:
                                 # Use cached dimensions if available for better performance
@@ -6926,29 +6953,15 @@ def draw_layered_whiteboard_animations(
                                                   'y': (p['y'] - svg_min_y) * svg_scale_y} 
                                                  for p in points]
                             
-                            # Calculate scaling factors for position adaptation if source dimensions are specified
-                            # This ensures coordinates from the editor (at source resolution) are scaled to target resolution
-                            source_width = layer.get('source_width', variables.resize_wd)
-                            source_height = layer.get('source_height', variables.resize_ht)
-                            
-                            # Validate source dimensions to prevent division by zero
-                            if source_width <= 0 or source_height <= 0:
-                                print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
-                                source_width = variables.resize_wd
-                                source_height = variables.resize_ht
-                            
-                            scale_x = variables.resize_wd / source_width
-                            scale_y = variables.resize_ht / source_height
-                            
                             # Apply position offset if specified in layer
                             # This allows positioning SVG shapes at specific coordinates on the canvas
                             # without modifying the original SVG file
                             layer_position = layer.get('position', None)
                             if layer_position:
                                 # Scale the position coordinates from source resolution to target resolution
-                                offset_x = layer_position.get('x', 0) * scale_x
-                                offset_y = layer_position.get('y', 0) * scale_y
-                                print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {scale_x:.3f}, {scale_y:.3f})")
+                                offset_x = layer_position.get('x', 0) * size_scale_x
+                                offset_y = layer_position.get('y', 0) * size_scale_y
+                                print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f} (source: {layer_position.get('x', 0)}, {layer_position.get('y', 0)}, scale: {size_scale_x:.3f}, {size_scale_y:.3f})")
                                 # Apply offset to all points (preserve pen_up markers and other attributes)
                                
                                 points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
@@ -7074,9 +7087,30 @@ def draw_layered_whiteboard_animations(
                         points = path_config_from_layer['points']
                     
                     if points:
+                        # Calculate scaling factors for size adaptation if source dimensions are specified
+                        # This ensures shapes render at correct size when target resolution differs from source
+                        source_width = layer.get('source_width', variables.resize_wd)
+                        source_height = layer.get('source_height', variables.resize_ht)
+                        
+                        # Validate source dimensions
+                        if source_width <= 0 or source_height <= 0:
+                            print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
+                            source_width = variables.resize_wd
+                            source_height = variables.resize_ht
+                        
+                        size_scale_x = variables.resize_wd / source_width
+                        size_scale_y = variables.resize_ht / source_height
+                        
                         # Scale path_config points to match layer width/height if specified
-                        layer_width = layer.get('width', None)
-                        layer_height = layer.get('height', None)
+                        layer_width_raw = layer.get('width', None)
+                        layer_height_raw = layer.get('height', None)
+                        
+                        # Apply scaling to layer dimensions
+                        layer_width = layer_width_raw * size_scale_x if layer_width_raw is not None else None
+                        layer_height = layer_height_raw * size_scale_y if layer_height_raw is not None else None
+                        
+                        if layer_width_raw is not None and layer_height_raw is not None:
+                            print(f"    📏 Dimensions scalées: {layer_width:.1f}x{layer_height:.1f} (source: {layer_width_raw:.1f}x{layer_height_raw:.1f}, scale: {size_scale_x:.3f}, {size_scale_y:.3f})")
                         
                         if layer_width is not None and layer_height is not None and len(points) > 0:
                             # Calculate bounding box of path_config points
@@ -7104,24 +7138,11 @@ def draw_layered_whiteboard_animations(
                                           'y': (p['y'] - path_min_y) * path_scale_y} 
                                          for p in points]
                         
-                        # Calculate scaling factors for position adaptation if source dimensions are specified
-                        source_width = layer.get('source_width', variables.resize_wd)
-                        source_height = layer.get('source_height', variables.resize_ht)
-                        
-                        # Validate source dimensions
-                        if source_width <= 0 or source_height <= 0:
-                            print(f"    ⚠️ Invalid source dimensions ({source_width}x{source_height}), using target dimensions")
-                            source_width = variables.resize_wd
-                            source_height = variables.resize_ht
-                        
-                        scale_x = variables.resize_wd / source_width
-                        scale_y = variables.resize_ht / source_height
-                        
                         # Apply position offset if specified in layer
                         layer_position = layer.get('position', None)
                         if layer_position:
-                            offset_x = layer_position.get('x', 0) * scale_x
-                            offset_y = layer_position.get('y', 0) * scale_y
+                            offset_x = layer_position.get('x', 0) * size_scale_x
+                            offset_y = layer_position.get('y', 0) * size_scale_y
                             print(f"    📍 Applying scaled position offset: x={offset_x:.1f}, y={offset_y:.1f}")
                             points = [{**p, 'x': p['x'] + offset_x, 'y': p['y'] + offset_y} for p in points]
                         
