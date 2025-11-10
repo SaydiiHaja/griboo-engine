@@ -6832,7 +6832,7 @@ def draw_layered_whiteboard_animations(
                             import json
                             with open(path_template_path, 'r') as f:
                                 template_data = json.load(f)
-                            colors = template_data.get('metadata', {}).get('extracted_colors', None)
+                            colors = template_data.get('metadata', {}).get('colors', None)
                             
                         else:
                             # Fall back to path_extractor (old approach for backward compatibility)
@@ -7022,7 +7022,9 @@ def draw_layered_whiteboard_animations(
                                 'shape': 'polygon',
                                 'smooth_polygon': True,
                                 'color': existing_shape_config.get('color', colors.get('stroke', '#000000') if colors else '#000000'),
-                                'stroke_width': existing_shape_config.get('stroke_width', 2)
+                                'stroke_width': existing_shape_config.get('stroke_width', 2),
+                                'width': layer_width,
+                                'height': layer_height
                             }
                             
                             # Add fill color if available
