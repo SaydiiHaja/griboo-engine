@@ -5805,11 +5805,93 @@ def draw_path_follow(
     cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
 
     for idx, (px, py) in enumerate(path_points):
+        # CHECK PEN_UP MARKERS FIRST - before duplicate point check
+        # This ensures is_closed processing happens even if the point is a duplicate
+        point_needs_pen_up = idx in pen_up_markers
+        point_has_closing = idx in closing_info
+        
         # Ignorer si déjà dessiné, MAIS traiter quand même les pen_up markers pour ce point
         if (px, py) in drawn_points:
             # Même si on skip le dessin, on doit traiter les marqueurs pen_up
             # pour éviter de dessiner des lignes indésirables vers le prochain segment
-            if idx in pen_up_markers:
+            # ET pour traiter les lignes de fermeture
+            if point_needs_pen_up:
+                # Check for closing line before resetting prev_point
+                if point_has_closing:
+                    print(f"    ✂️  Pen up at duplicate point {idx} - checking for closing line")
+                    segment_start_point, is_closed = closing_info[idx]
+                    print(f"    🔍 is_closed={is_closed}, segment_start_point={segment_start_point}")
+                    if is_closed:
+                        # Draw closing line even though this point is duplicate
+                        closing_end = segment_start_point
+                        closing_start = prev_point if prev_point is not None else path_points[idx]
+                        
+                        # Ensure we have a valid closing line (non-zero length)
+                        if closing_start != closing_end:
+                            print(f"    🔒 Dessin de la ligne de fermeture de {closing_start} vers {closing_end}")
+                            
+                            # Nettoyer et réutiliser le buffer de masque de ligne pour la fermeture
+                            line_mask.fill(0)
+                            close_thickness = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_CAP_RADIUS_BUFFER
+                            cv2.line(line_mask, closing_start, closing_end, 255, thickness=close_thickness, lineType=cv2.LINE_AA)
+                            
+                            # Trouver tous les pixels le long de la ligne de fermeture
+                            close_pixels_y, close_pixels_x = np.where(line_mask > 0)
+                            
+                            # Créer des masques pour vérification des limites
+                            close_in_bounds = ((close_pixels_x >= 0) & (close_pixels_x < variables.resize_wd) &
+                                               (close_pixels_y >= 0) & (close_pixels_y < variables.resize_ht))
+                            
+                            # Obtenir les coordonnées valides
+                            close_valid_y = close_pixels_y[close_in_bounds]
+                            close_valid_x = close_pixels_x[close_in_bounds]
+                            
+                            # Vérifier quels pixels font partie du dessin (vectorisé)
+                            close_is_content = variables.img_thresh[close_valid_y, close_valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+
+                            # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
+                            # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
+                            # une couleur des pixels déjà dessinés (drawn_frame) près du point de départ.
+                            # En dernier recours, utiliser le noir.
+                            if np.any(close_is_content):
+                                close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
+                            else:
+                                # Chercher une couleur dans les pixels déjà dessinés près du point de départ du segment
+                                # (closing_start), car c'est là où le tracé commence et a déjà été dessiné
+                                cx, cy = int(closing_start[0]), int(closing_start[1])
+                                found_color = None
+                                radius_search = 15  # Rayon de recherche augmenté pour mieux trouver les pixels dessinés
+                                h, w = variables.drawn_frame.shape[:2]
+                                for r in range(1, radius_search + 1):
+                                    x0 = max(0, cx - r)
+                                    x1 = min(w - 1, cx + r)
+                                    y0 = max(0, cy - r)
+                                    y1 = min(h - 1, cy + r)
+                                    region = variables.drawn_frame[y0:y1+1, x0:x1+1]
+                                    if region.size == 0:
+                                        continue
+                                    # Trouver pixel non-blanc (déjà dessiné)
+                                    mask_nonwhite = np.any(region < 250, axis=2)
+                                    if np.any(mask_nonwhite):
+                                        coords = np.where(mask_nonwhite)
+                                        ry, rx = coords[0][0], coords[1][0]
+                                        found_color = region[ry, rx]
+                                        break
+                                if found_color is not None:
+                                    close_content_color = found_color.astype(np.uint8)
+                                else:
+                                    # Fallback: noir
+                                    close_content_color = np.array([0, 0, 0], dtype=np.uint8)
+
+                            # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
+                            variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+
+                            # Mettre à jour les points dessinés
+                            for ly, lx in zip(close_valid_y, close_valid_x):
+                                drawn_points.add((lx, ly))
+                            
+                            print(f"    ✅ Ligne de fermeture dessinée avec couleur RGB{tuple(reversed(close_content_color))}")
+                
                 prev_point = None
             continue
 
@@ -5893,9 +5975,12 @@ def draw_path_follow(
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
+            print(f"    ✂️  Pen up at point {idx}")
             # Vérifier si ce point nécessite une fermeture
             if idx in closing_info:
+                print(f"    🔍 Found closing_info for point {idx}")
                 segment_start_point, is_closed = closing_info[idx]
+                print(f"    🔍 is_closed={is_closed}, segment_start_point={segment_start_point}")
                 if is_closed:
                     # Use prev_point (the actual last drawn point) as the line start when available.
                     # Some path data can make path_points[idx] equal to the segment start which
@@ -7931,8 +8016,11 @@ def draw_layered_whiteboard_animations(
                         shape_config = layer.get('shape_config', {})
                         shape_type = shape_config.get('shape', 'circle')
                         
+                        # If path_config is already available from the layer, use it
+                        if path_config is not None:
+                            print(f"    🔄 Utilisation automatique de path_follow avec path_config prédéfini ({len(path_config)} points)")
                         # For polygon shapes with predefined points, use those points directly
-                        if shape_type == 'polygon' and 'points' in shape_config and path_config is None:
+                        elif shape_type == 'polygon' and 'points' in shape_config:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
                             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
@@ -8314,6 +8402,8 @@ def draw_layered_whiteboard_animations(
             
         except Exception as e:
             print(f"    ❌ Erreur lors du dessin de la couche: {e}")
+            import traceback
+            traceback.print_exc()
             continue
     
     # Check if there are camera sequences defined at slide level
@@ -12218,11 +12308,25 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
     
     # Check if we should use the new whiteboard export with camera positioning
     use_whiteboard_export = False
+    use_layered_whiteboard = False
     if has_layers_config and per_slide_config:
         # Check if this is a single scene (not slides)
         if 'layers' in per_slide_config and 'slides' not in per_slide_config:
-            use_whiteboard_export = True
-            print("🎨 Detected single scene with layers - using whiteboard video export")
+            # Check if any layer is a shape with path_config (needs path_follow animation)
+            has_path_config_shapes = False
+            for layer in per_slide_config.get('layers', []):
+                if layer.get('type') == 'shape' and layer.get('path_config') is not None:
+                    has_path_config_shapes = True
+                    break
+            
+            if has_path_config_shapes:
+                # Use draw_layered_whiteboard_animations which supports path_follow and is_closed
+                use_layered_whiteboard = True
+                print("🎨 Detected scene with path_config shapes - using layered whiteboard with path_follow")
+            else:
+                # Use simple whiteboard export for other cases
+                use_whiteboard_export = True
+                print("🎨 Detected single scene with layers - using whiteboard video export")
 
     # --- Mode de génération vidéo ---
     # If config has layers, images are optional
@@ -12311,6 +12415,63 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             print(f"   Frames: {result['frames']}")
         else:
             print(f"\n❌ ÉCHEC: {result.get('error', 'Erreur inconnue')}")
+        
+    elif use_layered_whiteboard:
+        # Use layered whiteboard animation for shapes with path_config (supports is_closed)
+        print("\n🎬 Using layered whiteboard with path_follow animation...")
+        
+        # Get scene configuration
+        scene_width = per_slide_config.get('scene_width', 1920)
+        scene_height = per_slide_config.get('scene_height', 1080)
+        background = per_slide_config.get('background', '#FFFFFF')
+        
+        # Set output path
+        output_path = os.path.join(save_path, f"whiteboard_scene_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4")
+        
+        # Create blank canvas
+        canvas = np.ones((scene_height, scene_width, 3), dtype=np.uint8) * 255
+        canvas_thresh = np.ones((scene_height, scene_width), dtype=np.uint8) * 255
+        
+        # Initialize variables using AllVariables class
+        variables = AllVariables(
+            frame_rate=args.frame_rate,
+            resize_wd=scene_width,
+            resize_ht=scene_height,
+            split_len=args.split_len,
+            object_skip_rate=args.skip_rate,
+            bg_object_skip_rate=args.bg_skip_rate,
+            end_gray_img_duration_in_sec=args.duration,
+            export_json=args.export_json,
+            watermark_path=args.watermark,
+            watermark_position=args.watermark_position,
+            watermark_opacity=args.watermark_opacity,
+            watermark_scale=args.watermark_scale
+        )
+        
+        # Set additional attributes
+        variables.img = canvas.copy()
+        variables.img_thresh = canvas_thresh
+        variables.drawn_frame = canvas.copy()
+        variables.frames_written = 0
+        
+        if args.export_json:
+            variables.animation_data = {'frames_written': []}
+        
+        # Use global hand paths (defined at top of file)
+        # hand_path and hand_mask_path are already defined as globals
+        
+        # Call layered whiteboard animations
+        draw_layered_whiteboard_animations(
+            per_slide_config.get('layers', []),
+            hand_path,
+            hand_mask_path,
+            output_path,
+            variables,
+            base_path=base_path,
+            slide_config=per_slide_config
+        )
+        
+        print(f"\n✅ SUCCÈS! Vidéo whiteboard créée: {output_path}")
         
     elif len(valid_images) == 1 and not has_layers_config:
         # Une seule image sans configuration de couches - utiliser l'ancienne méthode
