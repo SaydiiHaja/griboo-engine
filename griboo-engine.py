@@ -5675,6 +5675,7 @@ def draw_path_follow(
     """
     # Vérifier si nous avons des points de tracé prédéfinis dans la config
     pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
+    closing_info = {}  # Dictionnaire pour stocker les infos de fermeture: idx -> (segment_start_point, is_closed)
     if path_config:
         # Support des deux formats: tableau directement ou objet avec clé 'points'
         try:
@@ -5685,18 +5686,19 @@ def draw_path_follow(
                 segment_start_idx = 0  # Track where each segment begins
                 for i, p in enumerate(path_config):
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
+                    # DEBUG: Afficher les flags du point
+                    print(f"    🔍 Point {i}: x={p['x']:.1f}, y={p['y']:.1f}, pen_up={p.get('pen_up', False)}, is_closed={p.get('is_closed', False)}")
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
-                        # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
-                        if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
-                            # Insérer un point de fermeture (retour au début du segment)
-                            closing_point = path_points[segment_start_idx]
-                            path_points.append(closing_point)
-                            # Le pen_up marker se déplace au nouveau point de fermeture
-                            pen_up_markers.add(len(path_points) - 1)
-                        else:
-                            # Pas de fermeture, juste lever le crayon au point actuel
-                            pen_up_markers.add(len(path_points) - 1)
+                        # Stocker les infos de fermeture pour ce point
+                        is_closed = p.get('is_closed', False)
+                        closing_info[len(path_points) - 1] = (path_points[segment_start_idx], is_closed)
+                        
+                        if is_closed and segment_start_idx < len(path_points) - 1:
+                            print(f"    🔒 Fermeture détectée: point {len(path_points)-1} ferme vers {path_points[segment_start_idx]}")
+                        
+                        # Marquer ce point comme pen_up
+                        pen_up_markers.add(len(path_points) - 1)
                         # Le prochain point sera le début d'un nouveau segment
                         segment_start_idx = len(path_points)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
@@ -5711,16 +5713,15 @@ def draw_path_follow(
                     path_points.append((int(round(p['x'])), int(round(p['y']))))
                     # Vérifier le marqueur pen_up pour détecter les ruptures de tracé
                     if p.get('pen_up', False):
-                        # Si is_closed est True, on doit d'abord dessiner une ligne de retour au début du segment
-                        if p.get('is_closed', False) and segment_start_idx < len(path_points) - 1:
-                            # Insérer un point de fermeture (retour au début du segment)
-                            closing_point = path_points[segment_start_idx]
-                            path_points.append(closing_point)
-                            # Le pen_up marker se déplace au nouveau point de fermeture
-                            pen_up_markers.add(len(path_points) - 1)
-                        else:
-                            # Pas de fermeture, juste lever le crayon au point actuel
-                            pen_up_markers.add(len(path_points) - 1)
+                        # Stocker les infos de fermeture pour ce point
+                        is_closed = p.get('is_closed', False)
+                        closing_info[len(path_points) - 1] = (path_points[segment_start_idx], is_closed)
+                        
+                        if is_closed and segment_start_idx < len(path_points) - 1:
+                            print(f"    🔒 Fermeture détectée: point {len(path_points)-1} ferme vers {path_points[segment_start_idx]}")
+                        
+                        # Marquer ce point comme pen_up
+                        pen_up_markers.add(len(path_points) - 1)
                         # Le prochain point sera le début d'un nouveau segment
                         segment_start_idx = len(path_points)
                 print(f"  📍 Utilisation de {len(path_points)} points de tracé prédéfinis")
@@ -5892,6 +5893,109 @@ def draw_path_follow(
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
+            # Vérifier si ce point nécessite une fermeture
+            if idx in closing_info:
+                segment_start_point, is_closed = closing_info[idx]
+                if is_closed:
+                    # Use prev_point (the actual last drawn point) as the line start when available.
+                    # Some path data can make path_points[idx] equal to the segment start which
+                    # produces a zero-length closing line and leaves a small gap. Using prev_point
+                    # connects the visible last pixel to the segment start and avoids the hole.
+                    closing_end = segment_start_point
+                    closing_start = prev_point if prev_point is not None else path_points[idx]
+
+                    # If closing_start equals closing_end (zero-length), prefer the immediate
+                    # previous path point if it differs (most cases the last drawn vertex).
+                    if closing_start == closing_end and idx > 0 and path_points[idx - 1] != closing_end:
+                        closing_start = path_points[idx - 1]
+                    else:
+                        # Otherwise, try to find a nearby last-drawn point by scanning previous
+                        # path points. This helps when extracted closing point equals the start
+                        # and the immediate previous point is also identical due to sampling.
+                        if closing_start == closing_end:
+                            last_non_equal = None
+                            for j in range(idx - 1, -1, -1):
+                                if path_points[j] != closing_end:
+                                    last_non_equal = path_points[j]
+                                    break
+                            if last_non_equal is not None:
+                                closing_start = last_non_equal
+
+                    # If still identical, try to find the nearest already-drawn pixel and
+                    # connect from there. This helps when sampling produced identical
+                    # points but the visible stroke extends nearby.
+                    if closing_start == closing_end and len(drawn_points) > 0:
+                        try:
+                            dp = np.array(list(drawn_points), dtype=np.int32)
+                            if dp.size > 0:
+                                dists = np.sqrt((dp[:,0] - closing_end[0])**2 + (dp[:,1] - closing_end[1])**2)
+                                min_idx = int(np.argmin(dists))
+                                if dists[min_idx] <= 50:  # only accept if reasonably close
+                                    closing_start = (int(dp[min_idx,0]), int(dp[min_idx,1]))
+                        except Exception:
+                            pass
+
+                    print(f"    🔒 Dessin de la ligne de fermeture de {closing_start} vers {closing_end}")
+                    
+                    # Nettoyer et réutiliser le buffer de masque de ligne pour la fermeture
+                    line_mask.fill(0)
+                    close_thickness = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_CAP_RADIUS_BUFFER
+                    cv2.line(line_mask, closing_start, closing_end, 255, thickness=close_thickness, lineType=cv2.LINE_AA)
+                    
+                    # Trouver tous les pixels le long de la ligne de fermeture
+                    close_pixels_y, close_pixels_x = np.where(line_mask > 0)
+                    
+                    # Créer des masques pour vérification des limites
+                    close_in_bounds = ((close_pixels_x >= 0) & (close_pixels_x < variables.resize_wd) &
+                                       (close_pixels_y >= 0) & (close_pixels_y < variables.resize_ht))
+                    
+                    # Obtenir les coordonnées valides
+                    close_valid_y = close_pixels_y[close_in_bounds]
+                    close_valid_x = close_pixels_x[close_in_bounds]
+                    
+                    # Vérifier quels pixels font partie du dessin (vectorisé)
+                    close_is_content = variables.img_thresh[close_valid_y, close_valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+
+                    # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
+                    # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
+                    # une couleur proche du point de fermeture dans l'image source. En dernier
+                    # recours, utiliser le noir.
+                    if np.any(close_is_content):
+                        close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
+                    else:
+                        # Chercher une couleur non-blanche dans un petit voisinage autour du point de fin
+                        cx, cy = int(closing_end[0]), int(closing_end[1])
+                        found_color = None
+                        radius_search = 5
+                        h, w = variables.img.shape[:2]
+                        for r in range(1, radius_search + 1):
+                            x0 = max(0, cx - r)
+                            x1 = min(w - 1, cx + r)
+                            y0 = max(0, cy - r)
+                            y1 = min(h - 1, cy + r)
+                            region = variables.img[y0:y1+1, x0:x1+1]
+                            if region.size == 0:
+                                continue
+                            # Trouver pixel non-blanc
+                            mask_nonwhite = np.any(region < 250, axis=2)
+                            if np.any(mask_nonwhite):
+                                coords = np.where(mask_nonwhite)
+                                ry, rx = coords[0][0], coords[1][0]
+                                found_color = region[ry, rx]
+                                break
+                        if found_color is not None:
+                            close_content_color = found_color.astype(np.uint8)
+                        else:
+                            # Fallback: noir
+                            close_content_color = np.array([0, 0, 0], dtype=np.uint8)
+
+                    # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
+                    variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+
+                    # Mettre à jour les points dessinés
+                    for ly, lx in zip(close_valid_y, close_valid_x):
+                        drawn_points.add((lx, ly))
+            
             if not reveal_mode:
                 # Mode classique : dessiner un cercle supplémentaire au point pen_up
                 _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_draw=True)

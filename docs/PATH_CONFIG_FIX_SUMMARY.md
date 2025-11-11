@@ -1,129 +1,131 @@
-# Path Config Format Fix Summary
+# Fix: path_config stocké dans le layer au lieu de shape_config.points
 
-## Issue Description
+## Problème résolu
 
-The user reported that `path_follow` mode was not working correctly when using the array format for `path_config`. 
+Lorsqu'un `path_config` était fourni via auto-extraction SVG ou path_template, les points étaient stockés dans `shape_config['points']` pour créer un polygon. Cependant, le système s'attendait à trouver un `path_config` au niveau du layer pour les animations `path_follow`.
 
-**User's Configuration (from issue):**
+### Symptômes
+- Les animations `path_follow` ne fonctionnaient pas avec les points auto-extraits
+- Les points étaient accessibles uniquement via `shape_config['points']`
+- Confusion entre la configuration du rendu (shape_config) et les données de chemin (path_config)
+
+## Solution implémentée
+
+### Changements principaux dans `whiteboard_animator.py`
+
+#### 1. Extraction SVG (ligne ~6772)
+```python
+# AVANT: Les points étaient dans shape_config
+shape_config = {
+    'shape': 'polygon',
+    'points': points,  # ❌ Points dans shape_config
+    'color': ...,
+}
+
+# APRÈS: Les points sont dans layer.path_config
+layer['path_config'] = points  # ✅ Points dans layer
+shape_config = {
+    'shape': 'polygon',  # ✅ Pas de points ici
+    'color': ...,
+}
+```
+
+#### 2. Path template (ligne ~6808)
+Même traitement : `layer['path_config'] = points` au lieu de `shape_config['points'] = points`
+
+#### 3. Path_config prédéfini (ligne ~6920)
+Les points fournis directement sont maintenant stockés dans `layer['path_config']` uniquement.
+
+#### 4. Rendu des formes (lignes ~6954, ~8368, ~8717)
+Le code récupère temporairement les points depuis `layer['path_config']` pour le rendu:
+
+```python
+# Pour polygon shapes, ajouter temporairement les points pour le rendu
+render_config = shape_config.copy()
+if shape_type == 'polygon' and 'path_config' in layer:
+    render_config['points'] = layer['path_config']
+
+layer_img = render_shape_to_image(render_config, width, height)
+```
+
+## Avantages de cette approche
+
+1. **Séparation des responsabilités**: 
+   - `shape_config` contient les métadonnées de rendu (couleur, épaisseur, etc.)
+   - `layer['path_config']` contient les points du chemin
+
+2. **Compatibilité avec path_follow**: 
+   - Les animations `path_follow` trouvent maintenant le `path_config` au bon endroit
+
+3. **Cohérence**: 
+   - Tous les chemins (SVG, template, prédéfini) sont traités de la même manière
+
+4. **Pas de duplication**: 
+   - Les points ne sont plus dupliqués entre `shape_config` et `layer`
+
+## Tests validés
+
+✅ **test-layer.json**: Configuration avec path_config prédéfini
+- 283 points chargés correctement
+- Vidéo générée: 8.83s, 265 frames
+
+✅ **path_follow_demo.json**: Animation path_follow sur image
+- 1396 points de tracé
+- Animation fonctionnelle
+
+✅ **layer-by-layer-demo.json**: Multi-couches avec formes
+- 9 couches animées progressivement
+- Toutes les formes rendues correctement
+
+## Migration pour les utilisateurs
+
+### Si vous aviez du code qui accédait à shape_config['points']
+
+```python
+# AVANT
+points = layer['shape_config']['points']
+
+# APRÈS
+points = layer['path_config']
+```
+
+### Format de configuration JSON (inchangé)
+
+La configuration JSON reste identique:
+
 ```json
 {
-  "mode": "path_follow",
-  "image_path": "doodle/arrow.png",
-  "path_config": [
-    {"x": 313, "y": 162},
-    {"x": 191, "y": 165},
-    {"x": 107, "y": 166},
-    ...
+  "layers": [
+    {
+      "type": "shape",
+      "path_config": [
+        {"x": 10, "y": 10},
+        {"x": 50, "y": 50}
+      ],
+      "shape_config": {
+        "color": "#000000",
+        "stroke_width": 2
+      }
+    }
   ]
 }
 ```
 
-**Problem:** The code only recognized the object format `{"points": [...]}` and would fall back to extracting path points from the image when given an array directly.
+## Rétrocompatibilité
 
-## Root Cause
+Une logique de fallback existe pour la rétrocompatibilité (ligne ~7516):
+- Si `path_config` n'existe pas mais que `shape_config['points']` existe
+- Le système convertira automatiquement `shape_config['points']` en `path_config`
 
-In `whiteboard_animator.py`, the `draw_path_follow` function at line 3367 checked:
-```python
-if path_config and 'points' in path_config:
-```
+Cependant, le nouveau code ne créera plus de points dans `shape_config`.
 
-This check would fail when `path_config` is a list/array instead of a dictionary, causing the code to fall back to image-based path extraction.
+## Fichiers modifiés
 
-## Solution
+- `whiteboard_animator.py`: Modifications principales
+- `test_path_config_layer.py`: Tests de validation
 
-Modified the `draw_path_follow` function to support both formats:
+## Commit
 
-1. **Array format (Direct):** `[{"x": 1, "y": 2}, ...]`
-2. **Object format (With points key):** `{"points": [{"x": 1, "y": 2}, ...]}`
-
-### Code Changes
-
-**Before:**
-```python
-if path_config and 'points' in path_config:
-    # Convert config points to list of tuples
-    path_points = [(p['x'], p['y']) for p in path_config['points']]
-else:
-    # Extract from image
-```
-
-**After:**
-```python
-if path_config:
-    # Support both formats: array directly or object with 'points' key
-    if isinstance(path_config, list):
-        # Direct array format: [{"x": 1, "y": 2}, ...]
-        path_points = [(p['x'], p['y']) for p in path_config]
-    elif isinstance(path_config, dict) and 'points' in path_config:
-        # Object format: {"points": [{"x": 1, "y": 2}, ...]}
-        path_points = [(p['x'], p['y']) for p in path_config['points']]
-    else:
-        # Invalid format, fall through to image extraction
-        path_config = None
-
-if not path_config:
-    # Extract from image
-```
-
-## Testing
-
-Created comprehensive tests to verify both formats work:
-
-1. **test_path_config_formats.py** - Basic unit tests for format detection
-2. **test_path_config_both_formats.py** - Comprehensive tests with real-world examples
-
-All tests pass successfully ✅
-
-## Documentation Updates
-
-Updated `PATH_FOLLOW_GUIDE.md` to document both supported formats:
-- Added examples showing both array and object formats
-- Clarified that both formats are equivalent and supported
-- Provided use cases for each format
-
-## Affected Files
-
-- `whiteboard_animator.py` - Core fix in `draw_path_follow` function
-- `PATH_FOLLOW_GUIDE.md` - Documentation update
-- `test_path_config_formats.py` - Basic unit test (new)
-- `test_path_config_both_formats.py` - Comprehensive test (new)
-
-## Backward Compatibility
-
-✅ Fully backward compatible
-- Existing configurations using `{"points": [...]}` format continue to work
-- New configurations can use the simpler array format `[...]`
-
-## Examples
-
-Both of these configurations now work identically:
-
-**Format 1 (Object with points):**
-```json
-{
-  "path_config": {
-    "points": [
-      {"x": 100, "y": 100},
-      {"x": 200, "y": 200}
-    ]
-  }
-}
-```
-
-**Format 2 (Direct array - simpler):**
-```json
-{
-  "path_config": [
-    {"x": 100, "y": 100},
-    {"x": 200, "y": 200}
-  ]
-}
-```
-
-## Resolution
-
-✅ Issue resolved
-- Both array and object formats are now supported
-- User's configuration from the issue now works correctly
-- Comprehensive tests ensure the fix works as expected
-- Documentation updated to reflect both supported formats
+Hash: 2cf28c1e801199b971904e6a6da5b84d89f50aa2
+Date: 2025-11-09
+Message: "Changes before error encountered"
