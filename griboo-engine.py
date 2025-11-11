@@ -7931,8 +7931,11 @@ def draw_layered_whiteboard_animations(
                         shape_config = layer.get('shape_config', {})
                         shape_type = shape_config.get('shape', 'circle')
                         
+                        # If path_config is already available from the layer, use it
+                        if path_config is not None:
+                            print(f"    🔄 Utilisation automatique de path_follow avec path_config prédéfini ({len(path_config)} points)")
                         # For polygon shapes with predefined points, use those points directly
-                        if shape_type == 'polygon' and 'points' in shape_config and path_config is None:
+                        elif shape_type == 'polygon' and 'points' in shape_config:
                             # Convert polygon points to path_config format for path_follow
                             polygon_points = shape_config['points']
                             # Handle both formats: [[x, y], ...] or [{"x": x, "y": y}, ...]
@@ -12218,11 +12221,25 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
     
     # Check if we should use the new whiteboard export with camera positioning
     use_whiteboard_export = False
+    use_layered_whiteboard = False
     if has_layers_config and per_slide_config:
         # Check if this is a single scene (not slides)
         if 'layers' in per_slide_config and 'slides' not in per_slide_config:
-            use_whiteboard_export = True
-            print("🎨 Detected single scene with layers - using whiteboard video export")
+            # Check if any layer is a shape with path_config (needs path_follow animation)
+            has_path_config_shapes = False
+            for layer in per_slide_config.get('layers', []):
+                if layer.get('type') == 'shape' and layer.get('path_config') is not None:
+                    has_path_config_shapes = True
+                    break
+            
+            if has_path_config_shapes:
+                # Use draw_layered_whiteboard_animations which supports path_follow and is_closed
+                use_layered_whiteboard = True
+                print("🎨 Detected scene with path_config shapes - using layered whiteboard with path_follow")
+            else:
+                # Use simple whiteboard export for other cases
+                use_whiteboard_export = True
+                print("🎨 Detected single scene with layers - using whiteboard video export")
 
     # --- Mode de génération vidéo ---
     # If config has layers, images are optional
@@ -12311,6 +12328,63 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             print(f"   Frames: {result['frames']}")
         else:
             print(f"\n❌ ÉCHEC: {result.get('error', 'Erreur inconnue')}")
+        
+    elif use_layered_whiteboard:
+        # Use layered whiteboard animation for shapes with path_config (supports is_closed)
+        print("\n🎬 Using layered whiteboard with path_follow animation...")
+        
+        # Get scene configuration
+        scene_width = per_slide_config.get('scene_width', 1920)
+        scene_height = per_slide_config.get('scene_height', 1080)
+        background = per_slide_config.get('background', '#FFFFFF')
+        
+        # Set output path
+        output_path = os.path.join(save_path, f"whiteboard_scene_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')}.mp4")
+        
+        # Create blank canvas
+        canvas = np.ones((scene_height, scene_width, 3), dtype=np.uint8) * 255
+        canvas_thresh = np.ones((scene_height, scene_width), dtype=np.uint8) * 255
+        
+        # Initialize variables using AllVariables class
+        variables = AllVariables(
+            frame_rate=args.frame_rate,
+            resize_wd=scene_width,
+            resize_ht=scene_height,
+            split_len=args.split_len,
+            object_skip_rate=args.skip_rate,
+            bg_object_skip_rate=args.bg_skip_rate,
+            end_gray_img_duration_in_sec=args.duration,
+            export_json=args.export_json,
+            watermark_path=args.watermark,
+            watermark_position=args.watermark_position,
+            watermark_opacity=args.watermark_opacity,
+            watermark_scale=args.watermark_scale
+        )
+        
+        # Set additional attributes
+        variables.img = canvas.copy()
+        variables.img_thresh = canvas_thresh
+        variables.drawn_frame = canvas.copy()
+        variables.frames_written = 0
+        
+        if args.export_json:
+            variables.animation_data = {'frames_written': []}
+        
+        # Use global hand paths (defined at top of file)
+        # hand_path and hand_mask_path are already defined as globals
+        
+        # Call layered whiteboard animations
+        draw_layered_whiteboard_animations(
+            per_slide_config.get('layers', []),
+            hand_path,
+            hand_mask_path,
+            output_path,
+            variables,
+            base_path=base_path,
+            slide_config=per_slide_config
+        )
+        
+        print(f"\n✅ SUCCÈS! Vidéo whiteboard créée: {output_path}")
         
     elif len(valid_images) == 1 and not has_layers_config:
         # Une seule image sans configuration de couches - utiliser l'ancienne méthode
