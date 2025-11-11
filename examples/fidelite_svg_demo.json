@@ -1,0 +1,111 @@
+{
+  "comment": "Exemple démontrant l'amélioration de fidélité et fluidité du tracé SVG",
+  "slides": [
+    {
+      "index": 0,
+      "duration": 15,
+      "background_color": "#FFFFFF",
+      "layers": [
+        {
+          "type": "shape",
+          "svg_path": "doodle/arrow.svg",
+          "mode": "path_follow",
+          "svg_sampling_rate": 5,
+          "comment": "Sampling augmenté (5 au lieu de 10) pour plus de fidélité",
+          "skip_rate": 3,
+          "shape_config": {
+            "color": "#2C3E50",
+            "stroke_width": 3
+          },
+          "width": 640,
+          "height": 360,
+          "position": {
+            "x": 320,
+            "y": 180
+          }
+        },
+        {
+          "type": "text",
+          "content": "Fidélité & Fluidité SVG",
+          "position": {
+            "x": 320,
+            "y": 50
+          },
+          "font_size": 36,
+          "font_family": "Arial",
+          "color": "#2C3E50",
+          "align": "center",
+          "entrance_animation": {
+            "type": "fadeIn",
+            "duration": 1.0
+          }
+        },
+        {
+          "type": "text",
+          "content": "✓ Couleurs copiées pixel par pixel\n✓ 2x plus de points (sampling=5)\n✓ Connexions très smooth",
+          "position": {
+            "x": 50,
+            "y": 280
+          },
+          "font_size": 18,
+          "font_family": "Arial",
+          "color": "#27AE60",
+          "align": "left",
+          "entrance_animation": {
+            "type": "fadeIn",
+            "duration": 1.0,
+            "start_time": 2.0
+          }
+        }
+      ]
+    },
+    {
+      "index": 1,
+      "duration": 12,
+      "background_color": "#FFFFFF",
+      "layers": [
+        {
+          "type": "shape",
+          "svg_path": "doodle/fin.svg",
+          "mode": "path_follow",
+          "svg_sampling_rate": 5,
+          "comment": "Tracé fidèle avec sampling fin",
+          "skip_rate": 2,
+          "shape_config": {
+            "color": "#E74C3C",
+            "stroke_width": 2
+          },
+          "width": 500,
+          "height": 500,
+          "position": {
+            "x": 320,
+            "y": 180
+          }
+        },
+        {
+          "type": "text",
+          "content": "Tracé Haute Fidélité",
+          "position": {
+            "x": 320,
+            "y": 50
+          },
+          "font_size": 32,
+          "font_family": "Arial",
+          "color": "#E74C3C",
+          "align": "center",
+          "entrance_animation": {
+            "type": "slideInDown",
+            "duration": 0.8
+          }
+        }
+      ]
+    }
+  ],
+  "output": {
+    "format": "mp4",
+    "fps": 30,
+    "width": 640,
+    "height": 360,
+    "filename": "fidelite_svg_demo.mp4"
+  }
+}

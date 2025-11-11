@@ -394,7 +394,7 @@ class PathConfigTemplate:
     
     @classmethod
     def from_svg(cls, svg_path: str, base_width: float, base_height: float, 
-                 sampling_rate: int = 10, simplify_epsilon: float = 2.0) -> 'PathConfigTemplate':
+                 sampling_rate: int = 5, simplify_epsilon: float = 2.0) -> 'PathConfigTemplate':
         """
         Crée un template depuis un fichier SVG.
         
@@ -402,7 +402,7 @@ class PathConfigTemplate:
             svg_path: Chemin vers le SVG
             base_width: Largeur de référence
             base_height: Hauteur de référence
-            sampling_rate: Distance entre points
+            sampling_rate: Distance entre points (défaut: 5, plus petit = plus fidèle)
             simplify_epsilon: Facteur de simplification
         """
         # Import local pour éviter les dépendances circulaires
@@ -704,10 +704,13 @@ class PathConfigTemplate:
 
 def create_template_from_svg(svg_path: str, output_path: str, 
                             base_width: float, base_height: float,
-                            sampling_rate: int = 10,
+                            sampling_rate: int = 5,
                             simplify_epsilon: float = 2.0):
     """
     Fonction helper pour créer rapidement un template depuis un SVG.
+    
+    Args:
+        sampling_rate: Distance entre points (défaut: 5, plus petit = plus fidèle)
     
     Exemple:
         create_template_from_svg(
@@ -951,7 +954,7 @@ GÉNÉRER UNE LAYER CONFIG COMPLÈTE:
     python path_template.py layer fin_template.json 640 640 layer_config.json
 
 Options globales:
-  --sampling N          Distance entre points (défaut: 10)
+  --sampling N          Distance entre points (défaut: 5, plus petit = plus fidèle)
   --simplify N          Facteur de simplification (défaut: 2.0)
   --factor N            Facteur de scale (ex: 0.5 = 50%, 1.5 = 150%)
   --position X Y        Position du path (coin supérieur gauche)
@@ -973,8 +976,8 @@ Options globales:
         base_width = float(sys.argv[4])
         base_height = float(sys.argv[5])
         
-        # Options
-        sampling_rate = 10
+        # Options - valeur par défaut réduite de 10 à 5 pour meilleure fidélité
+        sampling_rate = 5
         simplify_epsilon = 2.0
         
         i = 6
