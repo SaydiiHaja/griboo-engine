@@ -8317,6 +8317,8 @@ def draw_layered_whiteboard_animations(
             
         except Exception as e:
             print(f"    ❌ Erreur lors du dessin de la couche: {e}")
+            import traceback
+            traceback.print_exc()
             continue
     
     # Check if there are camera sequences defined at slide level
