@@ -492,8 +492,13 @@ def extract_svg_viewbox(svg_path):
             os.unlink(local_path)
 
 
-def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
-    """Extrait les points d'un SVG avec détection de la commande Z et gestion améliorée."""
+def extract_from_svg(svg_path, sampling_rate=5, reverse=False, simplify_epsilon=2.0, apply_stroke=True):
+    """Extrait les points d'un SVG avec détection de la commande Z et gestion améliorée.
+    
+    Args:
+        sampling_rate: Distance en pixels entre les points échantillonnés (défaut: 5).
+                      Valeur plus petite = plus de points = meilleure fidélité à l'original.
+    """
     local_path, is_temp = handle_file_or_url(svg_path)
     try:
         from svgpathtools import svg2paths, parse_path, Path as SVGPath
@@ -678,7 +683,13 @@ def extract_from_svg(svg_path, sampling_rate=10, reverse=False, simplify_epsilon
     return final_points, all_closure_info
 
 
-def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0):
+def extract_from_png(image_path, sampling_rate=5, reverse=False, simplify_epsilon=2.0):
+    """Extrait les points d'une image PNG en détectant les contours.
+    
+    Args:
+        sampling_rate: Distance en pixels entre les points échantillonnés (défaut: 5).
+                      Valeur plus petite = plus de points = meilleure fidélité à l'original.
+    """
     """Extrait les points d'une image PNG/JPG avec simplification."""
     local_path, is_temp = handle_file_or_url(image_path)
     try:
@@ -723,7 +734,13 @@ def extract_from_png(image_path, sampling_rate=10, reverse=False, simplify_epsil
             os.unlink(local_path)
 
 
-def extract_path_points(file_path, sampling_rate=10, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=True):
+def extract_path_points(file_path, sampling_rate=5, reverse=False, simplify_epsilon=2.0, apply_stroke=True, auto_close=True):
+    """Extrait les points d'un fichier SVG ou PNG.
+    
+    Args:
+        sampling_rate: Distance en pixels entre les points échantillonnés (défaut: 5).
+                      Valeur plus petite = plus de points = meilleure fidélité à l'original.
+    """
     """Extrait les points avec détection de la commande Z et fermeture automatique."""
     if isinstance(file_path, str) and (file_path.startswith('http://') or file_path.startswith('https://')):
         parsed_url = urlparse(file_path)
@@ -933,7 +950,7 @@ if __name__ == "__main__":
         print("  python path_extractor.py arrow.svg")
         print("  python path_extractor.py arrow.svg --sampling 15 --simplify 3.0")
         print("\nOptions:")
-        print("  --sampling N: Distance entre points (défaut: 10)")
+        print("  --sampling N: Distance entre points (défaut: 5, plus petit = plus fidèle)")
         print("  --simplify N: Facteur de simplification (défaut: 2.0)")
         print("  --reverse: Inverser l'ordre des points")
         print("  --no-stroke: Désactiver la surcouche de bordure 1px")
@@ -943,7 +960,7 @@ if __name__ == "__main__":
         sys.exit(1)
     
     file_path = sys.argv[1]
-    sampling_rate = 10
+    sampling_rate = 5  # Réduit de 10 à 5 pour meilleure fidélité par défaut
     simplify_epsilon = 3.0
     reverse = False
     apply_stroke = True

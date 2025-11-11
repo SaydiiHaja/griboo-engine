@@ -7140,7 +7140,9 @@ def draw_layered_whiteboard_animations(
                             from path_extractor import extract_path_points, extract_svg_colors
                             
                             # Extract configuration parameters
-                            sampling_rate = layer.get('svg_sampling_rate', 10)
+                            # Valeur par défaut réduite de 10 à 5 pour doubler la densité de points
+                            # et améliorer la fidélité à l'image originale (plus de points = tracé plus précis)
+                            sampling_rate = layer.get('svg_sampling_rate', 5)
                             num_points = layer.get('svg_num_points', None)
                             # svg_reverse controls animation start point:
                             # - False: animation starts at path beginning (e.g., arrow tail)
@@ -7645,7 +7647,9 @@ def draw_layered_whiteboard_animations(
                                     from path_extractor import extract_path_points
                                     
                                     # Extract configuration parameters
-                                    sampling_rate = layer.get('svg_sampling_rate', 10)
+                                    # Valeur par défaut réduite de 10 à 5 pour doubler la densité de points
+                                    # et améliorer la fidélité à l'image originale (plus de points = tracé plus précis)
+                                    sampling_rate = layer.get('svg_sampling_rate', 5)
                                     num_points = layer.get('svg_num_points', None)
                                     reverse = layer.get('svg_reverse', False)
                                     
