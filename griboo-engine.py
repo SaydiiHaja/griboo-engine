@@ -5595,27 +5595,10 @@ def _draw_circle_at_point(px, py, cap_radius, variables, drawn_points, force_dra
             final_mask = circle_mask
             content_y = yy[final_mask]
             content_x = xx[final_mask]
-            # Copier la couleur du pixel central ou d'un pixel proche avec contenu
-            if variables.img_thresh[py, px] < PATH_FOLLOW_PIXEL_THRESHOLD:
-                color = variables.img[py, px]
-            else:
-                # Chercher un pixel avec contenu proche
-                for dy in range(-cap_radius, cap_radius+1):
-                    for dx in range(-cap_radius, cap_radius+1):
-                        ny, nx = py + dy, px + dx
-                        if (0 <= ny < variables.resize_ht and 0 <= nx < variables.resize_wd and
-                            variables.img_thresh[ny, nx] < PATH_FOLLOW_PIXEL_THRESHOLD):
-                            color = variables.img[ny, nx]
-                            break
-                    else:
-                        continue
-                    break
-                else:
-                    # Pas de couleur trouvée, utiliser noir
-                    color = np.array([0, 0, 0], dtype=np.uint8)
             
-            # Dessiner tout le cercle avec cette couleur
-            variables.drawn_frame[content_y, content_x] = color
+            # Copier les couleurs directement depuis l'image originale pour une fidélité maximale
+            # Cela préserve tous les détails et nuances de couleur de l'image d'origine
+            variables.drawn_frame[content_y, content_x] = variables.img[content_y, content_x]
             
             # Mettre à jour les points dessinés
             for ly, lx in zip(content_y, content_x):
@@ -5849,12 +5832,14 @@ def draw_path_follow(
                             # Vérifier quels pixels font partie du dessin (vectorisé)
                             close_is_content = variables.img_thresh[close_valid_y, close_valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
 
-                            # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
-                            # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
-                            # une couleur des pixels déjà dessinés (drawn_frame) près du point de départ.
-                            # En dernier recours, utiliser le noir.
+                            # Copier les couleurs directement depuis l'image originale pour une fidélité maximale
+                            # Si la ligne de fermeture recoupe du contenu original, copier pixel par pixel;
+                            # sinon, tenter de prélever une couleur des pixels déjà dessinés (drawn_frame)
+                            # près du point de départ. En dernier recours, utiliser le noir.
                             if np.any(close_is_content):
-                                close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
+                                # Copier les couleurs directement depuis l'image originale pour rester fidèle pixel par pixel
+                                variables.drawn_frame[close_valid_y, close_valid_x] = variables.img[close_valid_y, close_valid_x]
+                                print(f"    ✅ Ligne de fermeture dessinée avec couleurs originales (fidélité pixel par pixel)")
                             else:
                                 # Chercher une couleur dans les pixels déjà dessinés près du point de départ du segment
                                 # (closing_start), car c'est là où le tracé commence et a déjà été dessiné
@@ -5882,9 +5867,10 @@ def draw_path_follow(
                                 else:
                                     # Fallback: noir
                                     close_content_color = np.array([0, 0, 0], dtype=np.uint8)
-
-                            # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
-                            variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+                                
+                                # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
+                                variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+                                print(f"    ✅ Ligne de fermeture dessinée avec couleur RGB{tuple(reversed(close_content_color))}")
 
                             # Ajouter des cercles aux extrémités pour des coins arrondis (line join)
                             # Rayon du cercle = 1 pixel (même épaisseur que la ligne de fermeture)
@@ -5904,8 +5890,6 @@ def draw_path_follow(
                             # Mettre à jour les points dessinés
                             for ly, lx in zip(close_valid_y, close_valid_x):
                                 drawn_points.add((lx, ly))
-                            
-                            print(f"    ✅ Ligne de fermeture dessinée avec couleur RGB{tuple(reversed(close_content_color))}")
                 
                 prev_point = None
             continue
@@ -5962,12 +5946,11 @@ def draw_path_follow(
                 is_content = variables.img_thresh[valid_y, valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
 
                 # Pour assurer une ligne continue, dessiner TOUS les pixels de la ligne
-                # mais utiliser la couleur des pixels avec contenu
+                # et copier les couleurs directement depuis l'image originale pour une fidélité maximale
                 if np.any(is_content):
-                    # Il y a du contenu sur cette ligne, utiliser la couleur moyenne du contenu
-                    content_color = np.mean(variables.img[valid_y[is_content], valid_x[is_content]], axis=0).astype(np.uint8)
-                    # Dessiner TOUTE la ligne avec cette couleur
-                    variables.drawn_frame[valid_y, valid_x] = content_color
+                    # Copier les couleurs directement depuis l'image originale pour rester fidèle pixel par pixel
+                    # Cela préserve tous les détails et nuances de couleur de l'image d'origine
+                    variables.drawn_frame[valid_y, valid_x] = variables.img[valid_y, valid_x]
                     
                     # Ajouter un cercle au point de jonction pour des coins arrondis (line join)
                     # On copie les couleurs directement depuis l'image originale pour rester fidèle
@@ -6073,12 +6056,13 @@ def draw_path_follow(
                     # Vérifier quels pixels font partie du dessin (vectorisé)
                     close_is_content = variables.img_thresh[close_valid_y, close_valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
 
-                    # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
-                    # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
-                    # une couleur des pixels déjà dessinés (drawn_frame) près du point de départ.
-                    # En dernier recours, utiliser le noir.
+                    # Copier les couleurs directement depuis l'image originale pour une fidélité maximale
+                    # Si la ligne de fermeture recoupe du contenu original, copier pixel par pixel;
+                    # sinon, tenter de prélever une couleur des pixels déjà dessinés (drawn_frame)
+                    # près du point de départ. En dernier recours, utiliser le noir.
                     if np.any(close_is_content):
-                        close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
+                        # Copier les couleurs directement depuis l'image originale pour rester fidèle pixel par pixel
+                        variables.drawn_frame[close_valid_y, close_valid_x] = variables.img[close_valid_y, close_valid_x]
                     else:
                         # Chercher une couleur dans les pixels déjà dessinés près du point de départ du segment
                         # (closing_start), car c'est là où le tracé commence et a déjà été dessiné
@@ -6106,9 +6090,9 @@ def draw_path_follow(
                         else:
                             # Fallback: noir
                             close_content_color = np.array([0, 0, 0], dtype=np.uint8)
-
-                    # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
-                    variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+                        
+                        # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
+                        variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
 
                     # Ajouter des cercles aux extrémités pour des coins arrondis (line join)
                     # Rayon du cercle = 1 pixel (même épaisseur que la ligne de fermeture)
