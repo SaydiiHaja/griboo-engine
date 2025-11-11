@@ -394,7 +394,7 @@ class PathConfigTemplate:
     
     @classmethod
     def from_svg(cls, svg_path: str, base_width: float, base_height: float, 
-                 sampling_rate: int = 2, simplify_epsilon: float = 2.0) -> 'PathConfigTemplate':
+                 sampling_rate: int = 1, simplify_epsilon: float = 2.0) -> 'PathConfigTemplate':
         """
         Crée un template depuis un fichier SVG.
         
@@ -402,7 +402,7 @@ class PathConfigTemplate:
             svg_path: Chemin vers le SVG
             base_width: Largeur de référence
             base_height: Hauteur de référence
-            sampling_rate: Distance entre points (défaut: 2, plus petit = plus fidèle)
+            sampling_rate: Distance entre points (défaut: 1, plus petit = plus fidèle)
             simplify_epsilon: Facteur de simplification
         """
         # Import local pour éviter les dépendances circulaires
@@ -704,13 +704,13 @@ class PathConfigTemplate:
 
 def create_template_from_svg(svg_path: str, output_path: str, 
                             base_width: float, base_height: float,
-                            sampling_rate: int = 2,
+                            sampling_rate: int = 1,
                             simplify_epsilon: float = 2.0):
     """
     Fonction helper pour créer rapidement un template depuis un SVG.
     
     Args:
-        sampling_rate: Distance entre points (défaut: 2, plus petit = plus fidèle)
+        sampling_rate: Distance entre points (défaut: 1, plus petit = plus fidèle)
     
     Exemple:
         create_template_from_svg(
@@ -976,8 +976,8 @@ Options globales:
         base_width = float(sys.argv[4])
         base_height = float(sys.argv[5])
         
-        # Options - valeur par défaut réduite de 5 à 2 pour très haute fidélité
-        sampling_rate = 2
+        # Options - valeur par défaut réduite à 1 pour fidélité maximale
+        sampling_rate = 1
         simplify_epsilon = 2.0
         
         i = 6
