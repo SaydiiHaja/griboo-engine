@@ -5958,25 +5958,26 @@ def draw_path_follow(
 
                     # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
                     # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
-                    # une couleur proche du point de fermeture dans l'image source. En dernier
-                    # recours, utiliser le noir.
+                    # une couleur des pixels déjà dessinés (drawn_frame) près du point de départ.
+                    # En dernier recours, utiliser le noir.
                     if np.any(close_is_content):
                         close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
                     else:
-                        # Chercher une couleur non-blanche dans un petit voisinage autour du point de fin
-                        cx, cy = int(closing_end[0]), int(closing_end[1])
+                        # Chercher une couleur dans les pixels déjà dessinés près du point de départ du segment
+                        # (closing_start), car c'est là où le tracé commence et a déjà été dessiné
+                        cx, cy = int(closing_start[0]), int(closing_start[1])
                         found_color = None
-                        radius_search = 5
-                        h, w = variables.img.shape[:2]
+                        radius_search = 15  # Rayon de recherche augmenté pour mieux trouver les pixels dessinés
+                        h, w = variables.drawn_frame.shape[:2]
                         for r in range(1, radius_search + 1):
                             x0 = max(0, cx - r)
                             x1 = min(w - 1, cx + r)
                             y0 = max(0, cy - r)
                             y1 = min(h - 1, cy + r)
-                            region = variables.img[y0:y1+1, x0:x1+1]
+                            region = variables.drawn_frame[y0:y1+1, x0:x1+1]
                             if region.size == 0:
                                 continue
-                            # Trouver pixel non-blanc
+                            # Trouver pixel non-blanc (déjà dessiné)
                             mask_nonwhite = np.any(region < 250, axis=2)
                             if np.any(mask_nonwhite):
                                 coords = np.where(mask_nonwhite)
