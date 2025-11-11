@@ -5833,7 +5833,7 @@ def draw_path_follow(
                             # Nettoyer et réutiliser le buffer de masque de ligne pour la fermeture
                             line_mask.fill(0)
                             # Use 1px thickness for closing lines to avoid visual prominence
-                            cv2.line(line_mask, closing_start, closing_end, 255, thickness=1, lineType=cv2.LINE_AA)
+                            cv2.line(line_mask, closing_start, closing_end, 255, thickness=PATH_FOLLOW_DRAW_RADIUS, lineType=cv2.LINE_AA)
                             
                             # Trouver tous les pixels le long de la ligne de fermeture
                             close_pixels_y, close_pixels_x = np.where(line_mask > 0)
@@ -6025,7 +6025,7 @@ def draw_path_follow(
                     # Nettoyer et réutiliser le buffer de masque de ligne pour la fermeture
                     line_mask.fill(0)
                     # Use 1px thickness for closing lines to avoid visual prominence
-                    cv2.line(line_mask, closing_start, closing_end, 255, thickness=1, lineType=cv2.LINE_AA)
+                    cv2.line(line_mask, closing_start, closing_end, 255, thickness=PATH_FOLLOW_DRAW_RADIUS, lineType=cv2.LINE_AA)
                     
                     # Trouver tous les pixels le long de la ligne de fermeture
                     close_pixels_y, close_pixels_x = np.where(line_mask > 0)
