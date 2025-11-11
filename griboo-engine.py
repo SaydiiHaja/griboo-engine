@@ -5805,11 +5805,93 @@ def draw_path_follow(
     cap_radius = PATH_FOLLOW_DRAW_RADIUS + PATH_FOLLOW_CAP_RADIUS_BUFFER
 
     for idx, (px, py) in enumerate(path_points):
+        # CHECK PEN_UP MARKERS FIRST - before duplicate point check
+        # This ensures is_closed processing happens even if the point is a duplicate
+        point_needs_pen_up = idx in pen_up_markers
+        point_has_closing = idx in closing_info
+        
         # Ignorer si déjà dessiné, MAIS traiter quand même les pen_up markers pour ce point
         if (px, py) in drawn_points:
             # Même si on skip le dessin, on doit traiter les marqueurs pen_up
             # pour éviter de dessiner des lignes indésirables vers le prochain segment
-            if idx in pen_up_markers:
+            # ET pour traiter les lignes de fermeture
+            if point_needs_pen_up:
+                # Check for closing line before resetting prev_point
+                if point_has_closing:
+                    print(f"    ✂️  Pen up at duplicate point {idx} - checking for closing line")
+                    segment_start_point, is_closed = closing_info[idx]
+                    print(f"    🔍 is_closed={is_closed}, segment_start_point={segment_start_point}")
+                    if is_closed:
+                        # Draw closing line even though this point is duplicate
+                        closing_end = segment_start_point
+                        closing_start = prev_point if prev_point is not None else path_points[idx]
+                        
+                        # Ensure we have a valid closing line (non-zero length)
+                        if closing_start != closing_end:
+                            print(f"    🔒 Dessin de la ligne de fermeture de {closing_start} vers {closing_end}")
+                            
+                            # Nettoyer et réutiliser le buffer de masque de ligne pour la fermeture
+                            line_mask.fill(0)
+                            close_thickness = PATH_FOLLOW_DRAW_RADIUS * 2 + PATH_FOLLOW_CAP_RADIUS_BUFFER
+                            cv2.line(line_mask, closing_start, closing_end, 255, thickness=close_thickness, lineType=cv2.LINE_AA)
+                            
+                            # Trouver tous les pixels le long de la ligne de fermeture
+                            close_pixels_y, close_pixels_x = np.where(line_mask > 0)
+                            
+                            # Créer des masques pour vérification des limites
+                            close_in_bounds = ((close_pixels_x >= 0) & (close_pixels_x < variables.resize_wd) &
+                                               (close_pixels_y >= 0) & (close_pixels_y < variables.resize_ht))
+                            
+                            # Obtenir les coordonnées valides
+                            close_valid_y = close_pixels_y[close_in_bounds]
+                            close_valid_x = close_pixels_x[close_in_bounds]
+                            
+                            # Vérifier quels pixels font partie du dessin (vectorisé)
+                            close_is_content = variables.img_thresh[close_valid_y, close_valid_x] < PATH_FOLLOW_PIXEL_THRESHOLD
+
+                            # Choisir une couleur de dessin. Si la ligne de fermeture recoupe du contenu
+                            # original, utiliser la couleur moyenne du contenu; sinon, tenter de prélever
+                            # une couleur des pixels déjà dessinés (drawn_frame) près du point de départ.
+                            # En dernier recours, utiliser le noir.
+                            if np.any(close_is_content):
+                                close_content_color = np.mean(variables.img[close_valid_y[close_is_content], close_valid_x[close_is_content]], axis=0).astype(np.uint8)
+                            else:
+                                # Chercher une couleur dans les pixels déjà dessinés près du point de départ du segment
+                                # (closing_start), car c'est là où le tracé commence et a déjà été dessiné
+                                cx, cy = int(closing_start[0]), int(closing_start[1])
+                                found_color = None
+                                radius_search = 15  # Rayon de recherche augmenté pour mieux trouver les pixels dessinés
+                                h, w = variables.drawn_frame.shape[:2]
+                                for r in range(1, radius_search + 1):
+                                    x0 = max(0, cx - r)
+                                    x1 = min(w - 1, cx + r)
+                                    y0 = max(0, cy - r)
+                                    y1 = min(h - 1, cy + r)
+                                    region = variables.drawn_frame[y0:y1+1, x0:x1+1]
+                                    if region.size == 0:
+                                        continue
+                                    # Trouver pixel non-blanc (déjà dessiné)
+                                    mask_nonwhite = np.any(region < 250, axis=2)
+                                    if np.any(mask_nonwhite):
+                                        coords = np.where(mask_nonwhite)
+                                        ry, rx = coords[0][0], coords[1][0]
+                                        found_color = region[ry, rx]
+                                        break
+                                if found_color is not None:
+                                    close_content_color = found_color.astype(np.uint8)
+                                else:
+                                    # Fallback: noir
+                                    close_content_color = np.array([0, 0, 0], dtype=np.uint8)
+
+                            # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
+                            variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+
+                            # Mettre à jour les points dessinés
+                            for ly, lx in zip(close_valid_y, close_valid_x):
+                                drawn_points.add((lx, ly))
+                            
+                            print(f"    ✅ Ligne de fermeture dessinée avec couleur RGB{tuple(reversed(close_content_color))}")
+                
                 prev_point = None
             continue
 
@@ -5893,9 +5975,12 @@ def draw_path_follow(
         # Vérifier si on doit lever le crayon APRÈS ce point
         # Cela garantit que la ligne VERS ce point est complètement dessinée d'abord
         if idx in pen_up_markers:
+            print(f"    ✂️  Pen up at point {idx}")
             # Vérifier si ce point nécessite une fermeture
             if idx in closing_info:
+                print(f"    🔍 Found closing_info for point {idx}")
                 segment_start_point, is_closed = closing_info[idx]
+                print(f"    🔍 is_closed={is_closed}, segment_start_point={segment_start_point}")
                 if is_closed:
                     # Use prev_point (the actual last drawn point) as the line start when available.
                     # Some path data can make path_points[idx] equal to the segment start which
