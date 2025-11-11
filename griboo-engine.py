@@ -5996,6 +5996,80 @@ def draw_path_follow(
                     # Mettre à jour les points dessinés
                     for ly, lx in zip(close_valid_y, close_valid_x):
                         drawn_points.add((lx, ly))
+                    
+                    # ANIMATION DE LA LIGNE DE FERMETURE
+                    # Interpoler des points le long de la ligne de fermeture pour créer l'animation
+                    # Calculer la distance de la ligne de fermeture
+                    close_distance = np.sqrt((closing_end[0] - closing_start[0])**2 + (closing_end[1] - closing_start[1])**2)
+                    
+                    # Déterminer le nombre de points d'interpolation basé sur la distance
+                    # Utiliser un espacement similaire à celui des points normaux pour une animation cohérente
+                    num_close_points = max(2, int(close_distance / 5))  # Un point tous les ~5 pixels
+                    
+                    # Interpoler les points entre closing_start et closing_end
+                    for i in range(num_close_points):
+                        t = i / (num_close_points - 1) if num_close_points > 1 else 0
+                        interp_x = int(closing_start[0] + t * (closing_end[0] - closing_start[0]))
+                        interp_y = int(closing_start[1] + t * (closing_end[1] - closing_start[1]))
+                        
+                        # Ajouter un tremblement naturel de la main
+                        close_jitter_x = (np.random.random() - 0.5) * 2 * jitter_amount
+                        close_jitter_y = (np.random.random() - 0.5) * 2 * jitter_amount
+                        close_hand_x = int(interp_x + close_jitter_x)
+                        close_hand_y = int(interp_y + close_jitter_y)
+                        
+                        # Limiter aux bords de l'image
+                        close_hand_x = max(0, min(close_hand_x, variables.resize_wd - 1))
+                        close_hand_y = max(0, min(close_hand_y, variables.resize_ht - 1))
+                        
+                        # Dessiner la frame avec la main à cette position
+                        close_frame_with_hand = draw_hand_on_img(
+                            variables.drawn_frame.copy(),
+                            variables.hand,
+                            close_hand_x,
+                            close_hand_y,
+                            variables.hand_mask_inv,
+                            variables.hand_ht,
+                            variables.hand_wd,
+                            variables.resize_ht,
+                            variables.resize_wd,
+                        )
+                        
+                        # Appliquer le filigrane si spécifié
+                        if variables.watermark_path:
+                            close_frame_with_hand = apply_watermark(
+                                close_frame_with_hand,
+                                variables.watermark_path,
+                                variables.watermark_position,
+                                variables.watermark_opacity,
+                                variables.watermark_scale
+                            )
+                        
+                        # Écrire la frame (utiliser un skip_rate réduit pour la fermeture)
+                        # On écrit plus de frames pour montrer clairement la fermeture
+                        if i % max(1, skip_rate // 4) == 0 or i == num_close_points - 1:
+                            variables.video_object.write(close_frame_with_hand)
+                            variables.frames_written += 1
+                            
+                            # Capturer les données d'animation si l'export JSON est activé
+                            if variables.export_json:
+                                close_frame_data = {
+                                    "frame_number": len(variables.animation_data["frames_written"]),
+                                    "path_point_index": int(idx),
+                                    "is_closing_line": True,
+                                    "closing_progress": float(t),
+                                    "path_point": {"x": int(interp_x), "y": int(interp_y)},
+                                    "hand_position": {
+                                        "x": int(close_hand_x),
+                                        "y": int(close_hand_y),
+                                        "jitter": {"x": float(close_jitter_x), "y": float(close_jitter_y)}
+                                    },
+                                    "speed_factor": 1.0,
+                                    "points_remaining": int(len(path_points) - idx - 1)
+                                }
+                                variables.animation_data["frames_written"].append(close_frame_data)
+                    
+                    print(f"    ✅ Animation de fermeture générée avec {num_close_points} points interpolés")
             
             if not reveal_mode:
                 # Mode classique : dessiner un cercle supplémentaire au point pen_up
