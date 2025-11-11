@@ -5886,6 +5886,21 @@ def draw_path_follow(
                             # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
                             variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
 
+                            # Ajouter des cercles aux extrémités pour des coins arrondis (line join)
+                            # Rayon du cercle = 1 pixel (même épaisseur que la ligne de fermeture)
+                            for endpoint in [closing_start, closing_end]:
+                                ep_x, ep_y = int(endpoint[0]), int(endpoint[1])
+                                # Créer un petit cercle au point de jonction
+                                cap_mask = np.zeros_like(line_mask)
+                                cv2.circle(cap_mask, (ep_x, ep_y), 1, 255, -1, cv2.LINE_AA)
+                                cap_y, cap_x = np.where(cap_mask > 0)
+                                cap_bounds = ((cap_x >= 0) & (cap_x < variables.resize_wd) &
+                                             (cap_y >= 0) & (cap_y < variables.resize_ht))
+                                cap_valid_y = cap_y[cap_bounds]
+                                cap_valid_x = cap_x[cap_bounds]
+                                # Copier les couleurs depuis l'image originale pour rester fidèle
+                                variables.drawn_frame[cap_valid_y, cap_valid_x] = variables.img[cap_valid_y, cap_valid_x]
+
                             # Mettre à jour les points dessinés
                             for ly, lx in zip(close_valid_y, close_valid_x):
                                 drawn_points.add((lx, ly))
@@ -5909,6 +5924,9 @@ def draw_path_follow(
                 cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
                 # Dessiner un trait NOIR sur la frame pendant le tracé
                 cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
+                # Ajouter un cercle au point de jonction pour des coins arrondis (line join)
+                cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
@@ -5951,9 +5969,23 @@ def draw_path_follow(
                     # Dessiner TOUTE la ligne avec cette couleur
                     variables.drawn_frame[valid_y, valid_x] = content_color
                     
+                    # Ajouter un cercle au point de jonction pour des coins arrondis (line join)
+                    # On copie les couleurs directement depuis l'image originale pour rester fidèle
+                    junction_mask = np.zeros_like(line_mask)
+                    cv2.circle(junction_mask, (px, py), PATH_FOLLOW_DRAW_RADIUS, 255, -1, cv2.LINE_AA)
+                    junction_y, junction_x = np.where(junction_mask > 0)
+                    junction_bounds = ((junction_x >= 0) & (junction_x < variables.resize_wd) &
+                                      (junction_y >= 0) & (junction_y < variables.resize_ht))
+                    junction_valid_y = junction_y[junction_bounds]
+                    junction_valid_x = junction_x[junction_bounds]
+                    # Copier les couleurs depuis l'image originale pour rester fidèle à l'image
+                    variables.drawn_frame[junction_valid_y, junction_valid_x] = variables.img[junction_valid_y, junction_valid_x]
+                    
                     # Mettre à jour l'ensemble des points dessinés
                     for ly, lx in zip(valid_y, valid_x):
                         drawn_points.add((lx, ly))
+                    for jy, jx in zip(junction_valid_y, junction_valid_x):
+                        drawn_points.add((jx, jy))
                 else:
                     # Pas de contenu sur cette ligne, ne rien dessiner
                     pass
@@ -6077,6 +6109,21 @@ def draw_path_follow(
 
                     # Appliquer la couleur sur tous les pixels de la ligne de fermeture (force draw)
                     variables.drawn_frame[close_valid_y, close_valid_x] = close_content_color
+
+                    # Ajouter des cercles aux extrémités pour des coins arrondis (line join)
+                    # Rayon du cercle = 1 pixel (même épaisseur que la ligne de fermeture)
+                    for endpoint in [closing_start, closing_end]:
+                        ep_x, ep_y = int(endpoint[0]), int(endpoint[1])
+                        # Créer un petit cercle au point de jonction
+                        cap_mask = np.zeros_like(line_mask)
+                        cv2.circle(cap_mask, (ep_x, ep_y), 1, 255, -1, cv2.LINE_AA)
+                        cap_y, cap_x = np.where(cap_mask > 0)
+                        cap_bounds = ((cap_x >= 0) & (cap_x < variables.resize_wd) &
+                                     (cap_y >= 0) & (cap_y < variables.resize_ht))
+                        cap_valid_y = cap_y[cap_bounds]
+                        cap_valid_x = cap_x[cap_bounds]
+                        # Copier les couleurs depuis l'image originale pour rester fidèle
+                        variables.drawn_frame[cap_valid_y, cap_valid_x] = variables.img[cap_valid_y, cap_valid_x]
 
                     # Mettre à jour les points dessinés
                     for ly, lx in zip(close_valid_y, close_valid_x):
