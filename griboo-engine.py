@@ -1699,7 +1699,8 @@ def draw_svg_path_handwriting(
         # Fall back to existing column-based method
         draw_text_handwriting(
             variables, skip_rate, mode,
-            eraser, eraser_mask_inv, eraser_ht, eraser_wd
+            eraser, eraser_mask_inv, eraser_ht, eraser_wd,
+            text_config
         )
         return
     
@@ -4873,12 +4874,13 @@ def draw_word_by_word_text(
 
 def draw_text_handwriting(
     variables, skip_rate=5, mode='draw',
-    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0,
+    text_config=None
 ):
     """
     Draw text with handwriting animation following character contours.
     Instead of tile-based drawing, this function draws text column-by-column
-    from left to right, top to bottom, simulating natural handwriting.
+    from left to right or right to left, top to bottom, simulating natural handwriting.
     
     Args:
         variables: AllVariables object with image data
@@ -4887,7 +4889,14 @@ def draw_text_handwriting(
         eraser: Eraser image (for eraser mode)
         eraser_mask_inv: Inverted eraser mask (for eraser mode)
         eraser_ht, eraser_wd: Eraser dimensions
+        text_config: Text configuration dictionary (optional)
+            - draw_mode: 'ltr' (left-to-right, default) or 'rtl' (right-to-left) animation direction
     """
+    # Extract draw_mode from text_config (default to 'ltr' for left-to-right)
+    draw_mode = 'ltr'
+    if text_config:
+        draw_mode = text_config.get('draw_mode', 'ltr')
+    
     # For eraser mode, start with the full image visible
     if mode == 'eraser':
         variables.drawn_frame[:, :, :] = variables.img
@@ -4978,11 +4987,22 @@ def draw_text_handwriting(
                         closest_line = line_idx
             return closest_line
         
-        # Sort segments: first by line number, then by x coordinate (left to right), then by y
-        column_segments.sort(key=lambda seg: (get_line_number(seg), seg[0], seg[1]))
+        # Sort segments: first by line number, then by x coordinate
+        # For RTL (right-to-left) mode, sort x in descending order; for LTR (left-to-right), ascending
+        if draw_mode == 'rtl':
+            # Right to left: reverse x coordinate (higher x values first)
+            column_segments.sort(key=lambda seg: (get_line_number(seg), -seg[0], seg[1]))
+        else:
+            # Left to right (default): normal x coordinate order (lower x values first)
+            column_segments.sort(key=lambda seg: (get_line_number(seg), seg[0], seg[1]))
     else:
         # Fallback to original sorting if no segments
-        column_segments.sort(key=lambda seg: (seg[0], seg[1]))
+        if draw_mode == 'rtl':
+            # Right to left: reverse x coordinate
+            column_segments.sort(key=lambda seg: (-seg[0], seg[1]))
+        else:
+            # Left to right (default)
+            column_segments.sort(key=lambda seg: (seg[0], seg[1]))
     
     # Initialize animation data if JSON export is enabled
     if variables.export_json:
@@ -8001,7 +8021,8 @@ def draw_layered_whiteboard_animations(
                             eraser=eraser,
                             eraser_mask_inv=eraser_mask_inv,
                             eraser_ht=eraser_ht,
-                            eraser_wd=eraser_wd
+                            eraser_wd=eraser_wd,
+                            text_config=text_config
                         )
             elif layer_mode == 'eraser_smart':
                 # Mode eraser intelligent avec détection de superposition
@@ -8013,6 +8034,7 @@ def draw_layered_whiteboard_animations(
                     # Fall back to standard eraser drawing for actual animation
                     if eraser is not None:
                         if layer_type == 'text':
+                            text_config = layer.get('text_config', {})
                             draw_text_handwriting(
                                 variables=layer_vars,
                                 skip_rate=layer_skip_rate,
@@ -8020,7 +8042,8 @@ def draw_layered_whiteboard_animations(
                                 eraser=eraser,
                                 eraser_mask_inv=eraser_mask_inv,
                                 eraser_ht=eraser_ht,
-                                eraser_wd=eraser_wd
+                                eraser_wd=eraser_wd,
+                                text_config=text_config
                             )
                         else:
                             draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
@@ -8028,6 +8051,7 @@ def draw_layered_whiteboard_animations(
                     print(f"    ⚠️  Intelligent eraser module not available, using standard eraser")
                     if eraser is not None:
                         if layer_type == 'text':
+                            text_config = layer.get('text_config', {})
                             draw_text_handwriting(
                                 variables=layer_vars,
                                 skip_rate=layer_skip_rate,
@@ -8035,7 +8059,8 @@ def draw_layered_whiteboard_animations(
                                 eraser=eraser,
                                 eraser_mask_inv=eraser_mask_inv,
                                 eraser_ht=eraser_ht,
-                                eraser_wd=eraser_wd
+                                eraser_wd=eraser_wd,
+                                text_config=text_config
                             )
                         else:
                             draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
@@ -8059,7 +8084,8 @@ def draw_layered_whiteboard_animations(
                         draw_text_handwriting(
                             variables=layer_vars,
                             skip_rate=layer_skip_rate,
-                            mode='draw'
+                            mode='draw',
+                            text_config=text_config
                         )
                 else:
                     draw_masked_object(
@@ -8088,7 +8114,8 @@ def draw_layered_whiteboard_animations(
                         draw_text_handwriting(
                             variables=layer_vars,
                             skip_rate=layer_skip_rate,
-                            mode='draw'
+                            mode='draw',
+                            text_config=text_config
                         )
                 else:
                     draw_masked_object(
@@ -8119,7 +8146,8 @@ def draw_layered_whiteboard_animations(
                         draw_text_handwriting(
                             variables=layer_vars,
                             skip_rate=layer_skip_rate,
-                            mode='draw'
+                            mode='draw',
+                            text_config=text_config
                         )
                 else:
                     draw_masked_object(
@@ -8167,7 +8195,8 @@ def draw_layered_whiteboard_animations(
                         draw_text_handwriting(
                             variables=layer_vars,
                             skip_rate=layer_skip_rate,
-                            mode='draw'
+                            mode='draw',
+                            text_config=text_config
                         )
                 elif layer_type == 'arrow':
                     # Draw arrow progressively as a path animation

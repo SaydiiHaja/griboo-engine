@@ -174,6 +174,43 @@ Support for vertical text (Asian languages).
 **Parameters:**
 - `vertical`: Set to `true` for vertical text layout (default: false)
 
+#### Drawing Direction Mode
+Controls the direction of the handwriting animation (left-to-right or right-to-left).
+
+**Important:** This is different from the `direction` parameter which controls bidirectional text rendering for RTL languages like Arabic/Hebrew. The `draw_mode` parameter controls the **animation direction** during the handwriting effect.
+
+**Configuration:**
+```json
+{
+  "text_config": {
+    "text": "Hello World",
+    "draw_mode": "rtl"
+  }
+}
+```
+
+**Parameters:**
+- `draw_mode`: `"ltr"` (left-to-right, default) or `"rtl"` (right-to-left) animation direction
+  - `"ltr"`: Text is drawn/animated from left to right (default)
+  - `"rtl"`: Text is drawn/animated from right to left
+
+**Use Cases:**
+- RTL animation for dramatic effect or stylistic choice
+- Matching the natural reading direction for RTL languages
+- Creating reverse-writing effects
+
+**Example - Combining RTL text with RTL animation:**
+```json
+{
+  "text_config": {
+    "text": "مرحبا بالعالم",
+    "direction": "rtl",
+    "draw_mode": "rtl",
+    "align": "right"
+  }
+}
+```
+
 #### Font Fallback Chain
 Automatically tries multiple fonts for complex scripts.
 
@@ -388,6 +425,7 @@ Calculate timing for audio sync:
 | `style` | string | "normal" | Font style: normal, bold, italic, bold_italic |
 | `align` | string | "left" | Text alignment: left, center, right |
 | `direction` | string | "auto" | Text direction: ltr, rtl, auto |
+| `draw_mode` | string | "ltr" | Animation drawing direction: ltr (left-to-right), rtl (right-to-left) |
 | `vertical` | boolean | false | Enable vertical text layout |
 | `line_height` | float | 1.2 | Line height multiplier |
 | `animation_type` | string | "handwriting" | Animation mode |

@@ -1,0 +1,69 @@
+{
+  "output_video": "output/rtl_draw_mode_demo.mp4",
+  "width": 1920,
+  "height": 1080,
+  "frame_rate": 30,
+  "slides": [
+    {
+      "index": 0,
+      "duration": 8,
+      "layers": [
+        {
+          "type": "text",
+          "z_index": 1,
+          "skip_rate": 8,
+          "text_config": {
+            "text": "Left-to-Right Animation",
+            "font": "DejaVuSans",
+            "size": 48,
+            "color": "#0066CC",
+            "style": "bold",
+            "align": "center",
+            "draw_mode": "ltr",
+            "position": {"x": 960, "y": 300},
+            "anchor_point": "center"
+          }
+        },
+        {
+          "type": "text",
+          "z_index": 2,
+          "skip_rate": 8,
+          "text_config": {
+            "text": "Right-to-Left Animation",
+            "font": "DejaVuSans",
+            "size": 48,
+            "color": "#CC6600",
+            "style": "bold",
+            "align": "center",
+            "draw_mode": "rtl",
+            "position": {"x": 960, "y": 500},
+            "anchor_point": "center"
+          }
+        },
+        {
+          "type": "text",
+          "z_index": 3,
+          "skip_rate": 8,
+          "text_config": {
+            "text": "مرحبا بالعالم",
+            "font": "DejaVuSans",
+            "size": 42,
+            "color": "#009966",
+            "style": "bold",
+            "align": "right",
+            "direction": "rtl",
+            "draw_mode": "rtl",
+            "position": {"x": 960, "y": 700},
+            "anchor_point": "center",
+            "text_effects": {
+              "shadow": {
+                "offset": [3, 3],
+                "color": "#888888"
+              }
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
