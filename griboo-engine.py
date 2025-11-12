@@ -48,6 +48,22 @@ except ImportError:
     SVG_CACHE_AVAILABLE = False
     print("⚠️ Warning: svg_points_cache module not available. SVG caching disabled.")
 
+# Import font path cache for performance optimization
+try:
+    from font_path_cache import get_font_cache
+    FONT_CACHE_AVAILABLE = True
+except ImportError:
+    FONT_CACHE_AVAILABLE = False
+    print("⚠️ Warning: font_path_cache module not available. Font path caching disabled.")
+
+# Import image processing cache for performance optimization
+try:
+    from image_cache import get_image_cache
+    IMAGE_CACHE_AVAILABLE = True
+except ImportError:
+    IMAGE_CACHE_AVAILABLE = False
+    print("⚠️ Warning: image_cache module not available. Image caching disabled.")
+
 # Import multithreading engine for parallel processing
 try:
     from multithread_engine import get_engine, shutdown_engine, batch_process_with_threads
@@ -627,6 +643,7 @@ def resolve_font_path(font_name, style='normal'):
     
     This function first checks the fonts.json configuration file for a mapping,
     then falls back to using fontconfig (fc-match) if not found in the config.
+    Results are cached for improved performance.
     
     Args:
         font_name: Font family name (e.g., 'Arial', 'Pacifico', 'DejaVu Sans')
@@ -635,6 +652,13 @@ def resolve_font_path(font_name, style='normal'):
     Returns:
         Path to font file if found, None otherwise
     """
+    # Check cache first for performance
+    if FONT_CACHE_AVAILABLE:
+        cache = get_font_cache()
+        cached_path = cache.get(font_name, style)
+        if cached_path is not None:
+            return cached_path
+    
     # First, check the font configuration file
     font_config = load_font_config()
     
@@ -652,6 +676,9 @@ def resolve_font_path(font_name, style='normal'):
             
             # Verify the file exists
             if os.path.exists(font_path):
+                # Cache the result
+                if FONT_CACHE_AVAILABLE:
+                    cache.put(font_name, style, font_path)
                 return font_path
             else:
                 print(f"  ⚠️ Warning: Font file not found in fonts.json: {font_path}")
@@ -666,6 +693,9 @@ def resolve_font_path(font_name, style='normal'):
             
             # Verify the file exists
             if os.path.exists(font_path):
+                # Cache the result
+                if FONT_CACHE_AVAILABLE:
+                    cache.put(font_name, style, font_path)
                 return font_path
     
     # If not found in config, fall back to fontconfig (fc-match)
@@ -691,10 +721,17 @@ def resolve_font_path(font_name, style='normal'):
             font_path = result.stdout.strip()
             # Verify the file exists
             if os.path.exists(font_path):
+                # Cache the result
+                if FONT_CACHE_AVAILABLE:
+                    cache.put(font_name, style, font_path)
                 return font_path
     except (subprocess.TimeoutExpired, FileNotFoundError, subprocess.SubprocessError, OSError):
         # fc-match not available or failed, continue with fallback mechanism
         pass
+    
+    # Cache negative result (not found) to avoid repeated lookups
+    if FONT_CACHE_AVAILABLE:
+        cache.put(font_name, style, None)
     
     return None
 
@@ -5345,10 +5382,11 @@ def draw_coloriage(
     counter = 0
     total_pixels_colored = 0
     
-    # OPTIMIZATION: Use larger batches for much faster processing
-    # Process multiple pixels per segment using vectorized operations
-    COLORIAGE_MIN_SEGMENT_SIZE = 50  # Larger segments for better performance (was 3)
-    COLORIAGE_SEGMENTS_PER_BAND = 5  # Fewer segments to reduce overhead (was 15)
+    # IMPROVED: Balance between performance and visual quality
+    # Smaller segments for smoother, more natural coloring animation
+    # while still maintaining good performance through vectorization
+    COLORIAGE_MIN_SEGMENT_SIZE = 10  # Smaller for smoother animation (was 50)
+    COLORIAGE_SEGMENTS_PER_BAND = 15  # More segments for better visual flow (was 5)
     
     for band_idx, band in enumerate(bands):
         # Calculate how many segments to break this band into (for animation smoothness)
@@ -6651,6 +6689,35 @@ def draw_masked_object(
     
     # Get indices of tiles with content (vectorized)
     cut_black_indices = np.argwhere(tile_has_content)
+    
+    # IMPROVEMENT: Sort tiles in diagonal pattern for more natural drawing
+    # Similar to coloriage, organize tiles by diagonal bands (i+j) for zigzag effect
+    # This creates a more organic, hand-drawn feel compared to horizontal scanning
+    if len(cut_black_indices) > 0:
+        # Calculate diagonal index for each tile (row + column)
+        diagonal_indices = cut_black_indices[:, 0] + cut_black_indices[:, 1]
+        
+        # Sort by diagonal, then alternate direction within each diagonal
+        # Group tiles by diagonal
+        unique_diagonals = np.unique(diagonal_indices)
+        sorted_indices = []
+        
+        for diag_idx, diag_val in enumerate(unique_diagonals):
+            # Get all tiles in this diagonal
+            tiles_in_diagonal = cut_black_indices[diagonal_indices == diag_val]
+            
+            # Zigzag: alternate sort direction for natural appearance
+            if diag_idx % 2 == 0:
+                # Even diagonals: sort by row (top to bottom)
+                tiles_in_diagonal = tiles_in_diagonal[tiles_in_diagonal[:, 0].argsort()]
+            else:
+                # Odd diagonals: sort by row descending (bottom to top)
+                tiles_in_diagonal = tiles_in_diagonal[tiles_in_diagonal[:, 0].argsort()[::-1]]
+            
+            sorted_indices.append(tiles_in_diagonal)
+        
+        # Concatenate all sorted tiles
+        cut_black_indices = np.vstack(sorted_indices)
 
     counter = 0
     
@@ -7849,6 +7916,10 @@ def draw_layered_whiteboard_animations(
             morph_config = layer.get('morph', layer.get('morphing_config', None))
             path_anim = layer.get('path_animation', None)
             
+            # Save canvas state before drawing this layer
+            # This allows us to restore it if the layer has an exit animation
+            canvas_before_layer = variables.drawn_frame.copy()
+            
             # Check if we need to morph from previous layer
             if layer_idx > 0 and morph_config and morph_config.get('enabled', False):
                 # Generate morph frames from previous drawn frame to current layer
@@ -8447,11 +8518,10 @@ def draw_layered_whiteboard_animations(
                     variables.video_object.write(exit_frame)
                     variables.frames_written += 1
                 
-                # After exit animation, reset to white or keep final frame
-                # depending on whether there are more layers
-                if layer_idx < len(sorted_layers) - 1:
-                    # More layers coming, reset to white
-                    variables.drawn_frame = base_canvas.copy()
+                # After exit animation, restore canvas to state before this layer
+                # This removes only this layer while keeping all previous layers
+                # Layers without exit animations persist on the scene
+                variables.drawn_frame = canvas_before_layer.copy()
             # Apply camera transformation if specified
             camera_config = layer.get('camera', None)
             if camera_config:
