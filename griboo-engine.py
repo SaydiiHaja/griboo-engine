@@ -6995,10 +6995,12 @@ def draw_layered_whiteboard_animations(
                 scale_x = variables.resize_wd / source_width
                 scale_y = variables.resize_ht / source_height
                 
-                # Scale the font size
+                # Scale the font size only by layer scale, not by canvas resize ratio
+                # The canvas resize ratio (scale_x, scale_y) is for positioning, not font size
                 text_config_for_render = text_config.copy()
                 original_size = text_config.get('size', 12)
-                scaled_size = int(original_size * min(scale_x, scale_y))  # Use min to maintain aspect ratio
+                layer_scale = layer.get('scale', 1.0)
+                scaled_size = int(original_size * layer_scale)
                 text_config_for_render['size'] = scaled_size
   
                 anchor_point = layer.get('anchor_point', None)
@@ -7834,9 +7836,17 @@ def draw_layered_whiteboard_animations(
             
             # Get layer mode and animations
             layer_mode = layer.get('mode', 'draw')  # 'draw', 'eraser', or 'static'
+            
+            # Check if eraser_config exists and is enabled, override mode if necessary
+            eraser_config = layer.get('eraser_config', None)
+            if eraser_config and eraser_config.get('enabled', False) and layer_mode == 'draw':
+                # If eraser is enabled and mode wasn't explicitly set, use eraser mode
+                layer_mode = 'eraser'
+            
             entrance_anim = layer.get('entrance_animation', None)
             exit_anim = layer.get('exit_animation', None)
-            morph_config = layer.get('morph', None)
+            # Support both 'morph' and 'morphing_config' keys
+            morph_config = layer.get('morph', layer.get('morphing_config', None))
             path_anim = layer.get('path_animation', None)
             
             # Check if we need to morph from previous layer
