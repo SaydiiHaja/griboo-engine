@@ -7110,6 +7110,11 @@ def draw_layered_whiteboard_animations(
                             center = layer.get('center', True)
                             reverse = layer.get('svg_reverse', False)  # Keep svg_reverse for consistency
                             
+                            # Get transformation parameters
+                            flip_x = layer.get('flipX', False)
+                            flip_y = layer.get('flipY', False)
+                            rotation = layer.get('rotation', 0)
+                            
                             # Calculate scaling factors for position AND size adaptation if source dimensions are specified
                             # This ensures shapes render at correct size when target resolution differs from source
                             source_width = layer.get('source_width', variables.resize_wd)
@@ -7139,7 +7144,7 @@ def draw_layered_whiteboard_animations(
                                 )
                                 print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
                             
-                            # Get points from template
+                            # Get points from template with transformations
                             points = get_path_config_from_template(
                                 path_template_path,
                                 width=layer_width,
@@ -7148,7 +7153,10 @@ def draw_layered_whiteboard_animations(
                                 maintain_aspect=maintain_aspect,
                                 center=center,
                                 position=template_position,
-                                reverse=reverse
+                                reverse=reverse,
+                                flip_x=flip_x,
+                                flip_y=flip_y,
+                                rotation=rotation
                             )
                             
                             print(f"    ✅ {len(points)} points obtenus du template")
@@ -7626,6 +7634,11 @@ def draw_layered_whiteboard_animations(
                                         center = layer.get('center', True)
                                         reverse = layer.get('svg_reverse', False)
                                         
+                                        # Get transformation parameters
+                                        flip_x = layer.get('flipX', False)
+                                        flip_y = layer.get('flipY', False)
+                                        rotation = layer.get('rotation', 0)
+                                        
                                         # Calculate scaling factors for position adaptation
                                         source_width = layer.get('source_width', variables.resize_wd)
                                         source_height = layer.get('source_height', variables.resize_ht)
@@ -7649,7 +7662,7 @@ def draw_layered_whiteboard_animations(
                                             )
                                             print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
                                         
-                                        # Get points from template
+                                        # Get points from template with transformations
                                         points = get_path_config_from_template(
                                             path_template_path,
                                             width=layer_width,
@@ -7658,7 +7671,10 @@ def draw_layered_whiteboard_animations(
                                             maintain_aspect=maintain_aspect,
                                             center=center,
                                             position=template_position,
-                                            reverse=reverse
+                                            reverse=reverse,
+                                            flip_x=flip_x,
+                                            flip_y=flip_y,
+                                            rotation=rotation
                                         )
                                         
                                         # Store the path_config in the layer for path_follow animation
