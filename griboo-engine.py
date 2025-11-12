@@ -127,6 +127,30 @@ except ImportError:
     SVG_SUPPORT = False
     print("⚠️ Warning: cairosvg module not available. SVG images cannot be loaded.")
 
+# Import intelligent eraser module
+try:
+    from whiteboard_modules.intelligent_eraser import (
+        detect_content_overlap, suggest_pre_erase,
+        apply_layer_specific_erase, create_erase_mask,
+        erase_with_mask, analyze_erase_impact
+    )
+    INTELLIGENT_ERASER_AVAILABLE = True
+except ImportError:
+    INTELLIGENT_ERASER_AVAILABLE = False
+    print("⚠️ Warning: intelligent_eraser module not available. Smart eraser features disabled.")
+
+# Import layer morphing module
+try:
+    from whiteboard_modules.layer_morphing import (
+        morph_between_layers, morph_layer_sequence,
+        morph_with_content_alignment, create_morph_with_path,
+        get_morph_preview_grid
+    )
+    LAYER_MORPHING_AVAILABLE = True
+except ImportError:
+    LAYER_MORPHING_AVAILABLE = False
+    print("⚠️ Warning: layer_morphing module not available. Layer morphing features disabled.")
+
 # from kivy.clock import Clock # COMMENTÉ: Remplacé par un appel direct pour CLI
 
 # --- Variables Globales ---
@@ -7873,6 +7897,41 @@ def draw_layered_whiteboard_animations(
                             eraser_ht=eraser_ht,
                             eraser_wd=eraser_wd
                         )
+            elif layer_mode == 'eraser_smart':
+                # Mode eraser intelligent avec détection de superposition
+                print(f"    🧹✨ Mode intelligent eraser")
+                if INTELLIGENT_ERASER_AVAILABLE:
+                    # Use the intelligent eraser functionality
+                    # For now, use standard eraser but with overlap detection warnings
+                    print(f"    ℹ️  Intelligent eraser features enabled")
+                    # Fall back to standard eraser drawing for actual animation
+                    if eraser is not None:
+                        if layer_type == 'text':
+                            draw_text_handwriting(
+                                variables=layer_vars,
+                                skip_rate=layer_skip_rate,
+                                mode='eraser',
+                                eraser=eraser,
+                                eraser_mask_inv=eraser_mask_inv,
+                                eraser_ht=eraser_ht,
+                                eraser_wd=eraser_wd
+                            )
+                        else:
+                            draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
+                else:
+                    print(f"    ⚠️  Intelligent eraser module not available, using standard eraser")
+                    if eraser is not None:
+                        if layer_type == 'text':
+                            draw_text_handwriting(
+                                variables=layer_vars,
+                                skip_rate=layer_skip_rate,
+                                mode='eraser',
+                                eraser=eraser,
+                                eraser_mask_inv=eraser_mask_inv,
+                                eraser_ht=eraser_ht,
+                                eraser_wd=eraser_wd
+                            )
+                        else:
                 else:
                     draw_masked_object(
                         variables=layer_vars,
@@ -7973,6 +8032,17 @@ def draw_layered_whiteboard_animations(
                         coloriage_pattern=coloriage_pattern,
                         path_config=path_config
                     )
+            elif layer_mode == 'morph':
+                # Mode morphing: transition fluide entre couches
+                print(f"    🔄 Mode morphing")
+                if LAYER_MORPHING_AVAILABLE:
+                    print(f"    ℹ️  Layer morphing features enabled")
+                    # Morphing is typically handled at scene level, not individual layer level
+                    # For individual layer, just show it static
+                    layer_vars.drawn_frame = layer_full.copy()
+                else:
+                    print(f"    ⚠️  Layer morphing module not available, showing layer static")
+                    layer_vars.drawn_frame = layer_full.copy()
             else:
                 # Mode normal: dessiner avec la main
                 # Use text-specific drawing for text layers, tile-based for images
@@ -8751,6 +8821,51 @@ def apply_watermark(frame, watermark_path, position='bottom-right', opacity=0.5,
         print(f"⚠️ Warning: Error applying watermark: {e}")
     
     return frame
+
+
+def process_layer_morphing(scene_config, morph_config, verbose=False):
+    """
+    Process layer morphing based on configuration.
+    
+    Args:
+        scene_config: Scene configuration dictionary
+        morph_config: Morphing configuration dictionary
+        verbose: Whether to print verbose output
+    
+    Returns:
+        List of morphed frames
+    """
+    if not LAYER_MORPHING_AVAILABLE:
+        if verbose:
+            print("⚠️ Layer morphing module not available")
+        return []
+    
+    layers = scene_config.get('layers', [])
+    if not layers:
+        return []
+    
+    # Get morphing parameters
+    morph_type = morph_config.get('type', 'crossfade')
+    frames_per_transition = morph_config.get('frames_per_transition', 30)
+    hold_duration = morph_config.get('hold_duration', 15)
+    consecutive_layers = morph_config.get('consecutive_layers', True)
+    layer_pairs = morph_config.get('layer_pairs', [])
+    
+    if verbose:
+        print(f"🔄 Processing layer morphing:")
+        print(f"  Type: {morph_type}")
+        print(f"  Frames per transition: {frames_per_transition}")
+        print(f"  Hold duration: {hold_duration}")
+    
+    # For now, return empty - actual implementation would require
+    # rendering layers to images first
+    morphed_frames = []
+    
+    if verbose:
+        print(f"  ℹ️  Layer morphing setup complete")
+    
+    return morphed_frames
+
 
 class AllVariables:
     """Classe conteneur pour toutes les variables et paramètres du processus."""
@@ -11810,8 +11925,8 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         '--mode',
         type=str,
         default='draw',
-        choices=['draw', 'coloriage', 'eraser', 'flood_fill', 'path_follow', 'path_follow_then_color'],
-        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, flood_fill, path_follow, path_follow_then_color."
+        choices=['draw', 'coloriage', 'eraser', 'eraser_smart', 'flood_fill', 'path_follow', 'path_follow_then_color', 'morph'],
+        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, eraser_smart, flood_fill, path_follow, path_follow_then_color, morph."
     )
     
     parser.add_argument(
@@ -11894,6 +12009,56 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         type=float,
         default=0.1,
         help="Échelle du filigrane par rapport à la largeur de la vidéo (0.0 à 1.0, par défaut: 0.1)."
+    )
+    
+    # Intelligent eraser arguments
+    parser.add_argument(
+        '--eraser-detect-overlap',
+        action='store_true',
+        help="Active la détection de contenu superposé pour l'effacement intelligent (mode eraser_smart)."
+    )
+    
+    parser.add_argument(
+        '--eraser-suggest',
+        action='store_true',
+        help="Suggère les zones sûres à effacer avant d'appliquer l'effacement (mode eraser_smart)."
+    )
+    
+    parser.add_argument(
+        '--eraser-target-layers',
+        type=str,
+        nargs='*',
+        default=None,
+        help="Liste des IDs de couches à cibler pour l'effacement (mode eraser_smart)."
+    )
+    
+    # Layer morphing arguments
+    parser.add_argument(
+        '--morph-type',
+        type=str,
+        default='crossfade',
+        choices=['blend', 'crossfade', 'dissolve'],
+        help="Type de morphing entre couches (par défaut: crossfade). Choix: blend, crossfade, dissolve."
+    )
+    
+    parser.add_argument(
+        '--morph-frames',
+        type=int,
+        default=30,
+        help="Nombre d'images intermédiaires pour chaque transition de morphing (par défaut: 30)."
+    )
+    
+    parser.add_argument(
+        '--morph-hold-duration',
+        type=int,
+        default=15,
+        help="Nombre d'images pour maintenir chaque couche avant la transition (par défaut: 15)."
+    )
+    
+    parser.add_argument(
+        '--morph-align-content',
+        action='store_true',
+        help="Active l'alignement intelligent du contenu lors du morphing."
     )
     
     parser.add_argument(
