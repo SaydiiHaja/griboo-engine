@@ -9645,7 +9645,22 @@ def export_scene_to_video(scene_config, output_path, fps=30, duration=None,
     
     # Determine duration
     if duration is None:
-        duration = scene_config.get('duration', 5.0)
+        # Check if duration is specified in scene config
+        if 'duration' in scene_config:
+            duration = scene_config['duration']
+        else:
+            # Calculate duration dynamically from layer durations
+            layers = scene_config.get('layers', [])
+            if layers:
+                total_duration = 0.0
+                for layer in layers:
+                    # Get layer duration (draw_duration, duration, or default)
+                    layer_duration = layer.get('draw_duration', layer.get('duration', 2.0))
+                    total_duration += layer_duration
+                duration = total_duration if total_duration > 0 else 5.0
+                print(f"  ⏱️  Calculated duration from {len(layers)} layer(s): {duration:.2f}s")
+            else:
+                duration = 5.0  # Default if no layers
     
     # Calculate total frames
     total_frames = int(duration * fps)
