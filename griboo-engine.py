@@ -7932,16 +7932,7 @@ def draw_layered_whiteboard_animations(
                                 eraser_wd=eraser_wd
                             )
                         else:
-                else:
-                    draw_masked_object(
-                        variables=layer_vars,
-                        skip_rate=layer_skip_rate,
-                        mode='eraser',
-                        eraser=eraser,
-                        eraser_mask_inv=eraser_mask_inv,
-                        eraser_ht=eraser_ht,
-                        eraser_wd=eraser_wd
-                    )
+                            draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
             elif layer_mode == 'flood_fill':
                 # Mode flood fill: remplir les régions progressivement
                 print(f"    🎨 Mode flood fill")
