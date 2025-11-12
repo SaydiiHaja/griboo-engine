@@ -7849,6 +7849,10 @@ def draw_layered_whiteboard_animations(
             morph_config = layer.get('morph', layer.get('morphing_config', None))
             path_anim = layer.get('path_animation', None)
             
+            # Save canvas state before drawing this layer
+            # This allows us to restore it if the layer has an exit animation
+            canvas_before_layer = variables.drawn_frame.copy()
+            
             # Check if we need to morph from previous layer
             if layer_idx > 0 and morph_config and morph_config.get('enabled', False):
                 # Generate morph frames from previous drawn frame to current layer
@@ -8447,11 +8451,10 @@ def draw_layered_whiteboard_animations(
                     variables.video_object.write(exit_frame)
                     variables.frames_written += 1
                 
-                # After exit animation, reset to white or keep final frame
-                # depending on whether there are more layers
-                if layer_idx < len(sorted_layers) - 1:
-                    # More layers coming, reset to white
-                    variables.drawn_frame = base_canvas.copy()
+                # After exit animation, restore canvas to state before this layer
+                # This removes only this layer while keeping all previous layers
+                # Layers without exit animations persist on the scene
+                variables.drawn_frame = canvas_before_layer.copy()
             # Apply camera transformation if specified
             camera_config = layer.get('camera', None)
             if camera_config:
