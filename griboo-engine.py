@@ -2402,40 +2402,48 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned in the center of the layer, moving with it
-        hand_x = offset + int(w / 2 - hand_wd / 2)
+        # Hand positioned at the leading edge of the content
+        # The content starts at 'offset' and extends to the right
+        # Position hand at the left edge (leading edge) of the visible content
+        hand_x = offset - int(hand_wd * 0.3)  # Slightly behind the leading edge
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'right':
         # Push from right side - element slides in from right
         offset = int(w * progress)
         if offset > 0:
             result[:, w-offset:] = frame[:, :offset]
-        # Hand positioned in the center of the layer, moving with it
-        hand_x = w - offset + int(w / 2 - hand_wd / 2)
+        # Hand positioned at the leading edge of the content
+        # The content is at the right side, starting at w-offset
+        # Position hand at the right edge (leading edge) of the visible content
+        hand_x = w - offset + int(hand_wd * 0.3)  # Slightly ahead of the leading edge
         hand_y = int(h / 2 - hand_ht / 2)
     elif direction == 'top':
         # Push from top - element slides in from top
         offset = int(h * (1 - progress))
         if offset < h:
             result[offset:, :] = frame[:h-offset, :]
-        # Hand positioned in the center of the layer, moving with it
+        # Hand positioned at the leading edge of the content
+        # The content starts at 'offset' and extends downward
+        # Position hand at the top edge (leading edge) of the visible content
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = offset + int(h / 2 - hand_ht / 2)
+        hand_y = offset - int(hand_ht * 0.3)  # Slightly above the leading edge
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom
         offset = int(h * progress)
         if offset > 0:
             result[h-offset:, :] = frame[:offset, :]
-        # Hand positioned in the center of the layer, moving with it
+        # Hand positioned at the leading edge of the content
+        # The content is at the bottom, starting at h-offset
+        # Position hand at the bottom edge (leading edge) of the visible content
         hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = h - offset + int(h / 2 - hand_ht / 2)
+        hand_y = h - offset + int(hand_ht * 0.3)  # Slightly below the leading edge
     else:
         # Default to left if direction not recognized
         offset = int(w * (1 - progress))
         if offset < w:
             result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned in the center of the layer, moving with it
-        hand_x = offset + int(w / 2 - hand_wd / 2)
+        # Hand positioned at the leading edge of the content (same as 'left')
+        hand_x = offset - int(hand_wd * 0.3)  # Slightly behind the leading edge
         hand_y = int(h / 2 - hand_ht / 2)
     
     # Draw hand on the result frame
@@ -9529,8 +9537,11 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
             flip_x = layer.get('flipX', False)
             flip_y = layer.get('flipY', False)
             
-            # Apply transformations if needed
-            if rotation != 0 or flip_x or flip_y:
+            # Check if this layer uses path_template (transformations already applied)
+            uses_path_template = layer.get('path_template', None) is not None
+            
+            # Apply transformations if needed (skip if already applied via path_template)
+            if (rotation != 0 or flip_x or flip_y) and not uses_path_template:
                 # Get image dimensions
                 layer_h, layer_w = layer_img.shape[:2]
                 

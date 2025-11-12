@@ -451,10 +451,11 @@ def extract_svg_colors(svg_path):
                         elif key == 'fill-rule':
                             colors['has_fill_rule'] = True
             
-            if colors['has_fill_rule'] and not colors['fill']:
-                colors['fill'] = '#000000'
-            
-            if not colors['stroke'] and not colors['fill']:
+            # Only set defaults if absolutely no color information is found
+            # This preserves user-specified colors and avoids forcing black
+            # when the SVG should be stroked/filled with a different color
+            if not colors['stroke'] and not colors['fill'] and not colors['has_fill_rule']:
+                # No color information at all, default to black stroke
                 colors['stroke'] = '#000000'
         
         return colors if (colors['fill'] or colors['stroke']) else None
