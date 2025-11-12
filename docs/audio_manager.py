@@ -454,6 +454,29 @@ def add_audio_to_video(
         True if successful, False otherwise
     """
     try:
+        # Check if FFmpeg is available
+        try:
+            ffmpeg_check = subprocess.run(
+                ['ffmpeg', '-version'],
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                timeout=5
+            )
+            if ffmpeg_check.returncode != 0:
+                print("❌ FFmpeg is not working properly")
+                print("   Install FFmpeg: sudo apt-get install ffmpeg (Linux) or brew install ffmpeg (macOS)")
+                return False
+        except FileNotFoundError:
+            print("❌ FFmpeg is not installed!")
+            print("   FFmpeg is required for adding audio to videos.")
+            print("   Install FFmpeg:")
+            print("     - Linux: sudo apt-get install ffmpeg")
+            print("     - macOS: brew install ffmpeg")
+            print("     - Windows: Download from https://ffmpeg.org/download.html")
+            return False
+        except subprocess.TimeoutExpired:
+            print("⚠️ FFmpeg check timed out, but continuing anyway...")
+        
         if not os.path.exists(video_path):
             print(f"⚠️ Video file not found: {video_path}")
             return False
@@ -475,6 +498,10 @@ def add_audio_to_video(
             output_path
         ]
         
+        print(f"🎬 Adding audio to video with FFmpeg...")
+        print(f"   Video: {os.path.basename(video_path)}")
+        print(f"   Audio: {os.path.basename(audio_path)}")
+        
         # Run FFmpeg
         result = subprocess.run(
             cmd,
@@ -485,13 +512,35 @@ def add_audio_to_video(
         
         if result.returncode == 0:
             print(f"✅ Video with audio created: {output_path}")
+            # Verify the output file was created
+            if not os.path.exists(output_path):
+                print(f"⚠️ Warning: FFmpeg reported success but output file not found!")
+                return False
+            file_size = os.path.getsize(output_path)
+            print(f"   File size: {file_size / (1024*1024):.2f} MB")
             return True
         else:
-            print(f"❌ FFmpeg error: {result.stderr}")
+            print(f"❌ FFmpeg failed with return code: {result.returncode}")
+            # Print relevant error lines from stderr
+            error_lines = result.stderr.strip().split('\n')
+            print("   FFmpeg error output:")
+            for line in error_lines[-10:]:  # Show last 10 lines
+                if line.strip():
+                    print(f"     {line}")
             return False
             
+    except FileNotFoundError:
+        print("❌ FFmpeg is not installed!")
+        print("   FFmpeg is required for adding audio to videos.")
+        print("   Install FFmpeg:")
+        print("     - Linux: sudo apt-get install ffmpeg")
+        print("     - macOS: brew install ffmpeg")
+        print("     - Windows: Download from https://ffmpeg.org/download.html")
+        return False
     except Exception as e:
         print(f"❌ Error adding audio to video: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
 
