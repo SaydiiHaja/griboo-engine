@@ -516,6 +516,24 @@ def process_audio_config(
     
     success = True
     
+    # Process simple file_path format (for backward compatibility)
+    # This handles configs like: {"file_path": "audio.mp3", "volume": 0.8, "loop": false}
+    if 'file_path' in audio_config:
+        path = audio_config.get('file_path', '')
+        volume = audio_config.get('volume', 1.0)
+        loop = audio_config.get('loop', False)
+        
+        # Skip blob URLs as they won't work in file system
+        if path.startswith('blob:'):
+            print(f"⚠️ Skipping blob URL audio (not supported): {path}")
+            return True
+        
+        # Treat simple file_path as voice-over starting at current_time
+        if path and os.path.exists(path):
+            success &= audio_manager.add_voice_over(path, current_time, volume)
+        elif path:
+            print(f"⚠️ Audio file not found: {path}")
+    
     # Process background music
     if 'background_music' in audio_config:
         music_cfg = audio_config['background_music']
@@ -572,6 +590,48 @@ def process_audio_config(
     return success
 
 
+def process_slide_audio(
+    slide_config: Dict,
+    audio_manager: AudioManager,
+    slide_start_time: float = 0.0
+) -> bool:
+    """
+    Process audio configuration for a specific slide.
+    
+    Supports:
+    - Voice-over per slide
+    - Sound effects per slide
+    - Layer-level audio
+    
+    Args:
+        slide_config: Slide configuration dictionary
+        audio_manager: AudioManager instance to add audio to
+        slide_start_time: Start time of this slide in the video (seconds)
+        
+    Returns:
+        True if successful, False otherwise
+    """
+    if not slide_config:
+        return True
+    
+    success = True
+    
+    # Process slide-level audio
+    if 'audio' in slide_config:
+        audio_cfg = slide_config['audio']
+        success &= process_audio_config(audio_cfg, audio_manager, slide_start_time)
+    
+    # Process layer-level audio
+    if 'layers' in slide_config:
+        for layer in slide_config['layers']:
+            if 'audio' in layer:
+                layer_audio = layer['audio']
+                # Process layer audio relative to slide start time
+                success &= process_audio_config(layer_audio, audio_manager, slide_start_time)
+    
+    return success
+
+
 # Example configuration format
 EXAMPLE_AUDIO_CONFIG = {
     "audio": {
@@ -601,9 +661,35 @@ EXAMPLE_AUDIO_CONFIG = {
     "slides": [
         {
             "index": 0,
+            # Slide-level voice-over (recommended for narration)
+            "audio": {
+                "file_path": "audio/slide_voiceover.mp3",
+                "volume": 0.8,
+                "loop": False
+            },
+            "layers": [
+                {
+                    "type": "text",
+                    "text_config": {"text": "Hello"},
+                    # Layer-level sound effect
+                    "audio": {
+                        "sound_effects": [
+                            {
+                                "path": "audio/pop.wav",
+                                "start_time": 0.5,
+                                "volume": 0.7
+                            }
+                        ]
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            # Alternative slide-level audio format
             "audio": {
                 "typewriter": {
-                    "start_time": 1.0,
+                    "start_time": 0.0,
                     "num_characters": 20,
                     "char_interval": 0.1,
                     "volume": 0.3

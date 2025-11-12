@@ -116,7 +116,7 @@ except ImportError:
 try:
     from audio_manager import (
         AudioManager, add_audio_to_video, process_audio_config,
-        PYDUB_AVAILABLE
+        process_slide_audio, PYDUB_AVAILABLE
     )
     AUDIO_MODULE_AVAILABLE = True
 except ImportError:
@@ -11576,6 +11576,10 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     # Préparer les configurations de transition par slide
     transition_configs = []
     
+    # Track cumulative slide start times for audio processing
+    slide_start_times = []
+    cumulative_time = 0.0
+    
     # Traiter chaque slide/image
     for idx in range(1, num_items + 1):
         # Determine if this is an image-based or layer-based slide
@@ -11737,6 +11741,12 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 if slide_mode == 'coloriage':
                     print(f"  Pattern de coloriage: {slide_coloriage_pattern}")
             
+            # Process slide-level audio if audio manager is available
+            if audio_manager is not None and slide_config:
+                # Store slide start time
+                slide_start_times.append((idx, cumulative_time, slide_config))
+                # Note: We'll process all slide audio after videos are generated and we know exact durations
+            
             # Stocker la config de transition pour plus tard
             transition_config = {}
             if per_slide_config and 'transitions' in per_slide_config:
@@ -11784,6 +11794,14 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             else:
                 generated_videos.append(save_video_path)
                 print(f"  ✅ Vidéo générée (sans conversion): {os.path.basename(save_video_path)}")
+            
+            # Update cumulative time for next slide
+            # Note: We'll calculate exact duration from the video file later
+            # For now, estimate based on frame count if available
+            if audio_manager is not None:
+                # Rough estimate: we'll refine this later with actual video duration
+                estimated_duration = slide_duration
+                cumulative_time += estimated_duration
         
         except Exception as e:
             print(f"  ❌ Erreur lors du traitement de l'image {idx}: {e}")
@@ -11829,6 +11847,13 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                             print(f"📊 Video duration: {duration_seconds:.2f}s")
                 except Exception as e:
                     print(f"⚠️ Could not determine video duration: {e}")
+                
+                # Process slide-level audio now that we know exact timing
+                if slide_start_times:
+                    print("🎵 Processing slide-level audio...")
+                    for slide_idx, start_time, slide_cfg in slide_start_times:
+                        if AUDIO_MODULE_AVAILABLE:
+                            process_slide_audio(slide_cfg, audio_manager, start_time)
                 
                 # Export mixed audio
                 temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
@@ -11917,6 +11942,13 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                         print(f"📊 Video duration: {duration_seconds:.2f}s")
             except Exception as e:
                 print(f"⚠️ Could not determine video duration: {e}")
+            
+            # Process slide-level audio now that we know exact timing
+            if slide_start_times:
+                print("🎵 Processing slide-level audio...")
+                for slide_idx, start_time, slide_cfg in slide_start_times:
+                    if AUDIO_MODULE_AVAILABLE:
+                        process_slide_audio(slide_cfg, audio_manager, start_time)
             
             # Export mixed audio
             temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
