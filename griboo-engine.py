@@ -7380,9 +7380,7 @@ def draw_layered_whiteboard_animations(
                                 'height': layer_height
                             }
                             # Add fill color if available
-                            if colors and colors.get('fill'):
-                                shape_config['fill_color'] = existing_shape_config.get('fill_color', colors['fill'])
-                            elif 'fill_color' in existing_shape_config:
+                            if 'fill_color' in existing_shape_config:
                                 shape_config['fill_color'] = existing_shape_config['fill_color']
                             
                             # Store the shape_config back into the layer
