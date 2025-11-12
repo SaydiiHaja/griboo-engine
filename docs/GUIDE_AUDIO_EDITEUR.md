@@ -15,35 +15,6 @@ L'éditeur Griboo Engine dispose d'un système audio complet permettant d'ajoute
 
 ## 🚀 Démarrage Rapide
 
-### Prérequis
-
-1. **Installer pydub** (une seule fois) :
-```bash
-pip install pydub
-```
-
-2. **Vérifier FFmpeg** (généralement déjà installé) :
-```bash
-ffmpeg -version
-```
-
-Si FFmpeg n'est pas installé :
-- **Ubuntu/Debian** : `sudo apt-get install ffmpeg`
-- **macOS** : `brew install ffmpeg`
-- **Windows** : Télécharger depuis https://ffmpeg.org/download.html
-
-### Premier test (30 secondes)
-
-Ajouter une musique de fond à une vidéo :
-
-```bash
-python whiteboard_animator.py demo/1.jpg \
-    --background-music audio/musique.mp3 \
-    --music-volume 0.5
-```
-
----
-
 ## 📋 Table des Matières
 
 1. [Méthodes d'Ajout Audio](#méthodes-dajout-audio)
@@ -66,52 +37,6 @@ Il existe deux façons d'ajouter de l'audio à vos animations :
 ### Méthode 1 : Arguments en Ligne de Commande (Simple)
 
 Pour une configuration rapide et simple :
-
-```bash
-python whiteboard_animator.py image.jpg \
-    --background-music audio/musique.mp3 \
-    --music-volume 0.5 \
-    --enable-drawing-sound
-```
-
-**Avantages** : Rapide, facile pour des besoins simples  
-**Limitations** : Options limitées, pas de contrôle fin du timing
-
-### Méthode 2 : Fichier de Configuration JSON (Avancé)
-
-Pour un contrôle complet et des configurations complexes :
-
-```bash
-python whiteboard_animator.py \
-    --config slides.json \
-    --audio-config audio_config.json
-```
-
-**Avantages** : Contrôle complet, timing précis, multiples pistes  
-**Recommandé pour** : Projets professionnels, vidéos complexes
-
----
-
-## Musique de Fond
-
-### Via Ligne de Commande
-
-```bash
-python whiteboard_animator.py image.jpg \
-    --background-music audio/musique.mp3 \
-    --music-volume 0.4 \
-    --music-fade-in 2.0 \
-    --music-fade-out 3.0
-```
-
-**Arguments disponibles :**
-
-| Argument | Type | Défaut | Description |
-|----------|------|--------|-------------|
-| `--background-music` | string | Aucun | Chemin vers le fichier de musique |
-| `--music-volume` | float | 0.5 | Volume (0.0 = silence, 1.0 = maximum) |
-| `--music-fade-in` | float | 0.0 | Durée du fondu d'entrée (secondes) |
-| `--music-fade-out` | float | 0.0 | Durée du fondu de sortie (secondes) |
 
 ### Via Configuration JSON
 
@@ -273,13 +198,6 @@ L'éditeur peut générer automatiquement des sons pour améliorer le réalisme 
 
 Pour les animations de texte avec effet de frappe.
 
-#### Via Ligne de Commande
-
-```bash
-python whiteboard_animator.py image.jpg \
-    --enable-typewriter-sound
-```
-
 #### Via Configuration JSON
 
 **Configuration Globale** (pour toutes les animations de texte) :
@@ -328,13 +246,6 @@ python whiteboard_animator.py image.jpg \
 ### 2. Son de Dessin
 
 Pour les animations de type sketch/dessin.
-
-#### Via Ligne de Commande
-
-```bash
-python whiteboard_animator.py image.jpg \
-    --enable-drawing-sound
-```
 
 #### Via Configuration JSON
 
@@ -477,15 +388,6 @@ Voici un exemple complet combinant tous les éléments audio :
 }
 ```
 
-### Exécution
-
-```bash
-python whiteboard_animator.py \
-    --config presentation.json \
-    --audio-config audio_config.json
-```
-
----
 
 ## Exemples Pratiques
 
@@ -710,7 +612,7 @@ La vidéo finale sera en **MP4 avec audio AAC intégré**.
 
 1. Générez votre vidéo sans audio :
    ```bash
-   python whiteboard_animator.py --config slides.json
+   python griboo-engine.py --config slides.json
    ```
 
 2. Regardez la vidéo et notez les timings importants
@@ -741,90 +643,6 @@ Timings pour les événements :
 
 ---
 
-## Organisation des Fichiers
-
-### Structure Recommandée
-
-```
-projet/
-├── config/
-│   ├── slides.json          # Configuration principale
-│   └── audio_config.json    # Configuration audio
-├── audio/
-│   ├── musique/
-│   │   ├── fond_calme.mp3
-│   │   └── fond_energique.mp3
-│   ├── effets/
-│   │   ├── whoosh.wav
-│   │   ├── pop.wav
-│   │   ├── ding.wav
-│   │   └── transition.wav
-│   └── narration/
-│       ├── intro.mp3
-│       ├── section1.mp3
-│       ├── section2.mp3
-│       └── conclusion.mp3
-├── images/
-│   ├── slide1.jpg
-│   └── slide2.jpg
-└── output/
-    └── video_finale.mp4
-```
-
-### Conventions de Nommage
-
-- **Musique** : `fond_[description].mp3`
-- **Effets** : `[nom_effet].wav`
-- **Narration** : `[section_numero].mp3` ou `[nom_section].mp3`
-
----
-
-## Résolution de Problèmes
-
-### Erreur : "pydub not installed"
-
-**Cause** : La bibliothèque pydub n'est pas installée.
-
-**Solution** :
-```bash
-pip install pydub
-```
-
-**Vérification** :
-```bash
-python -c "import pydub; print('pydub installé!')"
-```
-
----
-
-### Erreur : "FFmpeg not found" ou "FFmpeg error"
-
-**Cause** : FFmpeg n'est pas installé ou n'est pas dans le PATH.
-
-**Solution selon OS** :
-
-**Ubuntu/Debian** :
-```bash
-sudo apt-get update
-sudo apt-get install ffmpeg
-```
-
-**macOS** :
-```bash
-brew install ffmpeg
-```
-
-**Windows** :
-1. Téléchargez FFmpeg depuis https://ffmpeg.org/download.html
-2. Extrayez l'archive
-3. Ajoutez le dossier `bin` au PATH système
-
-**Vérification** :
-```bash
-ffmpeg -version
-```
-
----
 
 ### L'Audio ne se Lit Pas dans la Vidéo
 
@@ -955,22 +773,6 @@ ffmpeg -version
 
 ---
 
-### Export Audio Séparé ne Fonctionne Pas
-
-**Commande** :
-```bash
-python whiteboard_animator.py \
-    --config slides.json \
-    --audio-config audio.json \
-    --audio-output audio_final.wav
-```
-
-**Vérifications** :
-1. Le chemin de sortie est-il valide ?
-2. Avez-vous les droits d'écriture ?
-3. L'extension est-elle `.wav` ou `.mp3` ?
-
----
 
 ## Workflow Recommandé
 
@@ -1010,7 +812,7 @@ python whiteboard_animator.py \
 
 2. **Générez la vidéo de test** :
    ```bash
-   python whiteboard_animator.py --config slides.json
+   python griboo-engine.py --config slides.json
    ```
 
 3. **Vérifiez la durée** :
@@ -1038,7 +840,7 @@ python whiteboard_animator.py \
 
 3. **Générez la version complète** :
    ```bash
-   python whiteboard_animator.py \
+   python griboo-engine.py \
        --config slides.json \
        --audio-config audio.json \
        --output video_finale.mp4
@@ -1058,7 +860,7 @@ python whiteboard_animator.py \
 
 3. **Version finale** :
    ```bash
-   python whiteboard_animator.py \
+   python griboo-engine.py \
        --config slides.json \
        --audio-config audio_final.json \
        --output production_finale.mp4
@@ -1118,78 +920,6 @@ python whiteboard_animator.py \
    - Édition professionnelle
    - Nettoyage audio avancé
    - Mixage multi-pistes
-
----
-
-## API et Usage Programmatique
-
-Pour les développeurs souhaitant utiliser l'audio via Python :
-
-```python
-from audio_manager import AudioManager
-
-# Créer le gestionnaire audio
-audio_mgr = AudioManager(frame_rate=30)
-
-# Définir la durée totale
-audio_mgr.set_total_duration(20.0)  # 20 secondes
-
-# Ajouter musique de fond
-audio_mgr.load_background_music(
-    "audio/musique.mp3",
-    volume=0.5,
-    loop=True,
-    fade_in=2.0,
-    fade_out=3.0
-)
-
-# Ajouter effets sonores
-audio_mgr.add_sound_effect(
-    "audio/whoosh.wav",
-    start_time=2.5,
-    volume=0.8
-)
-
-audio_mgr.add_sound_effect(
-    "audio/pop.wav",
-    start_time=5.0,
-    volume=0.7
-)
-
-# Ajouter voice-over
-audio_mgr.add_voice_over(
-    "audio/narration.mp3",
-    start_time=0.5,
-    volume=1.0
-)
-
-# Générer son typewriter
-audio_mgr.generate_typewriter_sound(
-    start_time=7.0,
-    num_characters=50,
-    char_interval=0.1,
-    volume=0.3
-)
-
-# Générer son de dessin
-audio_mgr.generate_drawing_sound(
-    start_time=10.0,
-    duration=5.0,
-    volume=0.2
-)
-
-# Exporter l'audio mixé
-audio_mgr.export_audio("output_audio.wav")
-
-# Combiner avec vidéo
-from audio_manager import add_audio_to_video
-
-add_audio_to_video(
-    "video_sans_audio.mp4",
-    "output_audio.wav",
-    "video_finale.mp4"
-)
-```
 
 ---
 
@@ -1353,92 +1083,6 @@ add_audio_to_video(
 
 ---
 
-## Checklist Avant Production
-
-### ✅ Liste de Vérification Complète
-
-#### Préparation
-- [ ] pydub est installé (`pip install pydub`)
-- [ ] FFmpeg est installé et fonctionnel (`ffmpeg -version`)
-- [ ] Tous les fichiers audio existent et sont accessibles
-- [ ] Les formats audio sont supportés (MP3, WAV, OGG, M4A)
-- [ ] La structure de dossiers est organisée
-
-#### Configuration
-- [ ] Le fichier de configuration JSON est valide
-- [ ] Les chemins vers les fichiers audio sont corrects
-- [ ] Les `start_time` sont calculés correctement
-- [ ] Les volumes sont équilibrés selon les recommandations
-- [ ] Les durées de slides correspondent au plan
-
-#### Audio
-- [ ] La musique de fond a un volume approprié (0.3-0.5)
-- [ ] La narration a un volume élevé (0.9-1.0)
-- [ ] Les effets sonores sont équilibrés (0.5-0.8)
-- [ ] Les sons générés ont un volume subtil (0.2-0.4)
-- [ ] Les fondus sont configurés si nécessaire
-
-#### Tests
-- [ ] Test sur une section courte (10-15s) réussi
-- [ ] La synchronisation est correcte
-- [ ] Aucune saturation audio (distorsion)
-- [ ] L'audio est audible sur différents appareils
-- [ ] La narration est claire et compréhensible
-
-#### Final
-- [ ] Génération de la vidéo complète
-- [ ] Vérification de la qualité audio
-- [ ] Test de lecture sur multiples plateformes
-- [ ] Sauvegarde de tous les fichiers sources
-- [ ] Documentation des paramètres utilisés
-
----
-
-## Conseils Pro
-
-### 🎯 Pour une Qualité Professionnelle
-
-1. **Investissez dans un bon micro** :
-   - Minimum : Blue Snowball (~60€)
-   - Recommandé : Blue Yeti ou Rode NT-USB (~130€)
-   - Pro : Shure SM7B + interface audio (~450€+)
-
-2. **Traitez vos enregistrements** :
-   - Suppression du bruit de fond
-   - Normalisation du volume
-   - Compression légère
-   - EQ pour améliorer la clarté
-
-3. **Enregistrez dans un environnement calme** :
-   - Fermez les fenêtres
-   - Éteignez la climatisation
-   - Utilisez des panneaux acoustiques (ou couvertures)
-   - Enregistrez la nuit si nécessaire
-
-4. **Préparez un script** :
-   - Écrivez mot pour mot
-   - Incluez les pauses
-   - Pratiquez avant d'enregistrer
-   - Faites plusieurs prises
-
-### 🎵 Choix de la Musique
-
-1. **Style adapté au contenu** :
-   - Corporate : Élégant, calme, professionnel
-   - Éducatif : Neutre, non-distrayant
-   - Marketing : Énergique, accrocheur
-   - Tutoriel : Calme, concentré
-
-2. **Tempo approprié** :
-   - Lent (60-90 BPM) : Réflexion, sérieux
-   - Moyen (90-120 BPM) : Standard, polyvalent
-   - Rapide (120-140 BPM) : Énergique, dynamique
-
-3. **Sans paroles** :
-   - Évitez les chansons avec voix
-   - Préférez les instrumentaux
-   - Les paroles distraient de la narration
-
 ### 🎬 Synchronisation Parfaite
 
 1. **Timing précis** :
@@ -1471,35 +1115,3 @@ Master final : Ne jamais dépasser -1 dB (éviter clipping)
 ```
 
 ---
-
-## Conclusion
-
-Vous disposez maintenant de toutes les connaissances pour créer des vidéos whiteboard avec un audio professionnel !
-
-### Résumé des Points Clés
-
-✅ **Installation** : pydub + FFmpeg  
-✅ **Configuration** : JSON pour un contrôle total  
-✅ **Volumes** : Narration (1.0), Musique (0.3-0.5), Effets (0.5-0.8)  
-✅ **Synchronisation** : Basée sur start_time en secondes  
-✅ **Test** : Toujours tester sur une section courte d'abord  
-
-### Ressources Supplémentaires
-
-- **Documentation Technique** : [AUDIO_GUIDE.md](AUDIO_GUIDE.md)
-- **Démarrage Rapide** : [AUDIO_QUICKSTART.md](AUDIO_QUICKSTART.md)
-- **Détails Implémentation** : [AUDIO_IMPLEMENTATION_SUMMARY.md](AUDIO_IMPLEMENTATION_SUMMARY.md)
-- **Exemple Configuration** : [example_audio_config.json](../examples/example_audio_config.json)
-- **Script de Test** : [test_audio.py](../tests/test_audio.py)
-
-### Support
-
-Pour toute question :
-1. Consultez cette documentation
-2. Vérifiez les exemples de configuration
-3. Testez avec des fichiers simples d'abord
-4. Vérifiez l'installation de pydub et FFmpeg
-
----
-
-**🎉 Bonne création de vidéos avec audio professionnel !**

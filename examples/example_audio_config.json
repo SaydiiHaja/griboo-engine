@@ -1,7 +1,7 @@
 {
   "audio": {
     "background_music": {
-      "path": "audio/background_music.mp3",
+      "path": "audio/background.mp3",
       "volume": 0.5,
       "loop": true,
       "fade_in": 1.0,
@@ -9,25 +9,25 @@
     },
     "sound_effects": [
       {
-        "path": "audio/whoosh.wav",
+        "path": "audio/whoosh.mp3",
         "start_time": 2.5,
         "volume": 0.8,
         "duration": 0.5
       },
       {
-        "path": "audio/pop.wav",
+        "path": "audio/pop.mp3",
         "start_time": 5.0,
         "volume": 0.6
       }
     ],
     "voice_overs": [
       {
-        "path": "audio/narration_intro.mp3",
+        "path": "audio/1.mp3",
         "start_time": 0.0,
         "volume": 1.0
       },
       {
-        "path": "audio/narration_conclusion.mp3",
+        "path": "audio/2.mp3",
         "start_time": 15.0,
         "volume": 1.0
       }
@@ -65,7 +65,7 @@
         },
         "sound_effects": [
           {
-            "path": "audio/ding.wav",
+            "path": "audio/ding.mp3",
             "start_time": 10.0,
             "volume": 0.7
           }
