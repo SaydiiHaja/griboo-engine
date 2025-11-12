@@ -5655,7 +5655,8 @@ def draw_path_follow(
     reveal_mode=False,
     reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
     final_fill_color=None,
-    apply_final_fill=True):
+    apply_final_fill=True,
+    stroke_color=(0, 0, 0)):
     """
     Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
 
@@ -5679,6 +5680,7 @@ def draw_path_follow(
         reveal_radius: Rayon du cercle de révélation en pixels (défaut: PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
         final_fill_color: Couleur de remplissage finale (BGR tuple ou None pour utiliser l'image originale)
         apply_final_fill: Si True, applique le remplissage final; si False, reste transparent (défaut: True)
+        stroke_color: Couleur du trait pendant le tracé (BGR tuple, défaut: (0, 0, 0) = noir)
     """
     # Vérifier si nous avons des points de tracé prédéfinis dans la config
     pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
@@ -5930,16 +5932,16 @@ def draw_path_follow(
                 prev_px, prev_py = prev_point
                 # Créer une ligne épaisse dans le masque (épaisseur = reveal_radius * 2)
                 cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
-                # Dessiner un trait NOIR sur la frame pendant le tracé
-                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
+                # Dessiner un trait avec la couleur spécifiée sur la frame pendant le tracé
+                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), stroke_color, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
                 # Ajouter un cercle au point de jonction pour des coins arrondis (line join)
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
-                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, stroke_color, -1, cv2.LINE_AA)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
-                # Dessiner un cercle NOIR sur la frame pendant le tracé
-                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
+                # Dessiner un cercle avec la couleur spécifiée sur la frame pendant le tracé
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, stroke_color, -1, cv2.LINE_AA)
             
             # Marquer ce point comme traité
             drawn_points.add((px, py))
@@ -6522,7 +6524,7 @@ def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
     reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
-    final_fill_color=None, apply_final_fill=True
+    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0)
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -6565,7 +6567,8 @@ def draw_masked_object(
                         reveal_mode=reveal_mode,
                         reveal_radius=reveal_radius,
                         final_fill_color=final_fill_color,
-                        apply_final_fill=apply_final_fill)
+                        apply_final_fill=apply_final_fill,
+                        stroke_color=stroke_color)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
@@ -8206,6 +8209,16 @@ def draw_layered_whiteboard_animations(
                             # Support hex color format
                             final_fill_color = parse_color(final_fill_color)
                     
+                    # Get stroke color from shape_config
+                    stroke_color = (0, 0, 0)  # Default to black
+                    if 'shape_config' in layer:
+                        shape_color = layer['shape_config'].get('color', '#000000')
+                        if isinstance(shape_color, str):
+                            stroke_color = parse_color(shape_color)
+                        elif isinstance(shape_color, (list, tuple)) and len(shape_color) == 3:
+                            # Already in BGR format
+                            stroke_color = tuple(shape_color)
+                    
                     draw_masked_object(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
@@ -8214,7 +8227,8 @@ def draw_layered_whiteboard_animations(
                         reveal_mode=reveal_mode,
                         reveal_radius=reveal_radius,
                         final_fill_color=final_fill_color,
-                        apply_final_fill=apply_final_fill
+                        apply_final_fill=apply_final_fill,
+                        stroke_color=stroke_color
                     )
             
             # Accumulate frame count from this layer
