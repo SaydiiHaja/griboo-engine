@@ -1,0 +1,65 @@
+{
+  "_comment": "Example configuration for layer morphing transitions",
+  "scene_width": 1920,
+  "scene_height": 1080,
+  "background": "#FFFFFF",
+  "mode": "morph",
+  "morph_config": {
+    "type": "crossfade",
+    "frames_per_transition": 30,
+    "hold_duration": 15,
+    "consecutive_layers": true,
+    "layer_pairs": [
+      {"from": "layer_1", "to": "layer_2"},
+      {"from": "layer_2", "to": "layer_3"}
+    ]
+  },
+  "layers": [
+    {
+      "id": "layer_1",
+      "type": "shape",
+      "shape_config": {
+        "shape": "rectangle",
+        "color": [255, 0, 0],
+        "fill_color": [255, 200, 200],
+        "stroke_width": 5,
+        "position": {"x": 960, "y": 540},
+        "width": 400,
+        "height": 300
+      },
+      "position": {"x": 960, "y": 540},
+      "z_index": 0,
+      "morph_enabled": true
+    },
+    {
+      "id": "layer_2",
+      "type": "shape",
+      "shape_config": {
+        "shape": "circle",
+        "color": [0, 255, 0],
+        "fill_color": [200, 255, 200],
+        "stroke_width": 5,
+        "position": {"x": 960, "y": 540},
+        "size": 200
+      },
+      "position": {"x": 960, "y": 540},
+      "z_index": 1,
+      "morph_enabled": true
+    },
+    {
+      "id": "layer_3",
+      "type": "shape",
+      "shape_config": {
+        "shape": "triangle",
+        "color": [0, 0, 255],
+        "fill_color": [200, 200, 255],
+        "stroke_width": 5,
+        "position": {"x": 960, "y": 540},
+        "size": 250
+      },
+      "position": {"x": 960, "y": 540},
+      "z_index": 2,
+      "morph_enabled": true
+    }
+  ]
+}

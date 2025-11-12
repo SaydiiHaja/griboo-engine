@@ -1,0 +1,75 @@
+{
+  "_comment": "Example configuration for intelligent eraser with content overlap detection",
+  "scene_width": 1920,
+  "scene_height": 1080,
+  "background": "#FFFFFF",
+  "mode": "eraser_smart",
+  "eraser_config": {
+    "detect_overlap": true,
+    "suggest_pre_erase": true,
+    "layer_specific": true,
+    "target_layers": ["layer_2", "layer_3"],
+    "use_erase_mask": true,
+    "protected_regions": [
+      {"x": 100, "y": 100, "width": 200, "height": 150}
+    ]
+  },
+  "layers": [
+    {
+      "id": "layer_1_background",
+      "type": "shape",
+      "shape_config": {
+        "shape": "rectangle",
+        "color": [200, 200, 200],
+        "fill_color": [245, 245, 250],
+        "stroke_width": 3,
+        "position": {"x": 960, "y": 540},
+        "width": 1600,
+        "height": 700
+      },
+      "position": {"x": 960, "y": 540},
+      "z_index": 0
+    },
+    {
+      "id": "layer_2_content",
+      "type": "text",
+      "text_config": {
+        "text": "This layer will be partially erased",
+        "font": "Arial",
+        "size": 50,
+        "color": [30, 60, 150],
+        "style": "bold",
+        "align": "center"
+      },
+      "position": {"x": 960, "y": 300},
+      "z_index": 1
+    },
+    {
+      "id": "layer_3_shapes",
+      "type": "shape",
+      "shape_config": {
+        "shape": "circle",
+        "color": [255, 0, 0],
+        "fill_color": [255, 200, 200],
+        "stroke_width": 5,
+        "position": {"x": 500, "y": 600},
+        "size": 100
+      },
+      "position": {"x": 500, "y": 600},
+      "z_index": 2
+    },
+    {
+      "id": "layer_4_protected",
+      "type": "text",
+      "text_config": {
+        "text": "Protected content - won't be erased",
+        "font": "Arial",
+        "size": 40,
+        "color": [255, 0, 0],
+        "style": "bold"
+      },
+      "position": {"x": 200, "y": 175},
+      "z_index": 3
+    }
+  ]
+}
