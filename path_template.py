@@ -736,7 +736,10 @@ def get_path_config_from_template(template_path: str, width: float, height: floa
                                   maintain_aspect: bool = True,
                                   center: bool = True,
                                   position: Optional[Tuple[float, float]] = None,
-                                  reverse: bool = False) -> List[Dict]:
+                                  reverse: bool = False,
+                                  flip_x: bool = False,
+                                  flip_y: bool = False,
+                                  rotation: float = 0) -> List[Dict]:
     """
     Fonction helper simple qui retourne JUSTE le path_config.
     
@@ -749,6 +752,9 @@ def get_path_config_from_template(template_path: str, width: float, height: floa
         center: Centrer le path (ignoré si position fournie)
         position: Tuple (x, y) pour positionner le path
         reverse: Inverser l'ordre des points (animation en sens inverse)
+        flip_x: Flip horizontal (miroir autour de l'axe vertical)
+        flip_y: Flip vertical (miroir autour de l'axe horizontal)
+        rotation: Angle de rotation en degrés (positif = horaire)
         
     Returns:
         Liste des points du path_config
@@ -766,9 +772,23 @@ def get_path_config_from_template(template_path: str, width: float, height: floa
         # 50% de la taille, inversé, à une position donnée
         points = get_path_config_from_template('fin_template.json', 640, 640, 
                                                scale_factor=0.5, position=(200, 100), reverse=True)
+        
+        # Avec flip horizontal et rotation
+        points = get_path_config_from_template('fin_template.json', 800, 450, 
+                                               flip_x=True, rotation=45)
     """
     template = PathConfigTemplate.load(template_path)
-    return template.get_path_config(width, height, scale_factor, maintain_aspect, center, position, reverse)
+    points = template.get_path_config(width, height, scale_factor, maintain_aspect, center, position, reverse)
+    
+    # Apply transformations if needed
+    if flip_x:
+        points = PathConfigTemplate.flip_x(points)
+    if flip_y:
+        points = PathConfigTemplate.flip_y(points)
+    if rotation != 0:
+        points = PathConfigTemplate.rotate(points, rotation)
+    
+    return points
 
 
 def scale_template(template_path: str, width: float, height: float,

@@ -5655,7 +5655,8 @@ def draw_path_follow(
     reveal_mode=False,
     reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
     final_fill_color=None,
-    apply_final_fill=True):
+    apply_final_fill=True,
+    stroke_color=(0, 0, 0)):
     """
     Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
 
@@ -5679,6 +5680,7 @@ def draw_path_follow(
         reveal_radius: Rayon du cercle de révélation en pixels (défaut: PATH_FOLLOW_DEFAULT_REVEAL_RADIUS)
         final_fill_color: Couleur de remplissage finale (BGR tuple ou None pour utiliser l'image originale)
         apply_final_fill: Si True, applique le remplissage final; si False, reste transparent (défaut: True)
+        stroke_color: Couleur du trait pendant le tracé (BGR tuple, défaut: (0, 0, 0) = noir)
     """
     # Vérifier si nous avons des points de tracé prédéfinis dans la config
     pen_up_markers = set()  # Suivre les indices où le crayon doit être levé (ruptures de tracé)
@@ -5930,16 +5932,16 @@ def draw_path_follow(
                 prev_px, prev_py = prev_point
                 # Créer une ligne épaisse dans le masque (épaisseur = reveal_radius * 2)
                 cv2.line(reveal_mask, (prev_px, prev_py), (px, py), 255, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
-                # Dessiner un trait NOIR sur la frame pendant le tracé
-                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), (0, 0, 0), thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
+                # Dessiner un trait avec la couleur spécifiée sur la frame pendant le tracé
+                cv2.line(variables.drawn_frame, (prev_px, prev_py), (px, py), stroke_color, thickness=reveal_radius * 2, lineType=cv2.LINE_AA)
                 # Ajouter un cercle au point de jonction pour des coins arrondis (line join)
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
-                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, stroke_color, -1, cv2.LINE_AA)
             else:
                 # Premier point ou après pen_up : dessiner un cercle
                 cv2.circle(reveal_mask, (px, py), reveal_radius, 255, -1, cv2.LINE_AA)
-                # Dessiner un cercle NOIR sur la frame pendant le tracé
-                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, (0, 0, 0), -1, cv2.LINE_AA)
+                # Dessiner un cercle avec la couleur spécifiée sur la frame pendant le tracé
+                cv2.circle(variables.drawn_frame, (px, py), reveal_radius, stroke_color, -1, cv2.LINE_AA)
             
             # Marquer ce point comme traité
             drawn_points.add((px, py))
@@ -6522,7 +6524,7 @@ def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
     reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
-    final_fill_color=None, apply_final_fill=True
+    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0)
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -6565,7 +6567,8 @@ def draw_masked_object(
                         reveal_mode=reveal_mode,
                         reveal_radius=reveal_radius,
                         final_fill_color=final_fill_color,
-                        apply_final_fill=apply_final_fill)
+                        apply_final_fill=apply_final_fill,
+                        stroke_color=stroke_color)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
@@ -7110,6 +7113,11 @@ def draw_layered_whiteboard_animations(
                             center = layer.get('center', True)
                             reverse = layer.get('svg_reverse', False)  # Keep svg_reverse for consistency
                             
+                            # Get transformation parameters
+                            flip_x = layer.get('flipX', False)
+                            flip_y = layer.get('flipY', False)
+                            rotation = layer.get('rotation', 0)
+                            
                             # Calculate scaling factors for position AND size adaptation if source dimensions are specified
                             # This ensures shapes render at correct size when target resolution differs from source
                             source_width = layer.get('source_width', variables.resize_wd)
@@ -7139,7 +7147,7 @@ def draw_layered_whiteboard_animations(
                                 )
                                 print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
                             
-                            # Get points from template
+                            # Get points from template with transformations
                             points = get_path_config_from_template(
                                 path_template_path,
                                 width=layer_width,
@@ -7148,7 +7156,10 @@ def draw_layered_whiteboard_animations(
                                 maintain_aspect=maintain_aspect,
                                 center=center,
                                 position=template_position,
-                                reverse=reverse
+                                reverse=reverse,
+                                flip_x=flip_x,
+                                flip_y=flip_y,
+                                rotation=rotation
                             )
                             
                             print(f"    ✅ {len(points)} points obtenus du template")
@@ -7626,6 +7637,11 @@ def draw_layered_whiteboard_animations(
                                         center = layer.get('center', True)
                                         reverse = layer.get('svg_reverse', False)
                                         
+                                        # Get transformation parameters
+                                        flip_x = layer.get('flipX', False)
+                                        flip_y = layer.get('flipY', False)
+                                        rotation = layer.get('rotation', 0)
+                                        
                                         # Calculate scaling factors for position adaptation
                                         source_width = layer.get('source_width', variables.resize_wd)
                                         source_height = layer.get('source_height', variables.resize_ht)
@@ -7649,7 +7665,7 @@ def draw_layered_whiteboard_animations(
                                             )
                                             print(f"    📍 Position scalée: x={template_position[0]:.1f}, y={template_position[1]:.1f}")
                                         
-                                        # Get points from template
+                                        # Get points from template with transformations
                                         points = get_path_config_from_template(
                                             path_template_path,
                                             width=layer_width,
@@ -7658,7 +7674,10 @@ def draw_layered_whiteboard_animations(
                                             maintain_aspect=maintain_aspect,
                                             center=center,
                                             position=template_position,
-                                            reverse=reverse
+                                            reverse=reverse,
+                                            flip_x=flip_x,
+                                            flip_y=flip_y,
+                                            rotation=rotation
                                         )
                                         
                                         # Store the path_config in the layer for path_follow animation
@@ -8190,6 +8209,16 @@ def draw_layered_whiteboard_animations(
                             # Support hex color format
                             final_fill_color = parse_color(final_fill_color)
                     
+                    # Get stroke color from shape_config
+                    stroke_color = (0, 0, 0)  # Default to black
+                    if 'shape_config' in layer:
+                        shape_color = layer['shape_config'].get('color', '#000000')
+                        if isinstance(shape_color, str):
+                            stroke_color = parse_color(shape_color)
+                        elif isinstance(shape_color, (list, tuple)) and len(shape_color) == 3:
+                            # Already in BGR format
+                            stroke_color = tuple(shape_color)
+                    
                     draw_masked_object(
                         variables=layer_vars,
                         skip_rate=layer_skip_rate,
@@ -8198,7 +8227,8 @@ def draw_layered_whiteboard_animations(
                         reveal_mode=reveal_mode,
                         reveal_radius=reveal_radius,
                         final_fill_color=final_fill_color,
-                        apply_final_fill=apply_final_fill
+                        apply_final_fill=apply_final_fill,
+                        stroke_color=stroke_color
                     )
             
             # Accumulate frame count from this layer
@@ -9629,7 +9659,22 @@ def export_scene_to_video(scene_config, output_path, fps=30, duration=None,
     
     # Determine duration
     if duration is None:
-        duration = scene_config.get('duration', 5.0)
+        # Check if duration is specified in scene config
+        if 'duration' in scene_config:
+            duration = scene_config['duration']
+        else:
+            # Calculate duration dynamically from layer durations
+            layers = scene_config.get('layers', [])
+            if layers:
+                total_duration = 0.0
+                for layer in layers:
+                    # Get layer duration (draw_duration, duration, or default)
+                    layer_duration = layer.get('draw_duration', layer.get('duration', 2.0))
+                    total_duration += layer_duration
+                duration = total_duration if total_duration > 0 else 5.0
+                print(f"  ⏱️  Calculated duration from {len(layers)} layer(s): {duration:.2f}s")
+            else:
+                duration = 5.0  # Default if no layers
     
     # Calculate total frames
     total_frames = int(duration * fps)
