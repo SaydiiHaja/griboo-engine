@@ -9,6 +9,13 @@ audio features without requiring actual audio files.
 import sys
 import os
 
+# Add docs directory to Python path for module imports
+script_dir = os.path.dirname(os.path.abspath(__file__))
+project_root = os.path.dirname(script_dir)
+docs_dir = os.path.join(project_root, 'docs')
+if os.path.exists(docs_dir) and docs_dir not in sys.path:
+    sys.path.insert(0, docs_dir)
+
 # Test if pydub is available
 try:
     from pydub import AudioSegment
