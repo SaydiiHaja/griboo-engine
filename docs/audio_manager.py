@@ -54,8 +54,11 @@ class AudioManager:
         self.background_music: Optional[AudioSegment] = None
         self.total_duration_ms: int = 0
         
+        print(f"🎵 [AUDIO_LOG] AudioManager initialisé: frame_rate={frame_rate}, sample_rate={sample_rate}")
         if not PYDUB_AVAILABLE:
-            print("⚠️ AudioManager initialized but pydub is not available")
+            print("⚠️ [AUDIO_LOG] AudioManager initialized but pydub is not available")
+        else:
+            print("✅ [AUDIO_LOG] pydub disponible et prêt")
     
     def set_total_duration(self, duration_seconds: float):
         """
@@ -65,6 +68,7 @@ class AudioManager:
             duration_seconds: Total video duration in seconds
         """
         self.total_duration_ms = int(duration_seconds * 1000)
+        print(f"📊 [AUDIO_LOG] Durée totale définie: {duration_seconds:.2f}s ({self.total_duration_ms}ms)")
     
     def load_background_music(
         self, 
@@ -87,17 +91,20 @@ class AudioManager:
         Returns:
             True if successful, False otherwise
         """
+        print(f"🎵 [AUDIO_LOG] Tentative de chargement de musique de fond: {music_path}")
         if not PYDUB_AVAILABLE:
-            print("⚠️ Cannot load background music: pydub not available")
+            print("⚠️ [AUDIO_LOG] Cannot load background music: pydub not available")
             return False
         
         try:
             if not os.path.exists(music_path):
-                print(f"⚠️ Music file not found: {music_path}")
+                print(f"⚠️ [AUDIO_LOG] Music file not found: {music_path}")
                 return False
             
+            print(f"📂 [AUDIO_LOG] Fichier trouvé, chargement en cours...")
             # Load audio file
             music = AudioSegment.from_file(music_path)
+            print(f"✅ [AUDIO_LOG] Fichier chargé: durée={len(music)/1000:.2f}s, channels={music.channels}, sample_rate={music.frame_rate}Hz")
             
             # Apply volume
             if volume != 1.0:
@@ -122,12 +129,15 @@ class AudioManager:
                 music = music.fade_out(fade_out_ms)
             
             self.background_music = music
-            print(f"✅ Background music loaded: {music_path}")
-            print(f"   Duration: {len(music)/1000:.2f}s, Channels: {music.channels}, Sample rate: {music.frame_rate}Hz")
+            print(f"✅ [AUDIO_LOG] Background music loaded: {music_path}")
+            print(f"   [AUDIO_LOG] Duration: {len(music)/1000:.2f}s, Channels: {music.channels}, Sample rate: {music.frame_rate}Hz")
+            print(f"   [AUDIO_LOG] Volume: {volume}, Loop: {loop}, Fade in: {fade_in}s, Fade out: {fade_out}s")
             return True
             
         except Exception as e:
-            print(f"❌ Error loading background music: {e}")
+            print(f"❌ [AUDIO_LOG] Error loading background music: {e}")
+            import traceback
+            traceback.print_exc()
             return False
     
     def add_sound_effect(
@@ -358,12 +368,19 @@ class AudioManager:
         Returns:
             Mixed audio as AudioSegment, or None if no audio or pydub unavailable
         """
+        print(f"🎚️ [AUDIO_LOG] Début du mixage audio...")
         if not PYDUB_AVAILABLE:
+            print("⚠️ [AUDIO_LOG] Mixage impossible: pydub non disponible")
             return None
         
         if not self.background_music and not self.audio_tracks:
-            print("ℹ️ No audio to mix")
+            print("ℹ️ [AUDIO_LOG] No audio to mix (no background music and no audio tracks)")
             return None
+        
+        print(f"📊 [AUDIO_LOG] État du mixage:")
+        print(f"   - Musique de fond: {'Oui' if self.background_music else 'Non'}")
+        print(f"   - Nombre de pistes audio: {len(self.audio_tracks)}")
+        print(f"   - Durée totale définie: {self.total_duration_ms/1000:.2f}s")
         
         try:
             # Start with silence or background music
@@ -380,14 +397,18 @@ class AudioManager:
                 mixed = AudioSegment.silent(duration=max_end_time)
             
             # Overlay all sound effects and voice-overs
-            for track in self.audio_tracks:
+            print(f"🎵 [AUDIO_LOG] Overlay de {len(self.audio_tracks)} pistes audio...")
+            for idx, track in enumerate(self.audio_tracks):
+                print(f"   [AUDIO_LOG] Piste {idx+1}: type={track['type']}, start={track['start']/1000:.2f}s, duration={len(track['audio'])/1000:.2f}s")
                 mixed = mixed.overlay(track['audio'], position=track['start'])
             
-            print(f"✅ Audio mixed: {len(mixed)/1000:.2f}s total")
+            print(f"✅ [AUDIO_LOG] Audio mixed: {len(mixed)/1000:.2f}s total")
             return mixed
             
         except Exception as e:
-            print(f"❌ Error mixing audio: {e}")
+            print(f"❌ [AUDIO_LOG] Error mixing audio: {e}")
+            import traceback
+            traceback.print_exc()
             return None
     
     def export_audio(self, output_path: str, format: str = "wav") -> bool:
@@ -401,26 +422,40 @@ class AudioManager:
         Returns:
             True if successful, False otherwise
         """
+        print(f"💾 [AUDIO_LOG] Tentative d'export audio vers: {output_path} (format: {format})")
         if not PYDUB_AVAILABLE:
+            print("⚠️ [AUDIO_LOG] Export impossible: pydub non disponible")
             return False
         
         try:
             mixed_audio = self.mix_audio()
             if mixed_audio is None:
-                print("⚠️ No audio to export")
+                print("⚠️ [AUDIO_LOG] No audio to export (mix_audio returned None)")
                 return False
             
             # Ensure output directory exists
-            os.makedirs(os.path.dirname(output_path) or '.', exist_ok=True)
+            output_dir = os.path.dirname(output_path) or '.'
+            print(f"📁 [AUDIO_LOG] Création du répertoire de sortie si nécessaire: {output_dir}")
+            os.makedirs(output_dir, exist_ok=True)
             
             # Export audio
+            print(f"💾 [AUDIO_LOG] Export en cours...")
             mixed_audio.export(output_path, format=format)
             
-            print(f"✅ Audio exported: {output_path}")
-            return True
+            # Verify export
+            if os.path.exists(output_path):
+                file_size = os.path.getsize(output_path)
+                print(f"✅ [AUDIO_LOG] Audio exported: {output_path}")
+                print(f"   [AUDIO_LOG] Taille du fichier: {file_size / 1024:.2f} KB")
+                return True
+            else:
+                print(f"❌ [AUDIO_LOG] Fichier exporté non trouvé: {output_path}")
+                return False
             
         except Exception as e:
-            print(f"❌ Error exporting audio: {e}")
+            print(f"❌ [AUDIO_LOG] Error exporting audio: {e}")
+            import traceback
+            traceback.print_exc()
             return False
     
     def get_audio_for_video(self) -> Optional[AudioSegment]:
@@ -453,8 +488,17 @@ def add_audio_to_video(
     Returns:
         True if successful, False otherwise
     """
+    print(f"\n{'='*60}")
+    print(f"🎬 [AUDIO_LOG] DÉBUT DE L'AJOUT AUDIO À LA VIDÉO")
+    print(f"{'='*60}")
+    print(f"📹 [AUDIO_LOG] Vidéo source: {video_path}")
+    print(f"🎵 [AUDIO_LOG] Audio source: {audio_path}")
+    print(f"💾 [AUDIO_LOG] Sortie: {output_path}")
+    print(f"⚙️  [AUDIO_LOG] Codec: {audio_codec}, Bitrate: {audio_bitrate}")
+    
     try:
         # Check if FFmpeg is available
+        print(f"\n🔍 [AUDIO_LOG] Vérification de FFmpeg...")
         try:
             ffmpeg_check = subprocess.run(
                 ['ffmpeg', '-version'],
@@ -463,27 +507,37 @@ def add_audio_to_video(
                 timeout=5
             )
             if ffmpeg_check.returncode != 0:
-                print("❌ FFmpeg is not working properly")
-                print("   Install FFmpeg: sudo apt-get install ffmpeg (Linux) or brew install ffmpeg (macOS)")
+                print("❌ [AUDIO_LOG] FFmpeg is not working properly")
+                print("   [AUDIO_LOG] Install FFmpeg: sudo apt-get install ffmpeg (Linux) or brew install ffmpeg (macOS)")
                 return False
+            else:
+                version_line = ffmpeg_check.stdout.decode('utf-8').split('\n')[0]
+                print(f"✅ [AUDIO_LOG] FFmpeg trouvé: {version_line}")
         except FileNotFoundError:
-            print("❌ FFmpeg is not installed!")
-            print("   FFmpeg is required for adding audio to videos.")
-            print("   Install FFmpeg:")
+            print("❌ [AUDIO_LOG] FFmpeg is not installed!")
+            print("   [AUDIO_LOG] FFmpeg is required for adding audio to videos.")
+            print("   [AUDIO_LOG] Install FFmpeg:")
             print("     - Linux: sudo apt-get install ffmpeg")
             print("     - macOS: brew install ffmpeg")
             print("     - Windows: Download from https://ffmpeg.org/download.html")
             return False
         except subprocess.TimeoutExpired:
-            print("⚠️ FFmpeg check timed out, but continuing anyway...")
+            print("⚠️ [AUDIO_LOG] FFmpeg check timed out, but continuing anyway...")
         
+        print(f"\n🔍 [AUDIO_LOG] Vérification des fichiers d'entrée...")
         if not os.path.exists(video_path):
-            print(f"⚠️ Video file not found: {video_path}")
+            print(f"❌ [AUDIO_LOG] Video file not found: {video_path}")
             return False
+        else:
+            video_size = os.path.getsize(video_path)
+            print(f"✅ [AUDIO_LOG] Fichier vidéo trouvé: {video_size / (1024*1024):.2f} MB")
         
         if not os.path.exists(audio_path):
-            print(f"⚠️ Audio file not found: {audio_path}")
+            print(f"❌ [AUDIO_LOG] Audio file not found: {audio_path}")
             return False
+        else:
+            audio_size = os.path.getsize(audio_path)
+            print(f"✅ [AUDIO_LOG] Fichier audio trouvé: {audio_size / 1024:.2f} KB")
         
         # Build FFmpeg command
         cmd = [
@@ -498,9 +552,8 @@ def add_audio_to_video(
             output_path
         ]
         
-        print(f"🎬 Adding audio to video with FFmpeg...")
-        print(f"   Video: {os.path.basename(video_path)}")
-        print(f"   Audio: {os.path.basename(audio_path)}")
+        print(f"\n🎬 [AUDIO_LOG] Exécution de FFmpeg...")
+        print(f"   [AUDIO_LOG] Commande: {' '.join(cmd)}")
         
         # Run FFmpeg
         result = subprocess.run(
@@ -510,35 +563,69 @@ def add_audio_to_video(
             text=True
         )
         
+        print(f"\n📊 [AUDIO_LOG] Résultat FFmpeg:")
+        print(f"   [AUDIO_LOG] Code de retour: {result.returncode}")
+        
         if result.returncode == 0:
-            print(f"✅ Video with audio created: {output_path}")
+            print(f"✅ [AUDIO_LOG] FFmpeg a réussi!")
             # Verify the output file was created
             if not os.path.exists(output_path):
-                print(f"⚠️ Warning: FFmpeg reported success but output file not found!")
+                print(f"❌ [AUDIO_LOG] Warning: FFmpeg reported success but output file not found!")
+                print(f"   [AUDIO_LOG] Chemin attendu: {output_path}")
                 return False
             file_size = os.path.getsize(output_path)
-            print(f"   File size: {file_size / (1024*1024):.2f} MB")
+            print(f"✅ [AUDIO_LOG] Video with audio created: {output_path}")
+            print(f"   [AUDIO_LOG] File size: {file_size / (1024*1024):.2f} MB")
+            
+            # Verify audio stream with ffprobe if available
+            try:
+                print(f"\n🔍 [AUDIO_LOG] Vérification du stream audio avec ffprobe...")
+                probe_result = subprocess.run(
+                    ['ffprobe', '-v', 'error', '-select_streams', 'a:0',
+                     '-show_entries', 'stream=codec_name,channels,sample_rate',
+                     '-of', 'default=noprint_wrappers=1',
+                     output_path],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    timeout=5
+                )
+                if probe_result.returncode == 0 and probe_result.stdout.strip():
+                    print(f"✅ [AUDIO_LOG] Stream audio vérifié:")
+                    for line in probe_result.stdout.strip().split('\n'):
+                        print(f"     {line}")
+                else:
+                    print(f"⚠️ [AUDIO_LOG] Impossible de vérifier le stream audio")
+            except (FileNotFoundError, subprocess.TimeoutExpired):
+                print(f"⚠️ [AUDIO_LOG] ffprobe non disponible pour vérification")
+            
+            print(f"{'='*60}")
+            print(f"✅ [AUDIO_LOG] AJOUT AUDIO TERMINÉ AVEC SUCCÈS")
+            print(f"{'='*60}\n")
             return True
         else:
-            print(f"❌ FFmpeg failed with return code: {result.returncode}")
+            print(f"❌ [AUDIO_LOG] FFmpeg failed with return code: {result.returncode}")
             # Print relevant error lines from stderr
             error_lines = result.stderr.strip().split('\n')
-            print("   FFmpeg error output:")
-            for line in error_lines[-10:]:  # Show last 10 lines
+            print(f"   [AUDIO_LOG] FFmpeg error output (dernières 15 lignes):")
+            for line in error_lines[-15:]:  # Show last 15 lines
                 if line.strip():
                     print(f"     {line}")
+            print(f"{'='*60}")
+            print(f"❌ [AUDIO_LOG] AJOUT AUDIO ÉCHOUÉ")
+            print(f"{'='*60}\n")
             return False
             
     except FileNotFoundError:
-        print("❌ FFmpeg is not installed!")
-        print("   FFmpeg is required for adding audio to videos.")
-        print("   Install FFmpeg:")
+        print("❌ [AUDIO_LOG] FFmpeg is not installed!")
+        print("   [AUDIO_LOG] FFmpeg is required for adding audio to videos.")
+        print("   [AUDIO_LOG] Install FFmpeg:")
         print("     - Linux: sudo apt-get install ffmpeg")
         print("     - macOS: brew install ffmpeg")
         print("     - Windows: Download from https://ffmpeg.org/download.html")
         return False
     except Exception as e:
-        print(f"❌ Error adding audio to video: {e}")
+        print(f"❌ [AUDIO_LOG] Error adding audio to video: {e}")
         import traceback
         traceback.print_exc()
         return False

@@ -11540,28 +11540,46 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     audio_manager = None
     total_video_duration = 0.0
     
+    print(f"\n{'='*60}")
+    print(f"🔍 [AUDIO_LOG] VÉRIFICATION DE LA CONFIGURATION AUDIO")
+    print(f"{'='*60}")
+    print(f"📊 [AUDIO_LOG] AUDIO_MODULE_AVAILABLE: {AUDIO_MODULE_AVAILABLE}")
+    print(f"📊 [AUDIO_LOG] PYDUB_AVAILABLE: {PYDUB_AVAILABLE}")
+    print(f"📊 [AUDIO_LOG] audio_config: {audio_config}")
+    print(f"📊 [AUDIO_LOG] background_music: {background_music}")
+    print(f"📊 [AUDIO_LOG] enable_typewriter_sound: {enable_typewriter_sound}")
+    print(f"📊 [AUDIO_LOG] enable_drawing_sound: {enable_drawing_sound}")
+    
     if AUDIO_MODULE_AVAILABLE and PYDUB_AVAILABLE and (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound):
-        print("\n🔊 Audio Support Enabled")
+        print("\n✅ [AUDIO_LOG] Audio Support Enabled")
         audio_manager = AudioManager(frame_rate=frame_rate)
         
         # Load audio configuration from file if provided
         if audio_config:
+            print(f"\n📂 [AUDIO_LOG] Chargement de la configuration audio depuis: {audio_config}")
             if os.path.exists(audio_config):
                 try:
                     with open(audio_config, 'r', encoding='utf-8') as f:
                         audio_cfg = json.load(f)
-                    print(f"✅ Audio configuration loaded: {audio_config}")
+                    print(f"✅ [AUDIO_LOG] Audio configuration loaded: {audio_config}")
+                    print(f"📋 [AUDIO_LOG] Configuration: {json.dumps(audio_cfg, indent=2)}")
                     
                     # Process global audio configuration
                     if 'audio' in audio_cfg:
+                        print(f"🎵 [AUDIO_LOG] Processing global audio configuration...")
                         process_audio_config(audio_cfg['audio'], audio_manager)
+                    else:
+                        print(f"⚠️ [AUDIO_LOG] No 'audio' key in configuration")
                 except Exception as e:
-                    print(f"⚠️ Error loading audio config: {e}")
+                    print(f"❌ [AUDIO_LOG] Error loading audio config: {e}")
+                    import traceback
+                    traceback.print_exc()
             else:
-                print(f"⚠️ Audio config file not found: {audio_config}")
+                print(f"❌ [AUDIO_LOG] Audio config file not found: {audio_config}")
         
         # Load background music from CLI argument
         if background_music and os.path.exists(background_music):
+            print(f"\n🎵 [AUDIO_LOG] Chargement de la musique de fond depuis CLI: {background_music}")
             audio_manager.load_background_music(
                 background_music,
                 volume=music_volume,
@@ -11570,8 +11588,15 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 fade_out=music_fade_out
             )
     elif (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound):
-        print("⚠️ Audio requested but pydub is not installed. Audio features disabled.")
-        print("   Install with: pip install pydub")
+        print(f"\n❌ [AUDIO_LOG] Audio requested but requirements not met:")
+        print(f"   [AUDIO_LOG] - AUDIO_MODULE_AVAILABLE: {AUDIO_MODULE_AVAILABLE}")
+        print(f"   [AUDIO_LOG] - PYDUB_AVAILABLE: {PYDUB_AVAILABLE}")
+        print("⚠️ [AUDIO_LOG] Audio features disabled.")
+        print("   [AUDIO_LOG] Install with: pip install pydub")
+    else:
+        print(f"\n⚪ [AUDIO_LOG] Aucune configuration audio fournie")
+    
+    print(f"{'='*60}\n")
     
     # Préparer les configurations de transition par slide
     transition_configs = []
@@ -11833,60 +11858,74 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             # Add audio to video if audio manager was initialized
             if audio_manager is not None:
                 print("\n" + "="*60)
-                print("🔊 ADDING AUDIO TO VIDEO")
+                print("🔊 [AUDIO_LOG] AJOUT DE L'AUDIO À LA VIDÉO COMBINÉE")
                 print("="*60)
                 
                 # Calculate total video duration by inspecting the final video
                 try:
+                    print(f"📊 [AUDIO_LOG] Calcul de la durée de la vidéo combinée...")
                     import av
                     with av.open(combined_video_path) as container:
                         if container.streams.video:
                             stream = container.streams.video[0]
                             duration_seconds = float(stream.duration * stream.time_base)
                             audio_manager.set_total_duration(duration_seconds)
-                            print(f"📊 Video duration: {duration_seconds:.2f}s")
+                            print(f"✅ [AUDIO_LOG] Video duration: {duration_seconds:.2f}s")
+                        else:
+                            print(f"⚠️ [AUDIO_LOG] No video stream found in container")
                 except Exception as e:
-                    print(f"⚠️ Could not determine video duration: {e}")
+                    print(f"❌ [AUDIO_LOG] Could not determine video duration: {e}")
+                    import traceback
+                    traceback.print_exc()
                 
                 # Process slide-level audio now that we know exact timing
                 if slide_start_times:
-                    print("🎵 Processing slide-level audio...")
+                    print(f"\n🎵 [AUDIO_LOG] Processing slide-level audio ({len(slide_start_times)} slides)...")
                     for slide_idx, start_time, slide_cfg in slide_start_times:
+                        print(f"   [AUDIO_LOG] Slide {slide_idx} à {start_time:.2f}s")
                         if AUDIO_MODULE_AVAILABLE:
                             process_slide_audio(slide_cfg, audio_manager, start_time)
+                else:
+                    print(f"⚠️ [AUDIO_LOG] No slide-level audio to process")
                 
                 # Export mixed audio
                 temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
+                print(f"\n💾 [AUDIO_LOG] Export de l'audio mixé vers: {temp_audio_path}")
                 if audio_manager.export_audio(temp_audio_path, format="wav"):
                     # Create final video with audio
                     final_video_name = f"vid_{series_id}_combined_with_audio.mp4"
                     final_video_path = os.path.join(save_path_param, final_video_name)
                     
+                    print(f"\n🎬 [AUDIO_LOG] Combinaison vidéo + audio...")
                     if add_audio_to_video(combined_video_path, temp_audio_path, final_video_path):
                         # Remove temporary audio file
                         try:
                             os.unlink(temp_audio_path)
-                            print(f"  🗑️ Temporary audio file removed")
+                            print(f"  🗑️ [AUDIO_LOG] Temporary audio file removed")
                         except:
                             pass
                         
                         # Remove video without audio
                         try:
                             os.unlink(combined_video_path)
-                            print(f"  🗑️ Video without audio removed")
+                            print(f"  🗑️ [AUDIO_LOG] Video without audio removed")
                         except:
                             pass
                         
                         # Update path to point to video with audio
                         combined_video_path = final_video_path
-                        print(f"✅ Final video with audio: {combined_video_path}")
+                        print(f"✅ [AUDIO_LOG] Final video with audio: {combined_video_path}")
                     else:
-                        print("⚠️ Failed to add audio to video. Using video without audio.")
+                        print("❌ [AUDIO_LOG] Failed to add audio to video. Using video without audio.")
                         # Clean up temp audio file
                         try:
                             os.unlink(temp_audio_path)
                         except:
                             pass
+                else:
+                    print("❌ [AUDIO_LOG] Failed to export audio. Video will have no audio.")
+            else:
+                print(f"\n⚪ [AUDIO_LOG] No audio manager initialized, skipping audio addition")
             
             # Supprimer les vidéos individuelles après concaténation réussie
             for video_path in generated_videos:
@@ -11928,61 +11967,75 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         # Add audio to video if audio manager was initialized
         if audio_manager is not None:
             print("\n" + "="*60)
-            print("🔊 ADDING AUDIO TO VIDEO")
+            print("🔊 [AUDIO_LOG] AJOUT DE L'AUDIO À LA VIDÉO UNIQUE")
             print("="*60)
             
             # Calculate total video duration by inspecting the final video
             try:
+                print(f"📊 [AUDIO_LOG] Calcul de la durée de la vidéo...")
                 import av
                 with av.open(single_video_path) as container:
                     if container.streams.video:
                         stream = container.streams.video[0]
                         duration_seconds = float(stream.duration * stream.time_base)
                         audio_manager.set_total_duration(duration_seconds)
-                        print(f"📊 Video duration: {duration_seconds:.2f}s")
+                        print(f"✅ [AUDIO_LOG] Video duration: {duration_seconds:.2f}s")
+                    else:
+                        print(f"⚠️ [AUDIO_LOG] No video stream found in container")
             except Exception as e:
-                print(f"⚠️ Could not determine video duration: {e}")
+                print(f"❌ [AUDIO_LOG] Could not determine video duration: {e}")
+                import traceback
+                traceback.print_exc()
             
             # Process slide-level audio now that we know exact timing
             if slide_start_times:
-                print("🎵 Processing slide-level audio...")
+                print(f"\n🎵 [AUDIO_LOG] Processing slide-level audio ({len(slide_start_times)} slides)...")
                 for slide_idx, start_time, slide_cfg in slide_start_times:
+                    print(f"   [AUDIO_LOG] Slide {slide_idx} à {start_time:.2f}s")
                     if AUDIO_MODULE_AVAILABLE:
                         process_slide_audio(slide_cfg, audio_manager, start_time)
+            else:
+                print(f"⚠️ [AUDIO_LOG] No slide-level audio to process")
             
             # Export mixed audio
             temp_audio_path = os.path.join(save_path_param, f"audio_{series_id}.wav")
+            print(f"\n💾 [AUDIO_LOG] Export de l'audio mixé vers: {temp_audio_path}")
             if audio_manager.export_audio(temp_audio_path, format="wav"):
                 # Create final video with audio
                 base_name = os.path.splitext(os.path.basename(single_video_path))[0]
                 final_video_name = f"{base_name}_with_audio.mp4"
                 final_video_path = os.path.join(save_path_param, final_video_name)
                 
+                print(f"\n🎬 [AUDIO_LOG] Combinaison vidéo + audio...")
                 if add_audio_to_video(single_video_path, temp_audio_path, final_video_path):
                     # Remove temporary audio file
                     try:
                         os.unlink(temp_audio_path)
-                        print(f"  🗑️ Temporary audio file removed")
+                        print(f"  🗑️ [AUDIO_LOG] Temporary audio file removed")
                     except:
                         pass
                     
                     # Remove video without audio
                     try:
                         os.unlink(single_video_path)
-                        print(f"  🗑️ Video without audio removed")
+                        print(f"  🗑️ [AUDIO_LOG] Video without audio removed")
                     except:
                         pass
                     
                     # Update path to point to video with audio
                     single_video_path = final_video_path
-                    print(f"✅ Final video with audio: {single_video_path}")
+                    print(f"✅ [AUDIO_LOG] Final video with audio: {single_video_path}")
                 else:
-                    print("⚠️ Failed to add audio to video. Using video without audio.")
+                    print("❌ [AUDIO_LOG] Failed to add audio to video. Using video without audio.")
                     # Clean up temp audio file
                     try:
                         os.unlink(temp_audio_path)
                     except:
                         pass
+            else:
+                print("❌ [AUDIO_LOG] Failed to export audio. Video will have no audio.")
+        else:
+            print(f"\n⚪ [AUDIO_LOG] No audio manager initialized, skipping audio addition")
         
         result = {
             "status": True,
