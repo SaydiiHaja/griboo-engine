@@ -11540,6 +11540,18 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     audio_manager = None
     total_video_duration = 0.0
     
+    # Check if per_slide_config has audio configuration
+    has_embedded_audio = False
+    if per_slide_config and 'audio' in per_slide_config:
+        has_embedded_audio = True
+    
+    # Also check if any slide has audio configuration
+    if per_slide_config and 'slides' in per_slide_config:
+        for slide in per_slide_config['slides']:
+            if 'audio' in slide:
+                has_embedded_audio = True
+                break
+    
     print(f"\n{'='*60}")
     print(f"🔍 [AUDIO_LOG] VÉRIFICATION DE LA CONFIGURATION AUDIO")
     print(f"{'='*60}")
@@ -11549,8 +11561,9 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
     print(f"📊 [AUDIO_LOG] background_music: {background_music}")
     print(f"📊 [AUDIO_LOG] enable_typewriter_sound: {enable_typewriter_sound}")
     print(f"📊 [AUDIO_LOG] enable_drawing_sound: {enable_drawing_sound}")
+    print(f"📊 [AUDIO_LOG] has_embedded_audio: {has_embedded_audio}")
     
-    if AUDIO_MODULE_AVAILABLE and PYDUB_AVAILABLE and (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound):
+    if AUDIO_MODULE_AVAILABLE and PYDUB_AVAILABLE and (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound or has_embedded_audio):
         print("\n✅ [AUDIO_LOG] Audio Support Enabled")
         audio_manager = AudioManager(frame_rate=frame_rate)
         
@@ -11587,10 +11600,27 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 fade_in=music_fade_in,
                 fade_out=music_fade_out
             )
-    elif (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound):
+        
+        # Process embedded audio configuration from per_slide_config
+        if has_embedded_audio and per_slide_config and 'audio' in per_slide_config:
+            print(f"\n📂 [AUDIO_LOG] Traitement de la configuration audio intégrée dans le fichier de config")
+            try:
+                print(f"🎵 [AUDIO_LOG] Processing global audio configuration from config file...")
+                if AUDIO_MODULE_AVAILABLE:
+                    process_audio_config(per_slide_config['audio'], audio_manager)
+                    print(f"✅ [AUDIO_LOG] Global audio configuration processed successfully")
+                else:
+                    print(f"⚠️ [AUDIO_LOG] Audio module not available, skipping audio processing")
+            except Exception as e:
+                print(f"❌ [AUDIO_LOG] Error processing embedded audio config: {e}")
+                import traceback
+                traceback.print_exc()
+    elif (audio_config or background_music or enable_typewriter_sound or enable_drawing_sound or has_embedded_audio):
         print(f"\n❌ [AUDIO_LOG] Audio requested but requirements not met:")
         print(f"   [AUDIO_LOG] - AUDIO_MODULE_AVAILABLE: {AUDIO_MODULE_AVAILABLE}")
         print(f"   [AUDIO_LOG] - PYDUB_AVAILABLE: {PYDUB_AVAILABLE}")
+        if has_embedded_audio:
+            print(f"   [AUDIO_LOG] - Embedded audio configuration detected in config file")
         print("⚠️ [AUDIO_LOG] Audio features disabled.")
         print("   [AUDIO_LOG] Install with: pip install pydub")
     else:
