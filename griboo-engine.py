@@ -11619,6 +11619,8 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
         print(f"\n❌ [AUDIO_LOG] Audio requested but requirements not met:")
         print(f"   [AUDIO_LOG] - AUDIO_MODULE_AVAILABLE: {AUDIO_MODULE_AVAILABLE}")
         print(f"   [AUDIO_LOG] - PYDUB_AVAILABLE: {PYDUB_AVAILABLE}")
+        if has_embedded_audio:
+            print(f"   [AUDIO_LOG] - Embedded audio configuration detected in config file")
         print("⚠️ [AUDIO_LOG] Audio features disabled.")
         print("   [AUDIO_LOG] Install with: pip install pydub")
     else:
