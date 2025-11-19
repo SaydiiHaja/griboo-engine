@@ -5322,7 +5322,8 @@ def draw_flood_fill(
 
 
 def draw_coloriage(
-    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, coloriage_pattern='diagonal'
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, coloriage_pattern='diagonal',
+    is_eraser=False, eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0
 ):
     """
     Implémente l'animation de coloriage (coloring with hand).
@@ -5340,6 +5341,10 @@ def draw_coloriage(
         skip_rate: Frame skip rate for animation speed
         black_pixel_threshold: Threshold for detecting content pixels
         coloriage_pattern: Pattern to use for coloring ('diagonal', 'horizontal', or 'vertical')
+        is_eraser: If True, erases content (sets to white) instead of coloring
+        eraser: Eraser image (required if is_eraser is True)
+        eraser_mask_inv: Eraser mask inverse (required if is_eraser is True)
+        eraser_ht, eraser_wd: Eraser dimensions
     """
     # Validate coloriage_pattern parameter
     valid_patterns = ['diagonal', 'horizontal', 'vertical']
@@ -5361,7 +5366,8 @@ def draw_coloriage(
         # No content to color
         return
     
-    print(f"  🎨 Coloriage mode: {len(content_pixels[0])} pixels à colorier")
+    mode_name = "Gommage (remplissage)" if is_eraser else "Coloriage"
+    print(f"  🎨 {mode_name} mode: {len(content_pixels[0])} pixels à traiter")
     print(f"  🎨 Pattern: {coloriage_pattern}")
     
     # Create a list of pixel coordinates organized by pattern
@@ -5464,25 +5470,44 @@ def draw_coloriage(
                 x_coords = segment_array[:, 1]
                 
                 # Vectorized copy (single operation instead of loop)
-                variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                if is_eraser:
+                    # Erase: set pixels to white
+                    variables.drawn_frame[y_coords, x_coords] = [255, 255, 255]
+                else:
+                    # Color: copy from source image
+                    variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
+                
                 total_pixels_colored += len(segment)
                 
                 # Place hand at the middle of the segment
                 mid_idx = len(segment) // 2
                 hand_coord_y, hand_coord_x = segment[mid_idx]
                 
-                # Draw the hand at this position
-                drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(),
-                    variables.hand,
-                    hand_coord_x,
-                    hand_coord_y,
-                    variables.hand_mask_inv,
-                    variables.hand_ht,
-                    variables.hand_wd,
-                    variables.resize_ht,
-                    variables.resize_wd,
-                )
+                # Draw the hand (or eraser) at this position
+                if is_eraser and eraser is not None:
+                    drawn_frame_with_hand = draw_eraser_on_img(
+                        variables.drawn_frame.copy(),
+                        eraser,
+                        hand_coord_x,
+                        hand_coord_y,
+                        eraser_mask_inv,
+                        eraser_ht,
+                        eraser_wd,
+                        variables.resize_ht,
+                        variables.resize_wd
+                    )
+                else:
+                    drawn_frame_with_hand = draw_hand_on_img(
+                        variables.drawn_frame.copy(),
+                        variables.hand,
+                        hand_coord_x,
+                        hand_coord_y,
+                        variables.hand_mask_inv,
+                        variables.hand_ht,
+                        variables.hand_wd,
+                        variables.resize_ht,
+                        variables.resize_wd,
+                    )
                 
                 counter += 1
                 # OPTIMIZATION: Write fewer frames for better performance
@@ -5536,25 +5561,27 @@ def draw_coloriage(
 
 
 def draw_eraser_zigzag(
-    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10
+    variables, object_mask=None, skip_rate=5, black_pixel_threshold=10,
+    eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0
 ):
     """
     Implémente l'animation d'effacement avec effet zigzag (comme coloriage diagonal).
     Efface l'image progressivement en suivant un pattern diagonal zigzag.
-    Utilise la main (pas l'eraser) pour un effet plus naturel.
+    Utilise l'image de la gomme si fournie, sinon utilise la main.
     
     Args:
         variables: AllVariables object with image data
         object_mask: Optional mask to restrict erasing area
         skip_rate: Frame skip rate for animation speed
         black_pixel_threshold: Threshold for detecting content pixels
+        eraser: Eraser image (optional)
+        eraser_mask_inv: Inverse mask of the eraser (optional)
+        eraser_ht: Eraser height (optional)
+        eraser_wd: Eraser width (optional)
     """
-    # Start with full image visible (for eraser mode)
-    if object_mask is not None:
-        object_ind = np.where(object_mask == 255)
-        variables.drawn_frame[object_ind] = variables.img[object_ind]
-    else:
-        variables.drawn_frame[:, :, :] = variables.img
+    # Do NOT reset the canvas to variables.img.
+    # We want to erase what is ALREADY on the canvas (drawn by previous layers).
+    # So we keep variables.drawn_frame as is.
     
     # Create a grayscale thresholded copy for finding content
     img_thresh_copy = variables.img_thresh.copy()
@@ -5566,97 +5593,127 @@ def draw_eraser_zigzag(
     content_pixels = np.where(img_thresh_copy < black_pixel_threshold)
     
     if len(content_pixels[0]) == 0:
-        # No content to erase
+        # No content detected.
+        # If eraser mode is used with a white shape (invisible), we might want to fallback to full image?
+        # But for now, let's assume the user provides a visible shape to define the erase area.
+        print("  ⚠️ Eraser zigzag: No content pixels found to erase. Make sure the eraser layer has a visible color (e.g. black).")
         return
     
-    print(f"  🧹 Eraser zigzag mode: {len(content_pixels[0])} pixels à effacer")
+    # Calculate Bounding Box of the content
+    min_y, max_y = np.min(content_pixels[0]), np.max(content_pixels[0])
+    min_x, max_x = np.min(content_pixels[1]), np.max(content_pixels[1])
     
-    # Create a list of pixel coordinates organized by diagonal zigzag pattern
-    pixel_coords = list(zip(content_pixels[0], content_pixels[1]))
+    # Add some padding
+    padding = 20
+    min_y = max(0, min_y - padding)
+    max_y = min(variables.img_ht, max_y + padding)
+    min_x = max(0, min_x - padding)
+    max_x = min(variables.img_wd, max_x + padding)
     
-    # Group pixels by diagonal bands (same as coloriage diagonal)
-    diagonal_bands = {}
-    for y, x in pixel_coords:
-        diagonal_index = y + x
-        if diagonal_index not in diagonal_bands:
-            diagonal_bands[diagonal_index] = []
-        diagonal_bands[diagonal_index].append((y, x))
+    width = max_x - min_x
+    height = max_y - min_y
     
-    # Sort diagonal bands by index (top-left to bottom-right)
-    sorted_diagonals = sorted(diagonal_bands.keys())
+    print(f"  🧹 Eraser zigzag mode: Wiping area {width}x{height} at ({min_x}, {min_y})")
     
-    # Create zigzag pattern by alternating sort direction within each diagonal
-    bands = []
-    for i, diag_idx in enumerate(sorted_diagonals):
-        diagonal_pixels = diagonal_bands[diag_idx]
+    # Determine wipe parameters
+    # Use eraser size if available, otherwise default
+    wipe_height = eraser_ht if eraser_ht > 0 else 50
+    wipe_step = max(5, wipe_height // 4) # Overlap strips
+    
+    # Generate zig-zag path with natural sine wave motion
+    # We move in horizontal strips from top to bottom
+    path_points = []
+    
+    current_y = min_y
+    direction = 1 # 1 for Right, -1 for Left
+    
+    # Parameters for natural motion
+    sine_amplitude = 20  # Height of the wave
+    sine_frequency = 0.05 # Frequency of the wave
+    
+    while current_y < max_y:
+        # Define start and end X for this strip
+        start_x = min_x if direction == 1 else max_x
+        end_x = max_x if direction == 1 else min_x
         
-        # Zigzag: alternate between ascending and descending order
-        if i % 2 == 0:
-            diagonal_pixels.sort(key=lambda p: p[0])
+        # Generate points for this strip
+        # Step size for horizontal movement
+        h_step = 10 * direction
+        
+        # Create range of X values
+        if direction == 1:
+            x_values = range(start_x, end_x, 10)
         else:
-            diagonal_pixels.sort(key=lambda p: p[0], reverse=True)
+            x_values = range(start_x, end_x, -10)
+            
+        for x in x_values:
+            # Add sine wave offset to Y
+            # We use x as the input for the sine wave
+            y_offset = int(sine_amplitude * np.sin(x * sine_frequency))
+            
+            # Ensure we stay within bounds (clamping not strictly necessary as we draw on canvas, but good for safety)
+            y_pos = current_y + y_offset
+            
+            path_points.append((x, y_pos))
+            
+        # Move down
+        current_y += wipe_step
+        direction *= -1 # Switch direction
         
-        bands.append(diagonal_pixels)
-    
-    print(f"  📊 Organisé en {len(bands)} bandes diagonales (zigzag)")
+    print(f"  📊 Generated {len(path_points)} wipe points")
     
     counter = 0
-    total_pixels_erased = 0
     
-    # Process bands in chunks for efficiency (same as coloriage)
-    ERASER_MIN_SEGMENT_SIZE = 3
-    ERASER_SEGMENTS_PER_BAND = 15
-    
-    for band_idx, band in enumerate(bands):
-        # Calculate how many segments to break this band into
-        band_size = len(band)
-        segment_size = max(ERASER_MIN_SEGMENT_SIZE, band_size // ERASER_SEGMENTS_PER_BAND)
+    # Process the path
+    for i, (x, y) in enumerate(path_points):
+        # Erase a patch at the current position
+        # If we have an eraser image, use its size. Otherwise default circle.
+        erase_radius = max(20, min(eraser_wd, eraser_ht) // 2) if eraser_wd > 0 else 30
         
-        for segment_start in range(0, band_size, segment_size):
-            segment_end = min(segment_start + segment_size, band_size)
-            segment = band[segment_start:segment_end]
-            
-            # Erase all pixels in this segment (set to white/background)
-            for y, x in segment:
-                variables.drawn_frame[y, x] = 255  # White (erased)
-                total_pixels_erased += 1
-            
-            # Place hand at the middle of the segment (use hand, not eraser)
-            if segment:
-                mid_idx = len(segment) // 2
-                hand_coord_y, hand_coord_x = segment[mid_idx]
-                
-                # Draw the hand at this position
-                drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(),
-                    variables.hand,
-                    hand_coord_x,
-                    hand_coord_y,
-                    variables.hand_mask_inv,
-                    variables.hand_ht,
-                    variables.hand_wd,
-                    variables.resize_ht,
-                    variables.resize_wd,
-                )
-                
-                counter += 1
-                # Reduce skip_rate effect for smoother animation (same as coloriage)
-                adjusted_skip_rate = max(1, skip_rate // 3)
-                # Write frame if skip_rate condition is met OR if this is the last band's last segment
-                is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
-                if counter % adjusted_skip_rate == 0 or is_last_segment:
-                    # Apply watermark if specified
-                    if variables.watermark_path:
-                        drawn_frame_with_hand = apply_watermark(
+        # Erase on the canvas (set to white)
+        # We erase a circle or rectangle around the center point
+        cv2.circle(variables.drawn_frame, (x, y), erase_radius, (255, 255, 255), -1)
+        
+        # Draw the hand/eraser
+        if eraser is not None:
+             drawn_frame_with_hand = draw_eraser_on_img(
+                variables.drawn_frame.copy(),
+                eraser.copy(),
+                x,
+                y,
+                eraser_mask_inv,
+                eraser_ht,
+                eraser_wd,
+                variables.resize_ht,
+                variables.resize_wd,
+            )
+        else:
+            drawn_frame_with_hand = draw_hand_on_img(
+                variables.drawn_frame.copy(),
+                variables.hand,
+                x,
+                y,
+                variables.hand_mask_inv,
+                variables.hand_ht,
+                variables.hand_wd,
+                variables.resize_ht,
+                variables.resize_wd,
+            )
+        
+        counter += 1
+        if counter % skip_rate == 0 or i == len(path_points) - 1:
+            # Apply watermark if specified
+            if variables.watermark_path:
+                drawn_frame_with_hand = apply_watermark(
                             drawn_frame_with_hand,
                             variables.watermark_path,
                             variables.watermark_position,
                             variables.watermark_opacity,
                             variables.watermark_scale
                         )
-                    
-                    variables.video_object.write(drawn_frame_with_hand)
-                    variables.frames_written += 1
+            
+            variables.video_object.write(drawn_frame_with_hand)
+            variables.frames_written += 1
         
         # Progress reporting
         if (band_idx + 1) % 20 == 0:
@@ -8064,29 +8121,15 @@ def draw_layered_whiteboard_animations(
                     # Removed: character_by_character and word_by_word animation types
                     # Now only support svg_path and default handwriting
                     
-                    if text_animation_type == 'svg_path' or text_config.get('use_svg_paths', False):
-                        draw_svg_path_handwriting(
-                            variables=layer_vars,
-                            skip_rate=layer_skip_rate,
-                            mode='eraser',
-                            eraser=eraser,
-                            eraser_mask_inv=eraser_mask_inv,
-                            eraser_ht=eraser_ht,
-                            eraser_wd=eraser_wd,
-                            text_config=text_config
-                        )
-                    else:
-                        # Default: column-based handwriting
-                        draw_text_handwriting(
-                            variables=layer_vars,
-                            skip_rate=layer_skip_rate,
-                            mode='eraser',
-                            eraser=eraser,
-                            eraser_mask_inv=eraser_mask_inv,
-                            eraser_ht=eraser_ht,
-                            eraser_wd=eraser_wd,
-                            text_config=text_config
-                        )
+                    # Always use zigzag eraser for text in eraser mode (looks more realistic)
+                    draw_eraser_zigzag(
+                        variables=layer_vars,
+                        skip_rate=layer_skip_rate,
+                        eraser=eraser,
+                        eraser_mask_inv=eraser_mask_inv,
+                        eraser_ht=eraser_ht,
+                        eraser_wd=eraser_wd
+                    )
             elif layer_mode == 'eraser_smart':
                 # Mode eraser intelligent avec détection de superposition
                 print(f"    🧹✨ Mode intelligent eraser")
@@ -8096,37 +8139,65 @@ def draw_layered_whiteboard_animations(
                     print(f"    ℹ️  Intelligent eraser features enabled")
                     # Fall back to standard eraser drawing for actual animation
                     if eraser is not None:
+                        # Always use zigzag eraser for text in eraser mode (looks more realistic)
                         if layer_type == 'text':
-                            text_config = layer.get('text_config', {})
-                            draw_text_handwriting(
+                            draw_eraser_zigzag(
                                 variables=layer_vars,
                                 skip_rate=layer_skip_rate,
-                                mode='eraser',
                                 eraser=eraser,
                                 eraser_mask_inv=eraser_mask_inv,
                                 eraser_ht=eraser_ht,
-                                eraser_wd=eraser_wd,
-                                text_config=text_config
+                                eraser_wd=eraser_wd
                             )
                         else:
-                            draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
+                            draw_eraser_zigzag(
+                                variables=layer_vars,
+                                skip_rate=layer_skip_rate,
+                                eraser=eraser,
+                                eraser_mask_inv=eraser_mask_inv,
+                                eraser_ht=eraser_ht,
+                                eraser_wd=eraser_wd
+                            )
                 else:
                     print(f"    ⚠️  Intelligent eraser module not available, using standard eraser")
                     if eraser is not None:
+                        # Always use zigzag eraser for text in eraser mode (looks more realistic)
                         if layer_type == 'text':
-                            text_config = layer.get('text_config', {})
-                            draw_text_handwriting(
+                            draw_eraser_zigzag(
                                 variables=layer_vars,
                                 skip_rate=layer_skip_rate,
-                                mode='eraser',
                                 eraser=eraser,
                                 eraser_mask_inv=eraser_mask_inv,
                                 eraser_ht=eraser_ht,
-                                eraser_wd=eraser_wd,
-                                text_config=text_config
+                                eraser_wd=eraser_wd
                             )
                         else:
-                            draw_eraser_zigzag(layer_vars, skip_rate=layer_skip_rate)
+                            draw_eraser_zigzag(
+                                variables=layer_vars,
+                                skip_rate=layer_skip_rate,
+                                eraser=eraser,
+                                eraser_mask_inv=eraser_mask_inv,
+                                eraser_ht=eraser_ht,
+                                eraser_wd=eraser_wd
+                            )
+            elif layer_mode == 'eraser_coloring':
+                # Mode eraser coloring: effacer l'intérieur de la forme (comme le coloriage)
+                print(f"    🧹 Mode eraser coloring (remplissage)")
+                
+                # Use the coloring logic but with eraser
+                draw_coloriage(
+                    layer_vars,
+                    object_mask=None,
+                    skip_rate=layer.get('skip_rate', 5),
+                    black_pixel_threshold=10,
+                    coloriage_pattern=layer.get('coloriage_pattern', 'diagonal'),
+                    is_eraser=True,
+                    eraser=eraser,
+                    eraser_mask_inv=eraser_mask_inv,
+                    eraser_ht=eraser_ht,
+                    eraser_wd=eraser_wd
+                )
+
             elif layer_mode == 'flood_fill':
                 # Mode flood fill: remplir les régions progressivement
                 print(f"    🎨 Mode flood fill")
@@ -12977,16 +13048,18 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         # Check if this is a single scene (not slides)
         if 'layers' in per_slide_config and 'slides' not in per_slide_config:
             # Check if any layer is a shape with path_config (needs path_follow animation)
-            has_path_config_shapes = False
+            # OR if any layer uses eraser mode (needs advanced eraser logic)
+            has_complex_features = False
             for layer in per_slide_config.get('layers', []):
-                if layer.get('type') == 'shape' and layer.get('path_config') is not None:
-                    has_path_config_shapes = True
+                if (layer.get('type') == 'shape' and layer.get('path_config') is not None) or \
+                   layer.get('mode') in ['eraser', 'eraser_smart', 'eraser_coloring']:
+                    has_complex_features = True
                     break
             
-            if has_path_config_shapes:
-                # Use draw_layered_whiteboard_animations which supports path_follow and is_closed
+            if has_complex_features:
+                # Use draw_layered_whiteboard_animations which supports path_follow, is_closed, and eraser
                 use_layered_whiteboard = True
-                print("🎨 Detected scene with path_config shapes - using layered whiteboard with path_follow")
+                print("🎨 Detected scene with complex features (path_config or eraser) - using layered whiteboard")
             else:
                 # Use simple whiteboard export for other cases
                 use_whiteboard_export = True

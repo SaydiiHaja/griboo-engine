@@ -1,0 +1,42 @@
+{
+    "slides": [
+        {
+            "background": "#FFFFFF",
+            "layers": [
+                {
+                    "type": "shape",
+                    "shape_config": {
+                        "shape": "circle",
+                        "radius": 150,
+                        "color": "#FF0000",
+                        "fill_color": "#FF0000",
+                        "stroke_width": 5
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    },
+                    "mode": "draw",
+                    "draw_duration": 2.0
+                },
+                {
+                    "type": "shape",
+                    "shape_config": {
+                        "shape": "circle",
+                        "radius": 150,
+                        "color": "#000000",
+                        "fill_color": "#000000",
+                        "stroke_width": 5
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    },
+                    "mode": "eraser_coloring",
+                    "coloriage_pattern": "diagonal",
+                    "draw_duration": 3.0
+                }
+            ]
+        }
+    ]
+}

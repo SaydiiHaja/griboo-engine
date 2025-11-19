@@ -1,0 +1,43 @@
+{
+    "scene_width": 1920,
+    "scene_height": 1080,
+    "background": "#FFFFFF",
+    "eraser": {
+        "path": "data/images/eraser.png",
+        "mask_path": "data/images/eraser-mask.png",
+        "height": 150,
+        "width": 150
+    },
+    "layers": [
+        {
+            "type": "shape",
+            "mode": "draw",
+            "skip_rate": 5,
+            "shape_config": {
+                "shape": "circle",
+                "color": "#FF0000",
+                "fill_color": "#FFCCCC",
+                "stroke_width": 5,
+                "position": {
+                    "x": 960,
+                    "y": 540
+                },
+                "size": 200
+            }
+        },
+        {
+            "type": "shape",
+            "mode": "eraser",
+            "skip_rate": 5,
+            "shape_config": {
+                "shape": "circle",
+                "color": "#000000",
+                "position": {
+                    "x": 960,
+                    "y": 540
+                },
+                "size": 200
+            }
+        }
+    ]
+}
