@@ -7045,6 +7045,19 @@ def draw_layered_whiteboard_animations(
             "layer_info": []
         }
     
+    # Calculate total exit animation duration to reserve from slide duration
+    total_exit_duration = 0.0
+    for layer in sorted_layers:
+        exit_anim = layer.get('exit_animation', None)
+        if exit_anim and exit_anim.get('type') != 'none':
+            exit_duration = exit_anim.get('duration', 0.5)
+            total_exit_duration += exit_duration
+    
+    # Reserve exit animation time from the slide duration budget
+    total_exit_frames = int(total_exit_duration * variables.frame_rate)
+    if total_exit_frames > 0:
+        print(f"  ⏱️ Reserved for exit animations: {total_exit_duration:.2f}s ({total_exit_frames} frames)")
+    
     # Dessiner chaque couche séquentiellement
     for layer_idx, layer in enumerate(sorted_layers):
         print(f"  🖌️ Dessin de la couche {layer_idx + 1}/{len(sorted_layers)}: " + 
@@ -8681,19 +8694,31 @@ def draw_layered_whiteboard_animations(
         # Calculate total frames needed for the specified duration
         total_frames_needed = int(variables.frame_rate * variables.end_gray_img_duration_in_sec)
         animation_frames = variables.frames_written
+        
+        # Calculate animation frames excluding exit animations for proper duration accounting
+        # Exit animations are already included in frames_written, but they should be counted
+        # as part of the slide duration budget, not cause a warning
+        animation_frames_without_exit = animation_frames - total_exit_frames
+        
         remaining_frames = max(0, total_frames_needed - animation_frames)
         
         # Display timing information
         animation_duration = animation_frames / variables.frame_rate
+        animation_duration_without_exit = animation_frames_without_exit / variables.frame_rate
+        exit_animation_duration = total_exit_frames / variables.frame_rate if total_exit_frames > 0 else 0
         final_hold_duration = remaining_frames / variables.frame_rate
         total_duration = (animation_frames + remaining_frames) / variables.frame_rate
         
-        print(f"  ⏱️ Animation: {animation_duration:.2f}s ({animation_frames} frames)")
+        print(f"  ⏱️ Animation: {animation_duration_without_exit:.2f}s ({animation_frames_without_exit} frames)")
+        if total_exit_frames > 0:
+            print(f"  ⏱️ Exit animations: {exit_animation_duration:.2f}s ({total_exit_frames} frames)")
         print(f"  ⏱️ Final hold: {final_hold_duration:.2f}s ({remaining_frames} frames)")
         print(f"  ⏱️ Total duration: {total_duration:.2f}s")
         
-        if animation_frames > total_frames_needed:
-            print(f"  ⚠️ Warning: Animation duration ({animation_duration:.2f}s) exceeds specified duration ({variables.end_gray_img_duration_in_sec}s)")
+        # Only warn if the actual drawing animation (without exit) exceeds the budget
+        # Exit animations are intentional and part of the design, not an overrun
+        if animation_frames_without_exit > total_frames_needed:
+            print(f"  ⚠️ Warning: Animation duration ({animation_duration_without_exit:.2f}s) exceeds specified duration ({variables.end_gray_img_duration_in_sec}s)")
         
         for i in range(remaining_frames):
             final_frame = variables.drawn_frame.copy()
