@@ -5341,7 +5341,7 @@ def draw_coloriage(
         skip_rate: Frame skip rate for animation speed
         black_pixel_threshold: Threshold for detecting content pixels
         coloriage_pattern: Pattern to use for coloring ('diagonal', 'horizontal', or 'vertical')
-        is_eraser: If True, erases content (sets to white) instead of coloring
+        is_eraser: If True, erases content (sets to background color) instead of coloring
         eraser: Eraser image (required if is_eraser is True)
         eraser_mask_inv: Eraser mask inverse (required if is_eraser is True)
         eraser_ht, eraser_wd: Eraser dimensions
@@ -5471,8 +5471,11 @@ def draw_coloriage(
                 
                 # Vectorized copy (single operation instead of loop)
                 if is_eraser:
-                    # Erase: set pixels to white
-                    variables.drawn_frame[y_coords, x_coords] = [255, 255, 255]
+                    # Erase: set pixels to background color
+                    bg_color = getattr(variables, 'background_color', None)
+                    if bg_color is None:
+                        bg_color = [255, 255, 255]  # Default to white if not set
+                    variables.drawn_frame[y_coords, x_coords] = bg_color
                 else:
                     # Color: copy from source image
                     variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
@@ -5670,9 +5673,12 @@ def draw_eraser_zigzag(
         # If we have an eraser image, use its size. Otherwise default circle.
         erase_radius = max(20, min(eraser_wd, eraser_ht) // 2) if eraser_wd > 0 else 30
         
-        # Erase on the canvas (set to white)
+        # Erase on the canvas (set to background color)
         # We erase a circle or rectangle around the center point
-        cv2.circle(variables.drawn_frame, (x, y), erase_radius, (255, 255, 255), -1)
+        bg_color = getattr(variables, 'background_color', None)
+        if bg_color is None:
+            bg_color = (255, 255, 255)  # Default to white if not set
+        cv2.circle(variables.drawn_frame, (x, y), erase_radius, bg_color, -1)
         
         # Draw the hand/eraser
         if eraser is not None:
@@ -7134,9 +7140,18 @@ def draw_layered_whiteboard_animations(
         (variables.resize_wd, variables.resize_ht),
     )
     
-    # Créer un canvas blanc de base
-    base_canvas = np.ones((variables.resize_ht, variables.resize_wd, 3), dtype=np.uint8) * 255
+    # Créer un canvas avec la couleur de fond spécifiée
+    # Parse background color from slide_config
+    background_color_bgr = (255, 255, 255)  # Default white
+    if slide_config:
+        background = slide_config.get('background', '#FFFFFF')
+        background_color_bgr = parse_color(background)
+    
+    base_canvas = np.full((variables.resize_ht, variables.resize_wd, 3), background_color_bgr, dtype=np.uint8)
     variables.drawn_frame = base_canvas.copy()
+    
+    # Store background color in variables for use by eraser
+    variables.background_color = background_color_bgr
     
     # Initialiser les données d'animation si export JSON est activé
     if variables.export_json:

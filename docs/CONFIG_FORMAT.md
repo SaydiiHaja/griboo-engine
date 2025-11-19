@@ -170,7 +170,7 @@ Une slide peut contenir plusieurs images superposées (layers), chacune position
 | `skip_rate` | int | Vitesse de dessin spécifique à cette couche | Hérite de la slide |
 | `scale` | float | Échelle de l'image (1.0 = taille originale) | 1.0 |
 | `opacity` | float | Opacité de la couche (0.0 à 1.0) | 1.0 |
-| `mode` | string | Mode de dessin: `draw` (main), `eraser` (gomme), `static` (sans animation) | `draw` |
+| `mode` | string | Mode de dessin: `draw` (main), `eraser` (gomme zigzag), `eraser_coloring` (gomme avec pattern), `coloriage`, `flood_fill`, `static` (sans animation) | `draw` |
 | `intelligent_eraser` | boolean | Efface le contenu superposé avant de dessiner (effet gomme naturel) | `false` |
 | `entrance_animation` | object | Animation d'entrée (voir détails ci-dessous) | null |
 | `exit_animation` | object | Animation de sortie (voir détails ci-dessous) | null |
@@ -180,8 +180,14 @@ Une slide peut contenir plusieurs images superposées (layers), chacune position
 ##### Mode de dessin (`mode`)
 
 - **`draw`** (par défaut): Dessine avec l'animation de la main
-- **`eraser`**: Dessine avec l'animation d'une gomme (pour effet d'effacement)
+- **`eraser`**: Dessine avec l'animation d'une gomme en zigzag (pour effet d'effacement rapide)
+- **`eraser_coloring`**: Gomme avec pattern de coloriage (diagonal/horizontal/vertical) - restaure la couleur de fond
+- **`coloriage`**: Coloriage progressif avec pattern (diagonal/horizontal/vertical)
+- **`flood_fill`**: Remplissage par régions progressif
 - **`static`**: Affiche l'image sans animation de dessin (apparaît directement)
+
+**Note importante sur `eraser_coloring`:**
+Le mode `eraser_coloring` efface en restaurant la couleur de fond définie dans la configuration de la slide (`background`). Contrairement aux anciennes versions qui peignaient en blanc, ce mode fonctionne correctement sur tous les arrière-plans colorés.
 
 ##### Gomme intelligente (`intelligent_eraser`)
 

@@ -109,13 +109,29 @@ Mode de dessin de la couche. Détermine comment l'élément est affiché.
 
 **Valeurs possibles :**
 - `"draw"` : Mode normal avec animation de la main dessinant
-- `"eraser"` : Animation avec une gomme (pour effet d'effacement)
+- `"eraser"` : Animation avec une gomme (pour effet d'effacement avec mouvement zigzag)
+- `"eraser_coloring"` : Animation de gomme avec pattern de coloriage (diagonal, horizontal, ou vertical)
+- `"coloriage"` : Animation de coloriage (remplissage progressif avec pattern)
+- `"flood_fill"` : Animation de remplissage par régions
 - `"static"` : Affichage direct sans animation de dessin
 
 **Exemple :**
 ```json
-"mode": "eraser"  // Utilise l'animation de gomme
+"mode": "eraser"  // Utilise l'animation de gomme avec mouvement zigzag
 ```
+
+**Note sur le mode `eraser_coloring` :**
+Le mode `eraser_coloring` permet d'effacer le contenu en utilisant un pattern de coloriage (comme `coloriage`), mais au lieu de colorier, il restaure la couleur de fond. Cela fonctionne correctement sur tous les fonds colorés, pas seulement les fonds blancs.
+
+**Exemple avec pattern diagonal :**
+```json
+{
+  "mode": "eraser_coloring",
+  "coloriage_pattern": "diagonal"  // Options: "diagonal", "horizontal", "vertical"
+}
+```
+
+Ce mode est particulièrement utile pour créer des effets d'effacement progressif sur des arrière-plans colorés.
 
 #### entrance_animation (optionnel, défaut: null)
 Animation d'entrée appliquée quand la couche apparaît.
