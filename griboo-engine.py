@@ -5472,7 +5472,9 @@ def draw_coloriage(
                 # Vectorized copy (single operation instead of loop)
                 if is_eraser:
                     # Erase: set pixels to background color
-                    bg_color = getattr(variables, 'background_color', [255, 255, 255])
+                    bg_color = getattr(variables, 'background_color', None)
+                    if bg_color is None:
+                        bg_color = [255, 255, 255]  # Default to white if not set
                     variables.drawn_frame[y_coords, x_coords] = bg_color
                 else:
                     # Color: copy from source image
@@ -5673,7 +5675,9 @@ def draw_eraser_zigzag(
         
         # Erase on the canvas (set to background color)
         # We erase a circle or rectangle around the center point
-        bg_color = getattr(variables, 'background_color', (255, 255, 255))
+        bg_color = getattr(variables, 'background_color', None)
+        if bg_color is None:
+            bg_color = (255, 255, 255)  # Default to white if not set
         cv2.circle(variables.drawn_frame, (x, y), erase_radius, bg_color, -1)
         
         # Draw the hand/eraser
