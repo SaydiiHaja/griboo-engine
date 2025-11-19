@@ -5448,10 +5448,14 @@ def draw_coloriage(
     total_pixels_colored = 0
     
     # IMPROVED: Balance between performance and visual quality
-    # Smaller segments for smoother, more natural coloring animation
-    # while still maintaining good performance through vectorization
-    COLORIAGE_MIN_SEGMENT_SIZE = 10  # Smaller for smoother animation (was 50)
-    COLORIAGE_SEGMENTS_PER_BAND = 15  # More segments for better visual flow (was 5)
+    # For eraser mode, use very large segments for ultra-fast animation (~1 second)
+    # For coloring mode, use smaller segments for smoother animation
+    if is_eraser:
+        COLORIAGE_MIN_SEGMENT_SIZE = 20   # Very small for ultra-smooth, natural motion
+        COLORIAGE_SEGMENTS_PER_BAND = 40  # Many segments for very fluid movement
+    else:
+        COLORIAGE_MIN_SEGMENT_SIZE = 10  # Smaller for smoother animation
+        COLORIAGE_SEGMENTS_PER_BAND = 15  # More segments for better visual flow
     
     for band_idx, band in enumerate(bands):
         # Calculate how many segments to break this band into (for animation smoothness)
@@ -5488,11 +5492,16 @@ def draw_coloriage(
                 
                 # Draw the hand (or eraser) at this position
                 if is_eraser and eraser is not None:
+                    # Position eraser so the tip (bottom center) is at the erase point
+                    # This mimics a real eraser where the tip does the erasing
+                    eraser_draw_x = hand_coord_x - (eraser_wd // 2)
+                    eraser_draw_y = hand_coord_y - eraser_ht  # Tip at the bottom
+                    
                     drawn_frame_with_hand = draw_eraser_on_img(
                         variables.drawn_frame.copy(),
                         eraser,
-                        hand_coord_x,
-                        hand_coord_y,
+                        eraser_draw_x,
+                        eraser_draw_y,
                         eraser_mask_inv,
                         eraser_ht,
                         eraser_wd,
@@ -5513,8 +5522,13 @@ def draw_coloriage(
                     )
                 
                 counter += 1
-                # OPTIMIZATION: Write fewer frames for better performance
-                adjusted_skip_rate = max(1, skip_rate // 2)  # Less frequent writes (was // 3)
+                # OPTIMIZATION: Write frames based on mode
+                # For eraser mode, write a frame every ~160 segments to limit to ~20 frames (~1 second)
+                # For coloring mode, keep standard frame rate
+                if is_eraser:
+                    adjusted_skip_rate = 30  # Balance ultra-smooth motion with speed
+                else:
+                    adjusted_skip_rate = max(1, skip_rate // 2)  # Standard frame rate
                 # Write frame if skip_rate condition is met OR if this is the last band's last segment
                 is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
                 if counter % adjusted_skip_rate == 0 or is_last_segment:
