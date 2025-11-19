@@ -1778,6 +1778,10 @@ def draw_svg_path_handwriting(
                 
                 variables.video_object.write(drawn_frame_with_hand)
                 variables.frames_written += 1
+                
+                # Update last hand position for exit animations
+                variables.last_hand_x = hand_pos[0]
+                variables.last_hand_y = hand_pos[1]
         
         # Check if we've finished a character and should pause
         if current_char_idx < len(char_boundaries) and seg_idx + 1 >= char_boundaries[current_char_idx]:
@@ -2522,7 +2526,8 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
             h, w
         )
     
-    return result
+    # Return both the animated frame and the final hand position
+    return result, (hand_x, hand_y)
 
 
 def apply_entrance_animation(frame, animation_config, frame_index, total_frames, frame_rate):
@@ -5100,6 +5105,10 @@ def draw_text_handwriting(
             variables.video_object.write(drawn_frame_with_hand)
             variables.frames_written += 1
             
+            # Update last hand position for exit animations
+            variables.last_hand_x = hand_coord_x
+            variables.last_hand_y = hand_coord_y
+            
             # Capture animation data if JSON export is enabled
             if variables.export_json:
                 frame_data = {
@@ -5493,6 +5502,10 @@ def draw_coloriage(
                     
                     variables.video_object.write(drawn_frame_with_hand)
                     variables.frames_written += 1
+                    
+                    # Update last hand position for exit animations
+                    variables.last_hand_x = hand_coord_x
+                    variables.last_hand_y = hand_coord_y
         
         # Progress reporting (less frequent for performance)
         if (band_idx + 1) % 50 == 0:
@@ -7970,6 +7983,10 @@ def draw_layered_whiteboard_animations(
             # Get layer mode and animations
             layer_mode = layer.get('mode', 'draw')  # 'draw', 'eraser', or 'static'
             
+            # Check for entrance animation type early (needed for hand exit animation later)
+            entrance_anim = layer.get('entrance_animation', None)
+            is_push_animation = entrance_anim and entrance_anim.get('type', '').startswith('push_from_')
+            
             # Check if eraser_config exists and is enabled, override mode if necessary
             eraser_config = layer.get('eraser_config', None)
             if eraser_config and eraser_config.get('enabled', False) and layer_mode == 'draw':
@@ -8411,9 +8428,6 @@ def draw_layered_whiteboard_animations(
                 entrance_duration = entrance_anim.get('duration', 0.5)
                 entrance_frames = int(entrance_duration * variables.frame_rate)
                 
-                # Check if this is a push animation
-                is_push_animation = entrance_anim.get('type', '').startswith('push_from_')
-                
                 # Generate entrance animation frames
                 for frame_idx in range(entrance_frames):
                     # Start with current state
@@ -8421,8 +8435,8 @@ def draw_layered_whiteboard_animations(
                     
                     # Apply entrance animation to the new layer content
                     if is_push_animation:
-                        # Use push animation with hand overlay
-                        layer_animated = apply_push_animation_with_hand(
+                        # Use push animation with hand  overlay
+                        layer_animated, hand_position = apply_push_animation_with_hand(
                             layer_vars.drawn_frame,
                             entrance_anim,
                             frame_idx,
@@ -8433,6 +8447,9 @@ def draw_layered_whiteboard_animations(
                             hand_ht,
                             hand_wd
                         )
+                        # Store the final hand position for hand exit animation
+                        if frame_idx == entrance_frames - 1:
+                            variables.last_hand_x, variables.last_hand_y = hand_position
                     else:
                         # Use standard entrance animation
                         layer_animated = apply_entrance_animation(
@@ -8585,6 +8602,69 @@ def draw_layered_whiteboard_animations(
                             variables.drawn_frame = np.where(layer_mask_3d > 0, 
                                                             layer_vars.drawn_frame, 
                                                             variables.drawn_frame).astype(np.uint8)
+            
+            # Propagate last hand position from layer_vars to variables
+            # This ensures that hand position updated in draw_text_handwriting (called with layer_vars)
+            # is available for the exit animation (which uses variables)
+            if hasattr(layer_vars, 'last_hand_x') and hasattr(layer_vars, 'last_hand_y'):
+                variables.last_hand_x = layer_vars.last_hand_x
+                variables.last_hand_y = layer_vars.last_hand_y
+            
+            # Hand exit animation: slide the hand down off screen after last layer completes
+            # This applies to both draw mode and static mode with push animations
+            is_last_layer = (layer_idx == len(sorted_layers) - 1)
+            has_hand_position = hasattr(variables, 'last_hand_x') and hasattr(variables, 'last_hand_y')
+            
+            # Always show hand exit for last layer, use fallback position if needed
+            if is_last_layer and (layer_mode == 'draw' or is_push_animation):
+                # Use the last hand position from the drawing animation
+                hand_exit_frames = 20  # ~0.67s at 30fps
+                hand_exit_distance = variables.resize_ht  # Slide all the way down
+                
+                # Get actual last hand position from drawing animation, or use fallback
+                if has_hand_position:
+                    hand_start_x = variables.last_hand_x
+                    hand_start_y = variables.last_hand_y
+                    print(f"    👋 Hand exit animation: sliding down from stored position ({hand_start_x}, {hand_start_y}) ({hand_exit_frames} frames)")
+                else:
+                    # Fallback: estimate position at bottom-center
+                    hand_start_x = variables.resize_wd // 2 - hand_wd // 2
+                    hand_start_y = variables.resize_ht - hand_ht - 50
+                    print(f"    👋 Hand exit animation: sliding down from fallback position ({hand_start_x}, {hand_start_y}) ({hand_exit_frames} frames) [no stored position]")
+                
+                for frame_idx in range(hand_exit_frames):
+                    progress = frame_idx / hand_exit_frames
+                    # Ease in for natural exit
+                    eased_progress = progress * progress  # Quadratic ease-in
+                    
+                    # Calculate hand position (sliding down)
+                    hand_y = int(hand_start_y + hand_exit_distance * eased_progress)
+                    hand_x = hand_start_x
+                    
+                    # Create frame with hand
+                    exit_frame = variables.drawn_frame.copy()
+                    exit_frame = draw_hand_on_img(
+                        exit_frame,
+                        hand,
+                        hand_x,
+                        hand_y,
+                        hand_mask_inv,
+                        hand_ht,
+                        hand_wd,
+                        variables.resize_ht,
+                        variables.resize_wd
+                    )
+                    
+                    # Apply watermark
+                    if variables.watermark_path:
+                        exit_frame = apply_watermark(
+                            exit_frame, variables.watermark_path,
+                            variables.watermark_position, variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    
+                    variables.video_object.write(exit_frame)
+                    variables.frames_written += 1
             
             # Apply exit animation after layer is complete (if this is the last layer or configured)
             if exit_anim and exit_anim.get('type') != 'none':
@@ -8772,6 +8852,9 @@ def draw_layered_whiteboard_animations(
             print(f"  ⚠️ Warning: Animation duration ({animation_duration_without_exit:.2f}s) exceeds specified duration ({variables.end_gray_img_duration_in_sec}s)")
         
         for i in range(remaining_frames):
+            # Final hold frames should NOT contain the hand
+            # variables.drawn_frame should only contain the drawn content without hand overlay
+            # The hand is only added to temporary frames (drawn_frame_with_hand) during animation
             final_frame = variables.drawn_frame.copy()
             # Appliquer le watermark sur l'image finale uniquement
             if variables.watermark_path:
