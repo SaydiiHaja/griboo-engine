@@ -8610,36 +8610,72 @@ def draw_layered_whiteboard_animations(
                 variables.last_hand_x = layer_vars.last_hand_x
                 variables.last_hand_y = layer_vars.last_hand_y
             
-            # Hand exit animation: slide the hand down off screen after last layer completes
-            # This applies to both draw mode and static mode with push animations
-            is_last_layer = (layer_idx == len(sorted_layers) - 1)
-            has_hand_position = hasattr(variables, 'last_hand_x') and hasattr(variables, 'last_hand_y')
+            # Hand exit animation
+            # Check for explicit hand exit animation config
+            hand_exit_config = layer.get('hand_exit_animation', None)
             
-            # Always show hand exit for last layer, use fallback position if needed
-            if is_last_layer and (layer_mode == 'draw' or is_push_animation):
-                # Use the last hand position from the drawing animation
-                hand_exit_frames = 20  # ~0.67s at 30fps
-                hand_exit_distance = variables.resize_ht  # Slide all the way down
+            # Determine if we should show hand exit
+            # 1. Explicitly configured (and not disabled)
+            # 2. OR it's the last layer and we have a hand position (default behavior: slide_down)
+            is_last_layer = (layer_idx == len(sorted_layers) - 1)
+            should_show_exit = False
+            
+            if hand_exit_config:
+                should_show_exit = hand_exit_config.get('type') != 'none'
+            elif is_last_layer and (layer_mode == 'draw' or is_push_animation):
+                should_show_exit = True
+                # Default config for last layer if not specified
+                hand_exit_config = {'type': 'slide_down', 'duration': 0.67, 'easing': 'ease_in'}
+
+            if should_show_exit and hand_exit_config:
+                exit_type = hand_exit_config.get('type', 'slide_down')
+                exit_duration = hand_exit_config.get('duration', 0.67)
+                exit_easing = hand_exit_config.get('easing', 'ease_in')
                 
-                # Get actual last hand position from drawing animation, or use fallback
-                if has_hand_position:
+                hand_exit_frames = int(exit_duration * variables.frame_rate)
+                
+                # Get start position
+                if hasattr(variables, 'last_hand_x') and hasattr(variables, 'last_hand_y'):
                     hand_start_x = variables.last_hand_x
                     hand_start_y = variables.last_hand_y
-                    print(f"    👋 Hand exit animation: sliding down from stored position ({hand_start_x}, {hand_start_y}) ({hand_exit_frames} frames)")
+                    print(f"    👋 Hand exit animation: {exit_type} from ({hand_start_x}, {hand_start_y}) ({hand_exit_frames} frames)")
                 else:
-                    # Fallback: estimate position at bottom-center
+                    # Fallback
                     hand_start_x = variables.resize_wd // 2 - hand_wd // 2
                     hand_start_y = variables.resize_ht - hand_ht - 50
-                    print(f"    👋 Hand exit animation: sliding down from fallback position ({hand_start_x}, {hand_start_y}) ({hand_exit_frames} frames) [no stored position]")
+                    print(f"    👋 Hand exit animation: {exit_type} from fallback ({hand_start_x}, {hand_start_y}) [no stored position]")
+
+                # Calculate target position based on type
+                target_x, target_y = hand_start_x, hand_start_y
+                
+                if exit_type == 'slide_down':
+                    target_y = variables.resize_ht
+                elif exit_type == 'slide_up':
+                    target_y = -hand_ht
+                elif exit_type == 'slide_left':
+                    target_x = -hand_wd
+                elif exit_type == 'slide_right':
+                    target_x = variables.resize_wd
                 
                 for frame_idx in range(hand_exit_frames):
-                    progress = frame_idx / hand_exit_frames
-                    # Ease in for natural exit
-                    eased_progress = progress * progress  # Quadratic ease-in
+                    progress = frame_idx / max(1, hand_exit_frames - 1)
                     
-                    # Calculate hand position (sliding down)
-                    hand_y = int(hand_start_y + hand_exit_distance * eased_progress)
-                    hand_x = hand_start_x
+                    # Apply easing
+                    if exit_easing == 'ease_in':
+                        eased_progress = progress * progress
+                    elif exit_easing == 'ease_out':
+                        eased_progress = 1 - (1 - progress) * (1 - progress)
+                    elif exit_easing == 'ease_in_out':
+                        if progress < 0.5:
+                            eased_progress = 2 * progress * progress
+                        else:
+                            eased_progress = 1 - (-2 * progress + 2)**2 / 2
+                    else: # linear
+                        eased_progress = progress
+                    
+                    # Interpolate position
+                    hand_x = int(hand_start_x + (target_x - hand_start_x) * eased_progress)
+                    hand_y = int(hand_start_y + (target_y - hand_start_y) * eased_progress)
                     
                     # Create frame with hand
                     exit_frame = variables.drawn_frame.copy()
