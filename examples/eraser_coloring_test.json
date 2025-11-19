@@ -1,7 +1,7 @@
 {
     "slides": [
         {
-            "background": "#FFFFFF",
+            "background": "#87CEEB",
             "layers": [
                 {
                     "type": "shape",
@@ -23,7 +23,7 @@
                     "type": "shape",
                     "shape_config": {
                         "shape": "circle",
-                        "radius": 150,
+                        "radius": 100,
                         "color": "#000000",
                         "fill_color": "#000000",
                         "stroke_width": 5
