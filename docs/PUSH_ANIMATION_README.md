@@ -46,7 +46,7 @@ Create a JSON configuration file:
 ### 2. Generate Video
 
 ```bash
-python whiteboard_animator.py --config your_config.json
+python griboo-engine.py --config your_config.json
 ```
 
 ### 3. Done! 🎉
@@ -150,13 +150,13 @@ Generate demo videos with provided examples:
 
 ```bash
 # Basic example
-python whiteboard_animator.py --config examples/push_animation_example.json
+python griboo-engine.py --config examples/push_animation_example.json
 
 # All directions
-python whiteboard_animator.py --config examples/push_all_directions.json
+python griboo-engine.py --config examples/push_all_directions.json
 
 # Product demo
-python whiteboard_animator.py --config examples/push_product_demo.json
+python griboo-engine.py --config examples/push_product_demo.json
 ```
 
 ## 📞 Support

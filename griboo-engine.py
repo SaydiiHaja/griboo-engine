@@ -2300,14 +2300,29 @@ def draw_hand_on_img(
         x_slice = crop_info['x_slice']
     else:
         # Fallback: compute without cache
-        remaining_ht = img_ht - drawing_coord_y
-        remaining_wd = img_wd - drawing_coord_x
-        crop_hand_ht = min(remaining_ht, hand_ht)
-        crop_hand_wd = min(remaining_wd, hand_wd)
-        hand_cropped = hand[:crop_hand_ht, :crop_hand_wd]
-        hand_mask_inv_cropped = hand_mask_inv[:crop_hand_ht, :crop_hand_wd]
-        y_slice = slice(drawing_coord_y, drawing_coord_y + crop_hand_ht)
-        x_slice = slice(drawing_coord_x, drawing_coord_x + crop_hand_wd)
+        # Calculate intersection with image bounds
+        # Handle negative coordinates (off-screen left/top)
+        x_start = max(0, drawing_coord_x)
+        y_start = max(0, drawing_coord_y)
+        
+        # Handle off-screen right/bottom
+        x_end = min(img_wd, drawing_coord_x + hand_wd)
+        y_end = min(img_ht, drawing_coord_y + hand_ht)
+        
+        # Check if there is any overlap
+        if x_end <= x_start or y_end <= y_start:
+            return drawing
+            
+        # Calculate crop coordinates within the hand image
+        hand_x_start = x_start - drawing_coord_x
+        hand_y_start = y_start - drawing_coord_y
+        hand_x_end = hand_x_start + (x_end - x_start)
+        hand_y_end = hand_y_start + (y_end - y_start)
+        
+        hand_cropped = hand[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
+        hand_mask_inv_cropped = hand_mask_inv[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
+        y_slice = slice(y_start, y_end)
+        x_slice = slice(x_start, x_end)
 
     # CACHE OPTIMIZATION: Use cached 3-channel mask if available
     if CACHE_AVAILABLE:
@@ -2422,67 +2437,82 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
     anim_type = animation_config.get('type', 'push_from_left')
     direction = anim_type.replace('push_from_', '')
     duration = animation_config.get('duration', 1.0)
+    # Get easing from config, default to 'ease_out' for natural push feel
+    easing_type = animation_config.get('easing', 'ease_out')
     anim_frames = int(duration * frame_rate)
     
     if frame_index >= anim_frames:
         return frame
     
-    # Apply easing for natural motion (ease_out gives a nice pushing deceleration)
+    # Apply easing for natural motion
     raw_progress = frame_index / anim_frames
-    progress = easing_function(raw_progress, 'ease_out')
+    progress = easing_function(raw_progress, easing_type)
     
     h, w = frame.shape[:2]
     result = np.ones_like(frame) * 255
     
+    # Detect content bounding box to position hand correctly
+    # Find non-white pixels (content)
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    content_mask = gray < 250  # Non-white pixels
+    
+    if np.any(content_mask):
+        # Find bounding box of content
+        ys, xs = np.where(content_mask)
+        content_y1, content_y2 = ys.min(), ys.max()
+        content_x1, content_x2 = xs.min(), xs.max()
+        content_h = content_y2 - content_y1
+        content_w = content_x2 - content_x1
+        content_center_y = (content_y1 + content_y2) // 2
+        content_center_x = (content_x1 + content_x2) // 2
+    else:
+        # No content found, use full frame
+        content_y1, content_y2 = 0, h
+        content_x1, content_x2 = 0, w
+        content_h, content_w = h, w
+        content_center_y, content_center_x = h // 2, w // 2
+    
     # Calculate object position based on eased progress
     if direction == 'left':
-        # Push from left side - element slides in from left
-        offset = int(w * (1 - progress))
-        if offset < w:
-            result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned at the leading edge of the content
-        # The content starts at 'offset' and extends to the right
-        # Position hand at the left edge (leading edge) of the visible content
-        hand_x = offset - int(hand_wd * 0.3)  # Slightly behind the leading edge
-        hand_y = int(h / 2 - hand_ht / 2)
+        # Push from left side - element slides in from left (moves Right)
+        # offset represents the visible width
+        offset = int(w * progress)
+        if offset > 0:
+            result[:, :offset] = frame[:, w-offset:]
+        # Position hand at the leading edge (right side) of the content
+        hand_x = content_x2 - int(hand_wd * 0.7)
+        hand_y = content_center_y - int(hand_ht / 2)
     elif direction == 'right':
-        # Push from right side - element slides in from right
+        # Push from right side - element slides in from right (moves Left)
         offset = int(w * progress)
         if offset > 0:
             result[:, w-offset:] = frame[:, :offset]
-        # Hand positioned at the leading edge of the content
-        # The content is at the right side, starting at w-offset
-        # Position hand at the right edge (leading edge) of the visible content
-        hand_x = w - offset + int(hand_wd * 0.3)  # Slightly ahead of the leading edge
-        hand_y = int(h / 2 - hand_ht / 2)
+        # Position hand at the leading edge (left side) of the content
+        hand_x = content_x1 + int(hand_wd * 0.2)
+        hand_y = content_center_y - int(hand_ht / 2)
     elif direction == 'top':
-        # Push from top - element slides in from top
-        offset = int(h * (1 - progress))
-        if offset < h:
-            result[offset:, :] = frame[:h-offset, :]
-        # Hand positioned at the leading edge of the content
-        # The content starts at 'offset' and extends downward
-        # Position hand at the top edge (leading edge) of the visible content
-        hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = offset - int(hand_ht * 0.3)  # Slightly above the leading edge
+        # Push from top - element slides in from top (moves Down)
+        offset = int(h * progress)
+        if offset > 0:
+            result[:offset, :] = frame[h-offset:, :]
+        # Position hand at the leading edge (bottom side) of the content
+        hand_x = content_center_x - int(hand_wd / 2)
+        hand_y = content_y2 - int(hand_ht * 0.7)
     elif direction == 'bottom':
-        # Push from bottom - element slides in from bottom
+        # Push from bottom - element slides in from bottom (moves Up)
         offset = int(h * progress)
         if offset > 0:
             result[h-offset:, :] = frame[:offset, :]
-        # Hand positioned at the leading edge of the content
-        # The content is at the bottom, starting at h-offset
-        # Position hand at the bottom edge (leading edge) of the visible content
-        hand_x = int(w / 2 - hand_wd / 2)
-        hand_y = h - offset + int(hand_ht * 0.3)  # Slightly below the leading edge
+        # Position hand at the leading edge (top side) of the content
+        hand_x = content_center_x - int(hand_wd / 2)
+        hand_y = content_y1 + int(hand_ht * 0.2)
     else:
         # Default to left if direction not recognized
-        offset = int(w * (1 - progress))
-        if offset < w:
-            result[:, offset:] = frame[:, :w-offset]
-        # Hand positioned at the leading edge of the content (same as 'left')
-        hand_x = offset - int(hand_wd * 0.3)  # Slightly behind the leading edge
-        hand_y = int(h / 2 - hand_ht / 2)
+        offset = int(w * progress)
+        if offset > 0:
+            result[:, :offset] = frame[:, w-offset:]
+        hand_x = content_x2 - int(hand_wd * 0.7)
+        hand_y = content_center_y - int(hand_ht / 2)
     
     # Draw hand on the result frame
     if hand is not None and hand_mask_inv is not None:
@@ -7095,12 +7125,15 @@ def draw_layered_whiteboard_animations(
                 scale_x = variables.resize_wd / source_width
                 scale_y = variables.resize_ht / source_height
                 
-                # Scale the font size only by layer scale, not by canvas resize ratio
-                # The canvas resize ratio (scale_x, scale_y) is for positioning, not font size
+                # Scale the font size by canvas resolution ratio (scale_x/scale_y)
+                # but NOT by layer.scale (user's manual scaling)
                 text_config_for_render = text_config.copy()
-                original_size = text_config.get('size', 12)
-                layer_scale = layer.get('scale', 1.0)
-                scaled_size = int(original_size * layer_scale)
+                # Support both 'font_size' and 'size' for backward compatibility
+                original_size = text_config.get('font_size', text_config.get('size', 12))
+                # Apply resolution scaling (scale_x) to adapt font size to target canvas
+                # Use average of scale_x and scale_y to maintain aspect ratio
+                resolution_scale = (scale_x + scale_y) / 2
+                scaled_size = int(original_size * resolution_scale)
                 text_config_for_render['size'] = scaled_size
   
                 anchor_point = layer.get('anchor_point', None)

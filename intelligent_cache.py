@@ -77,27 +77,44 @@ class AnimationCache:
         Helper method to compute crop information for a given position.
         Extracted to avoid code duplication between cache hit and miss paths.
         """
-        # Calculate crop dimensions
-        remaining_ht = max(0, img_ht - coord_y)
-        remaining_wd = max(0, img_wd - coord_x)
-        crop_ht = min(remaining_ht, hand_ht)
-        crop_wd = min(remaining_wd, hand_wd)
+        # Calculate intersection with image bounds
+        # Handle negative coordinates (off-screen left/top)
+        x_start = max(0, coord_x)
+        y_start = max(0, coord_y)
         
-        # Ensure crop dimensions are non-negative and within hand bounds
-        crop_ht = max(0, min(crop_ht, hand.shape[0]))
-        crop_wd = max(0, min(crop_wd, hand.shape[1]))
+        # Handle off-screen right/bottom
+        x_end = min(img_wd, coord_x + hand_wd)
+        y_end = min(img_ht, coord_y + hand_ht)
+        
+        # Check if there is any overlap
+        if x_end <= x_start or y_end <= y_start:
+            # No overlap, return empty crops
+            return {
+                'hand_crop': np.zeros((0, 0, 3), dtype=hand.dtype),
+                'mask_crop': np.zeros((0, 0), dtype=hand_mask_inv.dtype),
+                'crop_ht': 0,
+                'crop_wd': 0,
+                'y_slice': slice(0, 0),
+                'x_slice': slice(0, 0)
+            }
+            
+        # Calculate crop coordinates within the hand image
+        hand_x_start = x_start - coord_x
+        hand_y_start = y_start - coord_y
+        hand_x_end = hand_x_start + (x_end - x_start)
+        hand_y_end = hand_y_start + (y_end - y_start)
         
         # Compute crops
-        hand_crop = hand[:crop_ht, :crop_wd]
-        mask_crop = hand_mask_inv[:crop_ht, :crop_wd]
+        hand_crop = hand[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
+        mask_crop = hand_mask_inv[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
         
         return {
             'hand_crop': hand_crop,
             'mask_crop': mask_crop,
-            'crop_ht': crop_ht,
-            'crop_wd': crop_wd,
-            'y_slice': slice(coord_y, coord_y + crop_ht),
-            'x_slice': slice(coord_x, coord_x + crop_wd)
+            'crop_ht': y_end - y_start,
+            'crop_wd': x_end - x_start,
+            'y_slice': slice(y_start, y_end),
+            'x_slice': slice(x_start, x_end)
         }
     
     def get_hand_crop(
