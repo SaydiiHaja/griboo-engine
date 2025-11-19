@@ -8542,31 +8542,49 @@ def draw_layered_whiteboard_animations(
                 variables.drawn_frame = anim_frame.copy()
             else:
                 # Final blend of layer (only when path animation is NOT used)
-                # Use the positioned region from the drawn layer
-                if y2 > y1 and x2 > x1:
-                    # Extract the drawn region that corresponds to the layer position
-                    layer_drawn_region = layer_vars.drawn_frame[y1:y2, x1:x2]
+                # For text/shape/arrow layers, positioning is done during rendering
+                # so we need to composite the full frames, not extract a region
+                if layer_type in ['text', 'shape', 'arrow']:
+                    # Composite full frames (position is already in the rendered content)
+                    # Create mask for non-white pixels (actual content)
+                    gray = cv2.cvtColor(layer_vars.drawn_frame, cv2.COLOR_BGR2GRAY)
+                    content_mask = gray < 250
+                    content_mask_3d = np.stack([content_mask] * 3, axis=2).astype(np.float32)
                     
                     if opacity < 1.0:
                         # Blend with opacity
-                        old_region = variables.drawn_frame[y1:y2, x1:x2]
-                        blended = cv2.addWeighted(old_region, 1 - opacity, layer_drawn_region, opacity, 0)
-                        variables.drawn_frame[y1:y2, x1:x2] = blended
+                        blended = cv2.addWeighted(variables.drawn_frame, 1 - opacity, layer_vars.drawn_frame, opacity, 0)
+                        # Only apply blended content where there is actual content
+                        variables.drawn_frame = np.where(content_mask_3d > 0, blended, variables.drawn_frame).astype(np.uint8)
                     else:
-                        # No opacity blending, just overlay where layer has content
-                        variables.drawn_frame[y1:y2, x1:x2] = layer_drawn_region
+                        # Replace only where there is content (non-white pixels)
+                        variables.drawn_frame = np.where(content_mask_3d > 0, layer_vars.drawn_frame, variables.drawn_frame).astype(np.uint8)
                 else:
-                    # Fallback to full frame blending if dimensions are invalid
-                    if opacity < 1.0:
-                        layer_content = layer_vars.drawn_frame * layer_mask_3d
-                        old_background = variables.drawn_frame * layer_mask_3d
-                        blended_layer = cv2.addWeighted(old_background, 1 - opacity, layer_content, opacity, 0)
-                        variables.drawn_frame = (layer_mask_3d * blended_layer + 
-                                                (1 - layer_mask_3d) * variables.drawn_frame).astype(np.uint8)
+                    # For image layers, use the positioned region from the drawn layer
+                    if y2 > y1 and x2 > x1:
+                        # Extract the drawn region that corresponds to the layer position
+                        layer_drawn_region = layer_vars.drawn_frame[y1:y2, x1:x2]
+                        
+                        if opacity < 1.0:
+                            # Blend with opacity
+                            old_region = variables.drawn_frame[y1:y2, x1:x2]
+                            blended = cv2.addWeighted(old_region, 1 - opacity, layer_drawn_region, opacity, 0)
+                            variables.drawn_frame[y1:y2, x1:x2] = blended
+                        else:
+                            # No opacity blending, just overlay where layer has content
+                            variables.drawn_frame[y1:y2, x1:x2] = layer_drawn_region
                     else:
-                        variables.drawn_frame = np.where(layer_mask_3d > 0, 
-                                                        layer_vars.drawn_frame, 
-                                                        variables.drawn_frame).astype(np.uint8)
+                        # Fallback to full frame blending if dimensions are invalid
+                        if opacity < 1.0:
+                            layer_content = layer_vars.drawn_frame * layer_mask_3d
+                            old_background = variables.drawn_frame * layer_mask_3d
+                            blended_layer = cv2.addWeighted(old_background, 1 - opacity, layer_content, opacity, 0)
+                            variables.drawn_frame = (layer_mask_3d * blended_layer + 
+                                                    (1 - layer_mask_3d) * variables.drawn_frame).astype(np.uint8)
+                        else:
+                            variables.drawn_frame = np.where(layer_mask_3d > 0, 
+                                                            layer_vars.drawn_frame, 
+                                                            variables.drawn_frame).astype(np.uint8)
             
             # Apply exit animation after layer is complete (if this is the last layer or configured)
             if exit_anim and exit_anim.get('type') != 'none':
