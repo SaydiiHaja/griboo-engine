@@ -9499,6 +9499,10 @@ def draw_layered_whiteboard_animations(
                 should_show_exit = True
                 # Default config for last layer if not specified
                 hand_exit_config = {'type': 'slide_down', 'duration': 0.67, 'easing': 'ease_in'}
+            
+            # Override: if transform animation occurred, the hand is already gone, so no exit animation
+            if has_transform:
+                should_show_exit = False
 
             if should_show_exit and hand_exit_config:
                 exit_type = hand_exit_config.get('type', 'slide_down')

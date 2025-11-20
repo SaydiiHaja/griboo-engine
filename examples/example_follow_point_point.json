@@ -19,7 +19,17 @@
           },
           "z_index": 1,
           "skip_rate": 5,
-          "mode": "draw"
+          "mode": "draw",
+            "transform_animation": {
+            "enabled": true,
+            "type": "transform",
+            "duration": 2.5,
+            "start_delay": 1.5,
+            "target_x": 0,
+            "target_y": 100,
+            "target_scale": 0.7,
+            "easing": "ease_in_out"
+          }
         }
       ]
     }

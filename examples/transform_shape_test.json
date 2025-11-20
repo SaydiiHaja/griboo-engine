@@ -6,17 +6,19 @@
       "layers": [
         {
           "type": "shape",
+          "svg_path": "doodle/arrow.svg",
+          "svg_sampling_rate": 5,
+          "svg_num_points": 80,
+          "svg_reverse": false,
           "shape_config": {
-            "shape_type": "circle",
-            "center": {"x": 200, "y": 200},
-            "radius": 100,
-            "fill_color": "#0000FF",
-            "stroke_color": "#000000",
-            "stroke_width": 3
+            "_comment": "You can still override colors and stroke",
+            "color": "#E74C3C",
+            "fill_color": "#FADBD8",
+            "stroke_width": 4
           },
           "z_index": 1,
+          "skip_rate": 8,
           "mode": "draw",
-          "skip_rate": 5,
           "transform_animation": {
             "enabled": true,
             "type": "transform",
