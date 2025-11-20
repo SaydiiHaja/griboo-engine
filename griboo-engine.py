@@ -2433,20 +2433,34 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         hand_wd: Hand width
         
     Returns:
-        Animated frame with hand overlay
+        tuple: (Animated frame with hand overlay, (hand_x, hand_y))
     """
     if not animation_config or not animation_config.get('type', '').startswith('push_from_'):
-        return frame
+        return frame, (0, 0)
     
     anim_type = animation_config.get('type', 'push_from_left')
-    direction = anim_type.replace('push_from_', '')
+    
+    # Determine hand style (real vs mask)
+    # Can be specified via 'hand_style' property or suffix in type (e.g. push_from_left_mask)
+    hand_style = animation_config.get('hand_style', 'real')
+    
+    direction_raw = anim_type.replace('push_from_', '')
+    direction = direction_raw
+    
+    if '_mask' in direction:
+        hand_style = 'mask'
+        direction = direction.replace('_mask', '')
+    elif '_real' in direction:
+        hand_style = 'real'
+        direction = direction.replace('_real', '')
+        
     duration = animation_config.get('duration', 1.0)
     # Get easing from config, default to 'ease_out' for natural push feel
     easing_type = animation_config.get('easing', 'ease_out')
     anim_frames = int(duration * frame_rate)
     
     if frame_index >= anim_frames:
-        return frame
+        return frame, (0, 0)
     
     # Apply easing for natural motion
     raw_progress = frame_index / anim_frames
@@ -2518,10 +2532,20 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         hand_x = content_x2 - int(hand_wd * 0.7)
         hand_y = content_center_y - int(hand_ht / 2)
     
+    # Prepare hand image based on style
+    if hand_style == 'mask':
+        # Create black silhouette
+        # hand is already black background. We want the hand part to be black too.
+        # So just all zeros.
+        hand_to_draw = np.zeros_like(hand)
+    else:
+        # Real hand image
+        hand_to_draw = hand
+
     # Draw hand on the result frame
     if hand is not None and hand_mask_inv is not None:
         result = draw_hand_on_img(
-            result, hand, hand_x, hand_y,
+            result, hand_to_draw, hand_x, hand_y,
             hand_mask_inv, hand_ht, hand_wd,
             h, w
         )
