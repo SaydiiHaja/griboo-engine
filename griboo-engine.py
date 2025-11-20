@@ -4331,6 +4331,181 @@ def apply_exit_animation(frame, animation_config, frame_index, total_frames, fra
     return frame
 
 
+def apply_pointing_animation(
+    frame,
+    animation_config,
+    frame_index,
+    total_frames,
+    frame_rate,
+    hand,
+    hand_mask_inv,
+    hand_ht,
+    hand_wd,
+    content_bbox
+):
+    """Apply pointing animation with hand overlay to a frame.
+    
+    This function creates a pointing animation where a hand appears,
+    points to a specific layer with configurable direction, holds the
+    pointing gesture, and then exits downward.
+    
+    Args:
+        frame: The frame to overlay the pointing hand on (numpy array)
+        animation_config: Dict with animation parameters (type, direction, duration, etc.)
+        frame_index: Current frame index in the animation
+        total_frames: Total number of frames in the animation
+        frame_rate: Frame rate of the video
+        hand: Hand image (numpy array)
+        hand_mask_inv: Inverted hand mask (numpy array)
+        hand_ht: Hand height
+        hand_wd: Hand width
+        content_bbox: Bounding box of content to point at (x1, y1, x2, y2) or None
+        
+    Returns:
+        Frame with pointing hand overlay
+    """
+    if hand is None or content_bbox is None:
+        return frame
+    
+    direction = animation_config.get('direction', 'left')
+    hand_scale = animation_config.get('hand_scale', 1.0)
+    
+    # Apply hand scaling if specified
+    if hand_scale != 1.0:
+        new_hand_wd = int(hand_wd * hand_scale)
+        new_hand_ht = int(hand_ht * hand_scale)
+        if new_hand_wd > 0 and new_hand_ht > 0:
+            hand = cv2.resize(hand, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_mask_inv = cv2.resize(hand_mask_inv, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_wd = new_hand_wd
+            hand_ht = new_hand_ht
+    
+    # Get frame dimensions
+    frame_h, frame_w = frame.shape[:2]
+    
+    # Parse content bounding box
+    content_x1, content_y1, content_x2, content_y2 = content_bbox
+    content_center_x = (content_x1 + content_x2) // 2
+    content_center_y = (content_y1 + content_y2) // 2
+    
+    # Animation phases: Enter (30%), Hold (50%), Exit (20%)
+    enter_duration = 0.3
+    hold_duration = 0.5
+    exit_duration = 0.2
+    
+    enter_frames = int(total_frames * enter_duration)
+    hold_frames = int(total_frames * hold_duration)
+    exit_frames = total_frames - enter_frames - hold_frames
+    
+    # Determine animation phase
+    if frame_index < enter_frames:
+        # Enter phase
+        phase = 'enter'
+        phase_progress = frame_index / max(1, enter_frames)
+        progress = easing_function(phase_progress, 'ease_out')
+    elif frame_index < enter_frames + hold_frames:
+        # Hold phase
+        phase = 'hold'
+        progress = 1.0
+    else:
+        # Exit phase
+        phase = 'exit'
+        phase_progress = (frame_index - enter_frames - hold_frames) / max(1, exit_frames)
+        progress = easing_function(phase_progress, 'ease_in')
+    
+    # Transform hand based on direction
+    # Assume base hand points to the right
+    if direction == 'left':
+        # Point left: flip horizontally
+        hand_transformed = cv2.flip(hand, 1)
+        hand_mask_inv_transformed = cv2.flip(hand_mask_inv, 1)
+        # Position hand on the right side of content
+        if phase == 'enter':
+            # Enter from right edge
+            hand_x = int(frame_w + (content_x2 + 20 - frame_w) * progress)
+        elif phase == 'hold':
+            hand_x = content_x2 + 20
+        else:  # exit
+            # Exit downward
+            hand_x = content_x2 + 20
+        
+        if phase == 'exit':
+            hand_y = int((content_center_y - hand_ht // 2) + (hand_ht * 1.2 * progress))
+        else:
+            hand_y = content_center_y - hand_ht // 2
+            
+    elif direction == 'right':
+        # Point right: no flip needed
+        hand_transformed = hand.copy()
+        hand_mask_inv_transformed = hand_mask_inv.copy()
+        # Position hand on the left side of content
+        if phase == 'enter':
+            # Enter from left edge
+            hand_x = int(-hand_wd + (content_x1 - 20 - (-hand_wd)) * progress)
+        elif phase == 'hold':
+            hand_x = content_x1 - hand_wd - 20
+        else:  # exit
+            hand_x = content_x1 - hand_wd - 20
+        
+        if phase == 'exit':
+            hand_y = int((content_center_y - hand_ht // 2) + (hand_ht * 1.2 * progress))
+        else:
+            hand_y = content_center_y - hand_ht // 2
+            
+    elif direction == 'up':
+        # Point up: rotate 90 degrees counter-clockwise
+        hand_transformed = cv2.rotate(hand, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        hand_mask_inv_transformed = cv2.rotate(hand_mask_inv, cv2.ROTATE_90_COUNTERCLOCKWISE)
+        hand_wd, hand_ht = hand_ht, hand_wd  # Swap dimensions after rotation
+        # Position hand at the bottom of content
+        hand_x = content_center_x - hand_wd // 2
+        
+        if phase == 'enter':
+            # Enter from bottom edge
+            hand_y = int(frame_h + (content_y2 + 20 - frame_h) * progress)
+        elif phase == 'hold':
+            hand_y = content_y2 + 20
+        else:  # exit
+            # Exit downward (but already at bottom, so just fade/move down more)
+            hand_y = content_y2 + 20 + int(hand_ht * 0.5 * progress)
+            
+    elif direction == 'down':
+        # Point down: rotate 90 degrees clockwise
+        hand_transformed = cv2.rotate(hand, cv2.ROTATE_90_CLOCKWISE)
+        hand_mask_inv_transformed = cv2.rotate(hand_mask_inv, cv2.ROTATE_90_CLOCKWISE)
+        hand_wd, hand_ht = hand_ht, hand_wd  # Swap dimensions after rotation
+        # Position hand at the top of content
+        hand_x = content_center_x - hand_wd // 2
+        
+        if phase == 'enter':
+            # Enter from top edge
+            hand_y = int(-hand_ht + (content_y1 - hand_ht - 20 - (-hand_ht)) * progress)
+        elif phase == 'hold':
+            hand_y = content_y1 - hand_ht - 20
+        else:  # exit
+            # Exit downward
+            hand_y = int((content_y1 - hand_ht - 20) + (hand_ht * 1.5 * progress))
+    else:
+        # Default to left if direction not recognized
+        hand_transformed = cv2.flip(hand, 1)
+        hand_mask_inv_transformed = cv2.flip(hand_mask_inv, 1)
+        hand_x = content_x2 + 20
+        hand_y = content_center_y - hand_ht // 2
+    
+    # Create result frame
+    result = frame.copy()
+    
+    # Draw hand on frame
+    if hand_transformed is not None and hand_mask_inv_transformed is not None:
+        result = draw_hand_on_img(
+            result, hand_transformed, hand_x, hand_y,
+            hand_mask_inv_transformed, hand_ht, hand_wd,
+            frame_h, frame_w
+        )
+    
+    return result
+
+
 def generate_morph_frames(frame1, frame2, num_frames):
     """Generate morph transition frames between two frames.
     
