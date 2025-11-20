@@ -1927,9 +1927,10 @@ def load_hand_from_paths(hand_path, hand_mask_path):
     hand_mask = hand_mask / 255.0
     hand_mask_inv = hand_mask_inv / 255.0
 
-    # Make background black for hand
-    hand_bg_ind = np.where(hand_mask == 0)
-    hand[hand_bg_ind] = [0, 0, 0]
+    # Premultiply hand by mask to soften edges and remove background
+    # This replaces the hard cutoff and handles anti-aliasing correctly
+    hand_mask_3ch = np.stack([hand_mask] * 3, axis=2)
+    hand = (hand * hand_mask_3ch).astype(np.uint8)
 
     hand_ht, hand_wd = hand.shape[0], hand.shape[1]
     return (hand, hand_mask, hand_mask_inv, hand_ht, hand_wd)
@@ -2524,6 +2525,17 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
     raw_progress = frame_index / anim_frames
     progress = easing_function(raw_progress, easing_type)
     
+    # Apply hand scaling if specified
+    hand_scale = animation_config.get('hand_scale', 1.0)
+    if hand_scale != 1.0 and hand is not None:
+        new_hand_wd = int(hand_wd * hand_scale)
+        new_hand_ht = int(hand_ht * hand_scale)
+        if new_hand_wd > 0 and new_hand_ht > 0:
+            hand = cv2.resize(hand, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_mask_inv = cv2.resize(hand_mask_inv, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_wd = new_hand_wd
+            hand_ht = new_hand_ht
+
     h, w = frame.shape[:2]
     result = np.ones_like(frame) * 255
     
@@ -2555,39 +2567,48 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         offset = int(w * progress)
         if offset > 0:
             result[:, :offset] = frame[:, w-offset:]
-        # Position hand at the leading edge (right side) of the content
-        hand_x = content_x2 - int(hand_wd * 0.7)
+        # Position hand centered on the content
+        # Hand moves with the content: start at (final_x - w) and end at final_x
+        final_hand_x = content_center_x - int(hand_wd / 2)
+        hand_x = final_hand_x - (w - offset)
         hand_y = content_center_y - int(hand_ht / 2)
     elif direction == 'right':
         # Push from right side - element slides in from right (moves Left)
         offset = int(w * progress)
         if offset > 0:
             result[:, w-offset:] = frame[:, :offset]
-        # Position hand at the leading edge (left side) of the content
-        hand_x = content_x1 + int(hand_wd * 0.2)
+        # Position hand centered on the content
+        # Hand moves with the content: start at (final_x + w) and end at final_x
+        final_hand_x = content_center_x - int(hand_wd / 2)
+        hand_x = final_hand_x + (w - offset)
         hand_y = content_center_y - int(hand_ht / 2)
     elif direction == 'top':
         # Push from top - element slides in from top (moves Down)
         offset = int(h * progress)
         if offset > 0:
             result[:offset, :] = frame[h-offset:, :]
-        # Position hand at the leading edge (bottom side) of the content
+        # Position hand centered on the content
+        # Hand moves with the content: start at (final_y - h) and end at final_y
         hand_x = content_center_x - int(hand_wd / 2)
-        hand_y = content_y2 - int(hand_ht * 0.7)
+        final_hand_y = content_center_y - int(hand_ht / 2)
+        hand_y = final_hand_y - (h - offset)
     elif direction == 'bottom':
         # Push from bottom - element slides in from bottom (moves Up)
         offset = int(h * progress)
         if offset > 0:
             result[h-offset:, :] = frame[:offset, :]
-        # Position hand at the leading edge (top side) of the content
+        # Position hand centered on the content
+        # Hand moves with the content: start at (final_y + h) and end at final_y
         hand_x = content_center_x - int(hand_wd / 2)
-        hand_y = content_y1 + int(hand_ht * 0.2)
+        final_hand_y = content_center_y - int(hand_ht / 2)
+        hand_y = final_hand_y + (h - offset)
     else:
         # Default to left if direction not recognized
         offset = int(w * progress)
         if offset > 0:
             result[:, :offset] = frame[:, w-offset:]
-        hand_x = content_x2 - int(hand_wd * 0.7)
+        final_hand_x = content_center_x - int(hand_wd / 2)
+        hand_x = final_hand_x - (w - offset)
         hand_y = content_center_y - int(hand_ht / 2)
     
     # Prepare hand image based on style
@@ -7220,10 +7241,13 @@ def draw_layered_whiteboard_animations(
     hand = hand[top_left[1] : bottom_right[1], top_left[0] : bottom_right[0]]
     hand_mask = hand_mask[top_left[1] : bottom_right[1], top_left[0] : bottom_right[0]]
     hand_mask_inv = 255 - hand_mask
-    hand_mask = hand_mask / 255
-    hand_mask_inv = hand_mask_inv / 255
-    hand_bg_ind = np.where(hand_mask == 0)
-    hand[hand_bg_ind] = [0, 0, 0]
+    hand_mask = hand_mask / 255.0
+    hand_mask_inv = hand_mask_inv / 255.0
+    
+    # Premultiply hand by mask to soften edges and remove background
+    hand_mask_3ch = np.stack([hand_mask] * 3, axis=2)
+    hand = (hand * hand_mask_3ch).astype(np.uint8)
+    
     hand_ht, hand_wd = hand.shape[0], hand.shape[1]
     
     variables.hand_ht = hand_ht
@@ -7261,6 +7285,32 @@ def draw_layered_whiteboard_animations(
             variables.push_hand_mask_inv = None
             variables.push_hand_ht = 0
             variables.push_hand_wd = 0
+
+    # Pre-load pointing hand if available
+    pointing_hand_path = 'data/images/hand-point.jpg'
+    pointing_hand_mask_path = 'data/images/hand-point-mask.png'
+    
+    # Check if files exist
+    if not os.path.exists(pointing_hand_path):
+        pointing_hand_path = 'data/images/hand-point.png'
+        
+    if os.path.exists(pointing_hand_path) and os.path.exists(pointing_hand_mask_path):
+        try:
+            pt_hand, pt_hand_mask, pt_hand_mask_inv, pt_hand_ht, pt_hand_wd = load_hand_from_paths(pointing_hand_path, pointing_hand_mask_path)
+            if pt_hand is not None:
+                variables.pointing_hand = pt_hand
+                variables.pointing_hand_mask = pt_hand_mask
+                variables.pointing_hand_mask_inv = pt_hand_mask_inv
+                variables.pointing_hand_ht = pt_hand_ht
+                variables.pointing_hand_wd = pt_hand_wd
+                print("  ✅ Pointing hand loaded successfully")
+            else:
+                variables.pointing_hand = None
+        except Exception as e:
+            print(f"  ⚠️ Failed to load pointing hand: {e}")
+            variables.pointing_hand = None
+    else:
+        variables.pointing_hand = None
 
     
     start_time = time.time()
@@ -8720,6 +8770,81 @@ def draw_layered_whiteboard_animations(
                     variables.video_object.write(anim_frame)
                     variables.frames_written += 1
                 
+                # Hand exit animation (disappear downwards) for push animations
+                if is_push_animation and getattr(variables, 'last_hand_x', None) is not None:
+                    print("  👋 Generating hand exit animation (downwards)")
+                    hand_exit_duration = 0.5  # seconds
+                    hand_exit_frames = int(hand_exit_duration * variables.frame_rate)
+                    
+                    # Get the hand that was used
+                    if getattr(variables, 'push_hand', None) is not None:
+                        p_hand = variables.push_hand
+                        p_hand_mask_inv = variables.push_hand_mask_inv
+                        p_hand_ht = variables.push_hand_ht
+                        p_hand_wd = variables.push_hand_wd
+                    else:
+                        p_hand = hand
+                        p_hand_mask_inv = hand_mask_inv
+                        p_hand_ht = hand_ht
+                        p_hand_wd = hand_wd
+
+                    # Apply hand scaling if specified (must match the scaling used in apply_push_animation_with_hand)
+                    hand_scale = entrance_anim.get('hand_scale', 1.0)
+                    if hand_scale != 1.0 and p_hand is not None:
+                        new_hand_wd = int(p_hand_wd * hand_scale)
+                        new_hand_ht = int(p_hand_ht * hand_scale)
+                        if new_hand_wd > 0 and new_hand_ht > 0:
+                            p_hand = cv2.resize(p_hand, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+                            p_hand_mask_inv = cv2.resize(p_hand_mask_inv, (new_hand_wd, new_hand_ht), interpolation=cv2.INTER_LANCZOS4)
+                            p_hand_wd = new_hand_wd
+                            p_hand_ht = new_hand_ht
+
+                    start_hand_x = variables.last_hand_x
+                    start_hand_y = variables.last_hand_y
+                    
+                    # The layer is now fully visible
+                    layer_fully_visible = layer_vars.drawn_frame
+                    
+                    for exit_idx in range(hand_exit_frames):
+                        progress = exit_idx / max(hand_exit_frames - 1, 1)
+                        # Ease in for exit (accelerate downwards)
+                        progress = progress * progress 
+                        
+                        # Move hand down
+                        drop_distance = p_hand_ht * 1.2
+                        
+                        current_hand_y = start_hand_y + int(drop_distance * progress)
+                        current_hand_x = start_hand_x
+                        
+                        # Start with the background (before layer)
+                        anim_frame = variables.drawn_frame.copy()
+                        
+                        # Composite the fully visible layer
+                        if opacity < 1.0:
+                             anim_frame = cv2.addWeighted(anim_frame, 1 - opacity, layer_fully_visible, opacity, 0).astype(np.uint8)
+                        else:
+                             anim_mask = np.any(layer_fully_visible < 250, axis=2).astype(np.float32)
+                             anim_mask_3d = np.stack([anim_mask] * 3, axis=2)
+                             anim_frame = np.where(anim_mask_3d > 0, layer_fully_visible, anim_frame).astype(np.uint8)
+                        
+                        # Draw hand at new position
+                        if p_hand is not None:
+                             anim_frame = draw_hand_on_img(
+                                anim_frame, p_hand, current_hand_x, current_hand_y,
+                                p_hand_mask_inv, p_hand_ht, p_hand_wd,
+                                variables.resize_ht, variables.resize_wd
+                            )
+                        
+                        # Apply watermark and write frame
+                        if variables.watermark_path:
+                            anim_frame = apply_watermark(
+                                anim_frame, variables.watermark_path,
+                                variables.watermark_position, variables.watermark_opacity,
+                                variables.watermark_scale
+                            )
+                        variables.video_object.write(anim_frame)
+                        variables.frames_written += 1
+
                 # Update drawn_frame with the final state after entrance animation completes
                 # This ensures the layer is visible in subsequent frames (final hold)
                 anim_frame = variables.drawn_frame.copy()
@@ -8795,7 +8920,72 @@ def draw_layered_whiteboard_animations(
                 
                 # Update drawn_frame to final position
                 variables.drawn_frame = anim_frame.copy()
-            else:
+            
+            # Apply attention animation (e.g. pointing) if configured
+            attention_anim = layer.get('attention_animation', None)
+            if attention_anim and attention_anim.get('type') == 'point_at':
+                print(f"    👉 Attention animation: point_at ({attention_anim.get('direction', 'left')})")
+                
+                # Use pointing hand if available, otherwise fallback to default hand
+                if getattr(variables, 'pointing_hand', None) is not None:
+                    pt_hand = variables.pointing_hand
+                    pt_hand_mask_inv = variables.pointing_hand_mask_inv
+                    pt_hand_ht = variables.pointing_hand_ht
+                    pt_hand_wd = variables.pointing_hand_wd
+                else:
+                    pt_hand = hand
+                    pt_hand_mask_inv = hand_mask_inv
+                    pt_hand_ht = hand_ht
+                    pt_hand_wd = hand_wd
+                
+                # Determine content bounding box for pointing
+                # For image layers, we know the position (x1, y1, x2, y2)
+                if layer_type == 'image' and y2 > y1 and x2 > x1:
+                    content_bbox = (x1, y1, x2, y2)
+                elif layer_type in ['text', 'shape', 'arrow']:
+                    # For text/shape, we need to find the bounding box of non-white pixels
+                    gray = cv2.cvtColor(layer_vars.drawn_frame, cv2.COLOR_BGR2GRAY)
+                    content_mask = gray < 250
+                    if np.any(content_mask):
+                        ys, xs = np.where(content_mask)
+                        content_bbox = (xs.min(), ys.min(), xs.max(), ys.max())
+                    else:
+                        content_bbox = None
+                else:
+                    content_bbox = None
+                
+                duration = attention_anim.get('duration', 2.0)
+                anim_frames = int(duration * variables.frame_rate)
+                
+                for frame_idx in range(anim_frames):
+                    # Start with current state
+                    anim_frame = variables.drawn_frame.copy()
+                    
+                    # Apply pointing animation
+                    anim_frame = apply_pointing_animation(
+                        anim_frame,
+                        attention_anim,
+                        frame_idx,
+                        anim_frames,
+                        variables.frame_rate,
+                        pt_hand,
+                        pt_hand_mask_inv,
+                        pt_hand_ht,
+                        pt_hand_wd,
+                        content_bbox
+                    )
+                    
+                    # Apply watermark and write frame
+                    if variables.watermark_path:
+                        anim_frame = apply_watermark(
+                            anim_frame, variables.watermark_path,
+                            variables.watermark_position, variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    variables.video_object.write(anim_frame)
+                    variables.frames_written += 1
+
+            if not (path_anim and path_anim.get('enabled', False)):
                 # Final blend of layer (only when path animation is NOT used)
                 # For text/shape/arrow layers, positioning is done during rendering
                 # so we need to composite the full frames, not extract a region
