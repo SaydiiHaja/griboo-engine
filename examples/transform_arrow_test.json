@@ -1,0 +1,34 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "duration": 15,
+      "layers": [
+        {
+          "type": "arrow",
+          "arrow_config": {
+            "arrow_type": "straight",
+            "start": {"x": 150, "y": 150},
+            "end": {"x": 350, "y": 250},
+            "color": "#00FF00",
+            "thickness": 5,
+            "head_size": 30
+          },
+          "z_index": 1,
+          "mode": "draw",
+          "skip_rate": 5,
+          "transform_animation": {
+            "enabled": true,
+            "type": "transform",
+            "duration": 2.0,
+            "start_delay": 1.0,
+            "target_x": 500,
+            "target_y": 350,
+            "target_scale": 1.5,
+            "easing": "ease_in_out"
+          }
+        }
+      ]
+    }
+  ]
+}
