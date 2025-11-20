@@ -1803,8 +1803,8 @@ def draw_svg_path_handwriting(
                 variables.frames_written += 1
                 
                 # Update last hand position for exit animations
-                variables.last_hand_x = hand_pos[0]
-                variables.last_hand_y = hand_pos[1]
+                variables.last_hand_x = hand_coord_x
+                variables.last_hand_y = hand_coord_y
         
         # Check if we've finished a character and should pause
         if current_char_idx < len(char_boundaries) and seg_idx + 1 >= char_boundaries[current_char_idx]:
@@ -3717,6 +3717,106 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
     return frame
 
 
+def apply_transform_animation(frame, layer_img, animation_config, frame_index, 
+                              total_frames, frame_rate, current_pos, 
+                              current_scale=1.0):
+    """Apply transform animation (move/scale) to a layer.
+    
+    Args:
+        frame: The background frame (numpy array)
+        layer_img: The layer image to transform (numpy array)
+        animation_config: Dict with animation parameters
+        frame_index: Current frame index
+        total_frames: Total frames
+        frame_rate: Frame rate
+        current_pos: Current position dict {'x': x, 'y': y}
+        current_scale: Current scale factor
+        
+    Returns:
+        Animated frame with transformed layer
+    """
+    if not animation_config or animation_config.get('type') != 'transform':
+        return frame
+        
+    # Get target properties
+    target_x = animation_config.get('target_x', current_pos.get('x', 0))
+    target_y = animation_config.get('target_y', current_pos.get('y', 0))
+    target_scale = animation_config.get('target_scale', current_scale)
+    
+    # Calculate progress
+    progress = frame_index / max(1, total_frames)
+    easing = animation_config.get('easing', 'ease_in_out')
+    progress = easing_function(progress, easing)
+    
+    # Interpolate position
+    start_x = current_pos.get('x', 0)
+    start_y = current_pos.get('y', 0)
+    
+    curr_x = start_x + (target_x - start_x) * progress
+    curr_y = start_y + (target_y - start_y) * progress
+    
+    # Interpolate scale
+    curr_scale = current_scale + (target_scale - current_scale) * progress
+    
+    # Apply transformation
+    h, w = frame.shape[:2]
+    layer_h, layer_w = layer_img.shape[:2]
+    
+    # Resize layer if scale changed
+    if curr_scale != 1.0:
+        new_w = int(layer_w * curr_scale)
+        new_h = int(layer_h * curr_scale)
+        if new_w > 0 and new_h > 0:
+            transformed_layer = cv2.resize(
+                layer_img, 
+                (new_w, new_h), 
+                interpolation=cv2.INTER_LANCZOS4
+            )
+        else:
+            return frame
+    else:
+        transformed_layer = layer_img
+        
+    # Composite onto frame at current position
+    # Note: curr_x, curr_y are top-left coordinates
+    
+    # Create mask for the layer (assuming non-white pixels are content)
+    gray = cv2.cvtColor(transformed_layer, cv2.COLOR_BGR2GRAY)
+    mask = gray < 250
+    mask_3d = np.stack([mask] * 3, axis=2).astype(np.float32)
+    
+    # Calculate placement bounds
+    x1 = int(curr_x)
+    y1 = int(curr_y)
+    x2 = x1 + transformed_layer.shape[1]
+    y2 = y1 + transformed_layer.shape[0]
+    
+    # Clip to frame bounds
+    fx1 = max(0, x1)
+    fy1 = max(0, y1)
+    fx2 = min(w, x2)
+    fy2 = min(h, y2)
+    
+    lx1 = fx1 - x1
+    ly1 = fy1 - y1
+    lx2 = lx1 + (fx2 - fx1)
+    ly2 = ly1 + (fy2 - fy1)
+    
+    result = frame.copy()
+    
+    if fx2 > fx1 and fy2 > fy1:
+        # Extract regions
+        frame_roi = result[fy1:fy2, fx1:fx2]
+        layer_roi = transformed_layer[ly1:ly2, lx1:lx2]
+        mask_roi = mask_3d[ly1:ly2, lx1:lx2]
+        
+        # Blend
+        blended = (mask_roi * layer_roi + (1 - mask_roi) * frame_roi).astype(np.uint8)
+        result[fy1:fy2, fx1:fx2] = blended
+        
+    return result
+
+
 def apply_exit_animation(frame, animation_config, frame_index, total_frames, frame_rate):
     """Apply exit animation to a frame.
     
@@ -4420,14 +4520,19 @@ def apply_pointing_animation(
         hand_transformed = cv2.flip(hand, 1)
         hand_mask_inv_transformed = cv2.flip(hand_mask_inv, 1)
         # Position hand on the right side of content
+        # Tip of finger (left side of image) should be at content_x2
+        # Overlap slightly to point AT the content
+        overlap = 20
+        target_x = content_x2 - overlap
+        
         if phase == 'enter':
             # Enter from right edge
-            hand_x = int(frame_w + (content_x2 + 20 - frame_w) * progress)
+            hand_x = int(frame_w + (target_x - frame_w) * progress)
         elif phase == 'hold':
-            hand_x = content_x2 + 20
+            hand_x = target_x
         else:  # exit
             # Exit downward
-            hand_x = content_x2 + 20
+            hand_x = target_x
         
         if phase == 'exit':
             hand_y = int((content_center_y - hand_ht // 2) + (hand_ht * 1.2 * progress))
@@ -4439,13 +4544,17 @@ def apply_pointing_animation(
         hand_transformed = hand.copy()
         hand_mask_inv_transformed = hand_mask_inv.copy()
         # Position hand on the left side of content
+        # Tip of finger (right side of image) should be at content_x1
+        overlap = 20
+        target_x = content_x1 - hand_wd + overlap
+        
         if phase == 'enter':
             # Enter from left edge
-            hand_x = int(-hand_wd + (content_x1 - 20 - (-hand_wd)) * progress)
+            hand_x = int(-hand_wd + (target_x - (-hand_wd)) * progress)
         elif phase == 'hold':
-            hand_x = content_x1 - hand_wd - 20
+            hand_x = target_x
         else:  # exit
-            hand_x = content_x1 - hand_wd - 20
+            hand_x = target_x
         
         if phase == 'exit':
             hand_y = int((content_center_y - hand_ht // 2) + (hand_ht * 1.2 * progress))
@@ -4458,16 +4567,20 @@ def apply_pointing_animation(
         hand_mask_inv_transformed = cv2.rotate(hand_mask_inv, cv2.ROTATE_90_COUNTERCLOCKWISE)
         hand_wd, hand_ht = hand_ht, hand_wd  # Swap dimensions after rotation
         # Position hand at the bottom of content
+        # Tip of finger (top side of image) should be at content_y2
+        overlap = 20
+        target_y = content_y2 - overlap
+        
         hand_x = content_center_x - hand_wd // 2
         
         if phase == 'enter':
             # Enter from bottom edge
-            hand_y = int(frame_h + (content_y2 + 20 - frame_h) * progress)
+            hand_y = int(frame_h + (target_y - frame_h) * progress)
         elif phase == 'hold':
-            hand_y = content_y2 + 20
+            hand_y = target_y
         else:  # exit
             # Exit downward (but already at bottom, so just fade/move down more)
-            hand_y = content_y2 + 20 + int(hand_ht * 0.5 * progress)
+            hand_y = target_y + int(hand_ht * 0.5 * progress)
             
     elif direction == 'down':
         # Point down: rotate 90 degrees clockwise
@@ -4475,21 +4588,25 @@ def apply_pointing_animation(
         hand_mask_inv_transformed = cv2.rotate(hand_mask_inv, cv2.ROTATE_90_CLOCKWISE)
         hand_wd, hand_ht = hand_ht, hand_wd  # Swap dimensions after rotation
         # Position hand at the top of content
+        # Tip of finger (bottom side of image) should be at content_y1
+        overlap = 20
+        target_y = content_y1 - hand_ht + overlap
+        
         hand_x = content_center_x - hand_wd // 2
         
         if phase == 'enter':
             # Enter from top edge
-            hand_y = int(-hand_ht + (content_y1 - hand_ht - 20 - (-hand_ht)) * progress)
+            hand_y = int(-hand_ht + (target_y - (-hand_ht)) * progress)
         elif phase == 'hold':
-            hand_y = content_y1 - hand_ht - 20
+            hand_y = target_y
         else:  # exit
             # Exit downward
-            hand_y = int((content_y1 - hand_ht - 20) + (hand_ht * 1.5 * progress))
+            hand_y = int(target_y + (hand_ht * 1.5 * progress))
     else:
         # Default to left if direction not recognized
         hand_transformed = cv2.flip(hand, 1)
         hand_mask_inv_transformed = cv2.flip(hand_mask_inv, 1)
-        hand_x = content_x2 + 20
+        hand_x = content_x2 - 20
         hand_y = content_center_y - hand_ht // 2
     
     # Create result frame
@@ -8871,6 +8988,9 @@ def draw_layered_whiteboard_animations(
             layer_mask = np.any(layer_full < 250, axis=2).astype(np.float32)
             layer_mask_3d = np.stack([layer_mask] * 3, axis=2)
             
+            # Capture background before layer is permanently added (for transform animations)
+            background_before_layer = variables.drawn_frame.copy()
+
             # Apply entrance animation only for static mode (not for draw modes with progressive animation)
             # In draw mode, the progressive drawing itself is the animation, so entrance_animation is not applied
             if entrance_anim and entrance_anim.get('type') != 'none' and layer_mode == 'static':
@@ -9095,6 +9215,125 @@ def draw_layered_whiteboard_animations(
                 
                 # Update drawn_frame to final position
                 variables.drawn_frame = anim_frame.copy()
+
+            # Apply transform animation if configured
+            transform_anim = layer.get('transform_animation', None)
+            if transform_anim and transform_anim.get('enabled', False):
+                trans_duration = transform_anim.get('duration', 2.0)
+                trans_frames = int(trans_duration * variables.frame_rate)
+                start_delay = transform_anim.get('start_delay', 0.0)
+                
+                print(f"    🔄 Transform animation: {transform_anim.get('type', 'transform')} " +
+                      f"({trans_frames} frames, delay={start_delay}s)")
+                
+                # Starting position (current layer position)
+                current_pos = {'x': x1, 'y': y1}
+                
+                # Generate the start frame (Background + Layer at initial pos)
+                # We use apply_transform_animation with frame_idx=0 to get the correct composition
+                # This ensures continuity during the delay phase
+                start_frame = apply_transform_animation(
+                    background_before_layer.copy(),
+                    layer_drawn_region,
+                    transform_anim,
+                    0, # frame_idx
+                    trans_frames,
+                    variables.frame_rate,
+                    current_pos
+                )
+                
+                # Handle hand exit before transform animation starts
+                # If we just finished drawing, the hand is still on screen. We should animate it out.
+                if layer_mode == 'draw' and hasattr(layer_vars, 'last_hand_x') and hasattr(layer_vars, 'last_hand_y'):
+                    print("    👋 Hand exit animation before transform...")
+                    hand_exit_duration = 0.5
+                    hand_exit_frames = int(hand_exit_duration * variables.frame_rate)
+                    
+                    # Use the hand that was used for drawing
+                    t_hand = hand
+                    t_hand_mask_inv = hand_mask_inv
+                    t_hand_ht = hand_ht
+                    t_hand_wd = hand_wd
+                    
+                    start_hand_x = layer_vars.last_hand_x
+                    start_hand_y = layer_vars.last_hand_y
+                    
+                    for exit_idx in range(hand_exit_frames):
+                        progress = exit_idx / max(hand_exit_frames - 1, 1)
+                        progress = progress * progress # Ease in
+                        
+                        # Move hand down
+                        drop_distance = t_hand_ht * 1.2
+                        current_hand_y = start_hand_y + int(drop_distance * progress)
+                        current_hand_x = start_hand_x
+                        
+                        # Use start_frame as base (layer is visible)
+                        anim_frame = start_frame.copy()
+                        
+                        # Draw hand
+                        anim_frame = draw_hand_on_img(
+                            anim_frame, t_hand, current_hand_x, current_hand_y,
+                            t_hand_mask_inv, t_hand_ht, t_hand_wd,
+                            variables.resize_ht, variables.resize_wd
+                        )
+                        
+                        if variables.watermark_path:
+                            anim_frame = apply_watermark(
+                                anim_frame, variables.watermark_path,
+                                variables.watermark_position, variables.watermark_opacity,
+                                variables.watermark_scale
+                            )
+                        variables.video_object.write(anim_frame)
+                        variables.frames_written += 1
+                    
+                    # Clear hand position so we don't trigger another exit later
+                    if hasattr(variables, 'last_hand_x'):
+                        del variables.last_hand_x
+                    if hasattr(variables, 'last_hand_y'):
+                        del variables.last_hand_y
+
+                # Apply delay if specified
+                if start_delay > 0:
+                    delay_frames = int(start_delay * variables.frame_rate)
+                    for _ in range(delay_frames):
+                        frame = start_frame.copy() # Use the frame WITH layer
+                        if variables.watermark_path:
+                            frame = apply_watermark(
+                                frame, variables.watermark_path,
+                                variables.watermark_position, variables.watermark_opacity,
+                                variables.watermark_scale
+                            )
+                        variables.video_object.write(frame)
+                        variables.frames_written += 1
+                
+                # Generate transform animation frames
+                for frame_idx in range(trans_frames):
+                    # Start with clean background (before layer was added)
+                    anim_frame = background_before_layer.copy()
+                    
+                    # Apply transform animation
+                    anim_frame = apply_transform_animation(
+                        anim_frame,
+                        layer_drawn_region,
+                        transform_anim,
+                        frame_idx,
+                        trans_frames,
+                        variables.frame_rate,
+                        current_pos
+                    )
+                    
+                    # Apply watermark and write frame
+                    if variables.watermark_path:
+                        anim_frame = apply_watermark(
+                            anim_frame, variables.watermark_path,
+                            variables.watermark_position, variables.watermark_opacity,
+                            variables.watermark_scale
+                        )
+                    variables.video_object.write(anim_frame)
+                    variables.frames_written += 1
+                
+                # Update drawn_frame to final position
+                variables.drawn_frame = anim_frame.copy()
             
             # Apply attention animation (e.g. pointing) if configured
             attention_anim = layer.get('attention_animation', None)
@@ -9160,8 +9399,8 @@ def draw_layered_whiteboard_animations(
                     variables.video_object.write(anim_frame)
                     variables.frames_written += 1
 
-            if not (path_anim and path_anim.get('enabled', False)):
-                # Final blend of layer (only when path animation is NOT used)
+            if not ((path_anim and path_anim.get('enabled', False)) or (transform_anim and transform_anim.get('enabled', False))):
+                # Final blend of layer (only when path/transform animation is NOT used)
                 # For text/shape/arrow layers, positioning is done during rendering
                 # so we need to composite the full frames, not extract a region
                 if layer_type in ['text', 'shape', 'arrow']:

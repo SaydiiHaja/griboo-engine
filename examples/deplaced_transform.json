@@ -1,0 +1,31 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "duration": 15,
+      "layers": [
+        {
+          "type": "image",
+          "image_path": "demo/1.jpg",
+          "position": {
+            "x": 100,
+            "y": 100
+          },
+          "z_index": 1,
+          "skip_rate": 8,
+          "mode": "draw",
+          "transform_animation": {
+            "enabled": true,
+            "type": "transform",
+            "duration": 2.0,
+            "start_delay": 3.0,
+            "target_x": 500,
+            "target_y": 300,
+            "target_scale": 1.5,
+            "easing": "ease_in_out"
+          }
+        }
+      ]
+    }
+  ]
+}
