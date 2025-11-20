@@ -8982,7 +8982,28 @@ def draw_layered_whiteboard_animations(
             # Extract the drawn layer content from the positioned region
             # layer_vars.drawn_frame contains the drawing from layer_full (which was positioned)
             # We need to extract only the content region and place it at the correct position
-            layer_drawn_region = layer_vars.drawn_frame[y1:y2, x1:x2] if (y2 > y1 and x2 > x1) else np.ones((1, 1, 3), dtype=np.uint8) * 255
+            
+            # For text/shape/arrow layers, we need to find the bounding box of the content
+            # because positioning is already embedded in the rendering
+            if layer_type in ['text', 'shape', 'arrow']:
+                # Find bounding box of non-white pixels
+                gray = cv2.cvtColor(layer_vars.drawn_frame, cv2.COLOR_BGR2GRAY)
+                content_mask = gray < 250
+                if np.any(content_mask):
+                    ys, xs = np.where(content_mask)
+                    content_x1, content_y1 = xs.min(), ys.min()
+                    content_x2, content_y2 = xs.max() + 1, ys.max() + 1
+                    layer_drawn_region = layer_vars.drawn_frame[content_y1:content_y2, content_x1:content_x2]
+                    # Update position to actual content position for transform animation
+                    layer_content_pos = {'x': content_x1, 'y': content_y1}
+                else:
+                    # No content found, use a white pixel
+                    layer_drawn_region = np.ones((1, 1, 3), dtype=np.uint8) * 255
+                    layer_content_pos = {'x': 0, 'y': 0}
+            else:
+                # For image layers, use the positioned region
+                layer_drawn_region = layer_vars.drawn_frame[y1:y2, x1:x2] if (y2 > y1 and x2 > x1) else np.ones((1, 1, 3), dtype=np.uint8) * 255
+                layer_content_pos = {'x': x1, 'y': y1}
             
             # Create mask for this layer's content (from the original layer image position)
             layer_mask = np.any(layer_full < 250, axis=2).astype(np.float32)
@@ -9226,8 +9247,8 @@ def draw_layered_whiteboard_animations(
                 print(f"    🔄 Transform animation: {transform_anim.get('type', 'transform')} " +
                       f"({trans_frames} frames, delay={start_delay}s)")
                 
-                # Starting position (current layer position)
-                current_pos = {'x': x1, 'y': y1}
+                # Starting position (use layer_content_pos which is correct for all layer types)
+                current_pos = layer_content_pos
                 
                 # Generate the start frame (Background + Layer at initial pos)
                 # We use apply_transform_animation with frame_idx=0 to get the correct composition
@@ -9334,6 +9355,12 @@ def draw_layered_whiteboard_animations(
                 
                 # Update drawn_frame to final position
                 variables.drawn_frame = anim_frame.copy()
+                
+                # Clear hand position after transform animation to prevent it from appearing again
+                if hasattr(variables, 'last_hand_x'):
+                    del variables.last_hand_x
+                if hasattr(variables, 'last_hand_y'):
+                    del variables.last_hand_y
             
             # Apply attention animation (e.g. pointing) if configured
             attention_anim = layer.get('attention_animation', None)
@@ -9448,7 +9475,11 @@ def draw_layered_whiteboard_animations(
             # Propagate last hand position from layer_vars to variables
             # This ensures that hand position updated in draw_text_handwriting (called with layer_vars)
             # is available for the exit animation (which uses variables)
-            if hasattr(layer_vars, 'last_hand_x') and hasattr(layer_vars, 'last_hand_y'):
+            # However, skip this if a transform animation was executed, as the hand already exited
+            transform_anim = layer.get('transform_animation', None)
+            has_transform = transform_anim and transform_anim.get('enabled', False)
+            
+            if not has_transform and hasattr(layer_vars, 'last_hand_x') and hasattr(layer_vars, 'last_hand_y'):
                 variables.last_hand_x = layer_vars.last_hand_x
                 variables.last_hand_y = layer_vars.last_hand_y
             

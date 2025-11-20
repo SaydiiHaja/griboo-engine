@@ -1,0 +1,33 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "duration": 15,
+      "layers": [
+        {
+          "type": "text",
+          "text_config": {
+            "text": "Hello Transform!",
+            "font_family": "Arial",
+            "size": 48,
+            "color": "#FF0000",
+            "position": {"x": 100, "y": 100}
+          },
+          "z_index": 1,
+          "mode": "draw",
+          "skip_rate": 5,
+          "transform_animation": {
+            "enabled": true,
+            "type": "transform",
+            "duration": 2.0,
+            "start_delay": 1.0,
+            "target_x": 600,
+            "target_y": 400,
+            "target_scale": 1.8,
+            "easing": "ease_in_out"
+          }
+        }
+      ]
+    }
+  ]
+}
