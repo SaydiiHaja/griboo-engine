@@ -8662,11 +8662,13 @@ def draw_layered_whiteboard_animations(
                         # Use push animation with hand overlay
                         # Prefer a push-specific hand if it was preloaded into variables
                         if getattr(variables, 'push_hand', None) is not None:
+                            print("  ✓ Using push-specific hand for push animation")
                             p_hand = variables.push_hand.copy()
                             p_hand_mask_inv = variables.push_hand_mask_inv.copy()
                             p_hand_ht = variables.push_hand_ht
                             p_hand_wd = variables.push_hand_wd
                         else:
+                            print("  → Using default hand for push animation")
                             p_hand = hand.copy()
                             p_hand_mask_inv = hand_mask_inv.copy()
                             p_hand_ht = hand_ht
@@ -9480,6 +9482,14 @@ class AllVariables:
         
         # Variables pour l'export JSON
         self.animation_data = None
+        
+        
+        # Push-specific hand variables (optional, used when push_hand images are available)
+        self.push_hand = None
+        self.push_hand_mask = None
+        self.push_hand_mask_inv = None
+        self.push_hand_ht = 0
+        self.push_hand_wd = 0
         
         # Frame counter for tracking total frames written
         self.frames_written = 0
