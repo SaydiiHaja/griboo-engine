@@ -28,3 +28,4 @@ demo_font_family*.png
 # Test screenshots (temporary)
 screenshot_*.png
 svg_*.png
+*.backup
