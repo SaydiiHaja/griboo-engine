@@ -181,6 +181,29 @@ else:
 images_path = os.path.join(base_path, 'data', 'images')
 hand_path = os.path.join(images_path, 'drawing-hand.png')
 hand_mask_path = os.path.join(images_path, 'hand-mask.png')
+# Push-specific hand images (optional)
+# Support multiple extensions/names for backwards compatibility
+push_hand_candidates = [
+    os.path.join(images_path, 'push_hand_real.jpg'),
+    os.path.join(images_path, 'push_hand_real.png'),
+    os.path.join(images_path, 'push_hand.png'),
+    os.path.join(images_path, 'push-hand.png'),
+]
+push_hand_mask_candidates = [
+    os.path.join(images_path, 'push_hand_mask.png'),
+    os.path.join(images_path, 'push-hand-mask.png'),
+    os.path.join(images_path, 'push_hand_mask.jpg'),
+]
+push_hand_path = None
+push_hand_mask_path = None
+for p in push_hand_candidates:
+    if os.path.exists(p):
+        push_hand_path = p
+        break
+for p in push_hand_mask_candidates:
+    if os.path.exists(p):
+        push_hand_mask_path = p
+        break
 save_path = os.path.join(base_path, "save_videos")
 platform = "linux"
 
@@ -1878,6 +1901,40 @@ def preprocess_hand_image(hand_path, hand_mask_path, variables):
     return variables
 
 
+def load_hand_from_paths(hand_path, hand_mask_path):
+    """Load and preprocess hand image from given paths and return hand data.
+
+    Returns:
+        tuple: (hand, hand_mask, hand_mask_inv, hand_ht, hand_wd)
+    """
+    try:
+        hand = cv2.imread(hand_path)
+        hand_mask = cv2.imread(hand_mask_path, cv2.IMREAD_GRAYSCALE)
+    except Exception:
+        return (None, None, None, 0, 0)
+
+    if hand is None or hand_mask is None:
+        return (None, None, None, 0, 0)
+
+    # Crop to bounding box defined by mask
+    top_left, bottom_right = get_extreme_coordinates(hand_mask)
+    hand = hand[top_left[1] : bottom_right[1], top_left[0] : bottom_right[0]]
+    hand_mask = hand_mask[top_left[1] : bottom_right[1], top_left[0] : bottom_right[0]]
+
+    hand_mask_inv = 255 - hand_mask
+
+    # Normalize masks to 0..1 float
+    hand_mask = hand_mask / 255.0
+    hand_mask_inv = hand_mask_inv / 255.0
+
+    # Make background black for hand
+    hand_bg_ind = np.where(hand_mask == 0)
+    hand[hand_bg_ind] = [0, 0, 0]
+
+    hand_ht, hand_wd = hand.shape[0], hand.shape[1]
+    return (hand, hand_mask, hand_mask_inv, hand_ht, hand_wd)
+
+
 def get_extreme_coordinates(mask):
     """Trouve les coordonnées minimales et maximales des pixels blancs (255) dans un masque."""
     indices = np.where(mask == 255)
@@ -2436,6 +2493,7 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
         tuple: (Animated frame with hand overlay, (hand_x, hand_y))
     """
     if not animation_config or not animation_config.get('type', '').startswith('push_from_'):
+        # Nothing to do for non-push animation
         return frame, (0, 0)
     
     anim_type = animation_config.get('type', 'push_from_left')
@@ -7049,6 +7107,24 @@ def draw_whiteboard_animations(
         hand_path=hand_path, hand_mask_path=hand_mask_path, variables=variables
     )
 
+    # Preload an optional push-specific hand if provided in data/images
+    if 'push_hand_path' in globals() and push_hand_path and 'push_hand_mask_path' in globals() and push_hand_mask_path:
+        try:
+            p_hand, p_hand_mask, p_hand_mask_inv, p_hand_ht, p_hand_wd = load_hand_from_paths(push_hand_path, push_hand_mask_path)
+            if p_hand is not None:
+                variables.push_hand = p_hand
+                variables.push_hand_mask = p_hand_mask
+                variables.push_hand_mask_inv = p_hand_mask_inv
+                variables.push_hand_ht = p_hand_ht
+                variables.push_hand_wd = p_hand_wd
+        except Exception:
+            # Ignore push hand loading errors and continue with default hand
+            variables.push_hand = None
+            variables.push_hand_mask = None
+            variables.push_hand_mask_inv = None
+            variables.push_hand_ht = 0
+            variables.push_hand_wd = 0
+
     start_time = time.time()
 
     # 2. Définition de l'objet vidéo
@@ -7162,6 +7238,30 @@ def draw_layered_whiteboard_animations(
     eraser, eraser_mask, eraser_mask_inv, _, eraser_ht, eraser_wd = preprocess_eraser_image(
         eraser_path, eraser_mask_path
     )
+
+    # Pré-charger une main spécifique au push si disponible (push_hand_path défini globalement)
+    if 'push_hand_path' in globals() and push_hand_path and 'push_hand_mask_path' in globals() and push_hand_mask_path:
+        try:
+            p_hand, p_hand_mask, p_hand_mask_inv, p_hand_ht, p_hand_wd = load_hand_from_paths(push_hand_path, push_hand_mask_path)
+            if p_hand is not None:
+                variables.push_hand = p_hand
+                variables.push_hand_mask = p_hand_mask
+                variables.push_hand_mask_inv = p_hand_mask_inv
+                variables.push_hand_ht = p_hand_ht
+                variables.push_hand_wd = p_hand_wd
+            else:
+                variables.push_hand = None
+                variables.push_hand_mask = None
+                variables.push_hand_mask_inv = None
+                variables.push_hand_ht = 0
+                variables.push_hand_wd = 0
+        except Exception:
+            variables.push_hand = None
+            variables.push_hand_mask = None
+            variables.push_hand_mask_inv = None
+            variables.push_hand_ht = 0
+            variables.push_hand_wd = 0
+
     
     start_time = time.time()
     
@@ -8559,17 +8659,31 @@ def draw_layered_whiteboard_animations(
                     
                     # Apply entrance animation to the new layer content
                     if is_push_animation:
-                        # Use push animation with hand  overlay
+                        # Use push animation with hand overlay
+                        # Prefer a push-specific hand if it was preloaded into variables
+                        if getattr(variables, 'push_hand', None) is not None:
+                            print("  ✓ Using push-specific hand for push animation")
+                            p_hand = variables.push_hand.copy()
+                            p_hand_mask_inv = variables.push_hand_mask_inv.copy()
+                            p_hand_ht = variables.push_hand_ht
+                            p_hand_wd = variables.push_hand_wd
+                        else:
+                            print("  → Using default hand for push animation")
+                            p_hand = hand.copy()
+                            p_hand_mask_inv = hand_mask_inv.copy()
+                            p_hand_ht = hand_ht
+                            p_hand_wd = hand_wd
+
                         layer_animated, hand_position = apply_push_animation_with_hand(
                             layer_vars.drawn_frame,
                             entrance_anim,
                             frame_idx,
                             entrance_frames,
                             variables.frame_rate,
-                            hand.copy(),
-                            hand_mask_inv.copy(),
-                            hand_ht,
-                            hand_wd
+                            p_hand,
+                            p_hand_mask_inv,
+                            p_hand_ht,
+                            p_hand_wd
                         )
                         # Store the final hand position for hand exit animation
                         if frame_idx == entrance_frames - 1:
@@ -9368,6 +9482,14 @@ class AllVariables:
         
         # Variables pour l'export JSON
         self.animation_data = None
+        
+        
+        # Push-specific hand variables (optional, used when push_hand images are available)
+        self.push_hand = None
+        self.push_hand_mask = None
+        self.push_hand_mask_inv = None
+        self.push_hand_ht = 0
+        self.push_hand_wd = 0
         
         # Frame counter for tracking total frames written
         self.frames_written = 0
