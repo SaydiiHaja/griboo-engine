@@ -1,0 +1,14 @@
+# Core dependencies
+numpy>=1.20.0
+opencv-python>=4.5.0
+Pillow>=8.0.0
+fonttools>=4.25.0
+av>=8.0.0
+
+# Audio support (optional but recommended)
+pydub>=0.25.0
+
+# RTL text support (optional)
+arabic-reshaper>=2.1.0
+python-bidi>=0.4.2
+cairosvg

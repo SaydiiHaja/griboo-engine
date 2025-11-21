@@ -1,0 +1,288 @@
+{
+    "slides": [
+        {
+            "index": 0,
+            "duration": 8,
+            "camera_keyframes": [
+                {
+                    "time": 0,
+                    "position": {
+                        "x": 0.3,
+                        "y": 0.5
+                    },
+                    "zoom": 1.0
+                },
+                {
+                    "time": 4,
+                    "position": {
+                        "x": 0.7,
+                        "y": 0.5
+                    },
+                    "zoom": 1.0
+                },
+                {
+                    "time": 8,
+                    "position": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "zoom": 1.5
+                }
+            ],
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "parallax_depth": 0.2,
+                    "text_config": {
+                        "text": "BACKGROUND\n(depth=0.2)",
+                        "font": "DejaVuSans",
+                        "size": 80,
+                        "color": [
+                            100,
+                            100,
+                            100
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 200
+                    }
+                },
+                {
+                    "type": "text",
+                    "z_index": 5,
+                    "mode": "static",
+                    "parallax_depth": 0.5,
+                    "text_config": {
+                        "text": "MIDGROUND\n(depth=0.5)",
+                        "font": "DejaVuSans",
+                        "size": 90,
+                        "color": [
+                            8,
+                            145,
+                            178
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    }
+                },
+                {
+                    "type": "text",
+                    "z_index": 10,
+                    "mode": "static",
+                    "parallax_depth": 1.0,
+                    "text_config": {
+                        "text": "FOREGROUND\n(depth=1.0)",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            220,
+                            38,
+                            38
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 880
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "duration": 6,
+            "camera_keyframes": [
+                {
+                    "time": 0,
+                    "position": {
+                        "x": 0.2,
+                        "y": 0.5
+                    },
+                    "zoom": 1.0
+                },
+                {
+                    "time": 6,
+                    "position": {
+                        "x": 0.8,
+                        "y": 0.5
+                    },
+                    "zoom": 1.0
+                }
+            ],
+            "layers": [
+                {
+                    "type": "shape",
+                    "shape_type": "rectangle",
+                    "z_index": 1,
+                    "mode": "static",
+                    "parallax_depth": 0.1,
+                    "width": 300,
+                    "height": 800,
+                    "fill_color": [
+                        200,
+                        220,
+                        240
+                    ],
+                    "position": {
+                        "x": 400,
+                        "y": 540
+                    }
+                },
+                {
+                    "type": "shape",
+                    "shape_type": "rectangle",
+                    "z_index": 5,
+                    "mode": "static",
+                    "parallax_depth": 0.6,
+                    "width": 200,
+                    "height": 600,
+                    "fill_color": [
+                        150,
+                        200,
+                        250
+                    ],
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    }
+                },
+                {
+                    "type": "shape",
+                    "shape_type": "rectangle",
+                    "z_index": 10,
+                    "mode": "static",
+                    "parallax_depth": 1.0,
+                    "width": 150,
+                    "height": 400,
+                    "fill_color": [
+                        100,
+                        150,
+                        255
+                    ],
+                    "position": {
+                        "x": 1500,
+                        "y": 540
+                    }
+                },
+                {
+                    "type": "text",
+                    "z_index": 15,
+                    "mode": "static",
+                    "parallax_depth": 1.0,
+                    "text_config": {
+                        "text": "← Camera Pan →",
+                        "font": "DejaVuSans",
+                        "size": 70,
+                        "color": [
+                            255,
+                            255,
+                            255
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 100
+                    }
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "duration": 6,
+            "camera_keyframes": [
+                {
+                    "time": 0,
+                    "position": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "zoom": 1.0
+                },
+                {
+                    "time": 6,
+                    "position": {
+                        "x": 0.5,
+                        "y": 0.5
+                    },
+                    "zoom": 2.0
+                }
+            ],
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "parallax_depth": 0.3,
+                    "text_config": {
+                        "text": "FAR",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            150,
+                            150,
+                            150
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 300
+                    }
+                },
+                {
+                    "type": "text",
+                    "z_index": 5,
+                    "mode": "static",
+                    "parallax_depth": 0.7,
+                    "text_config": {
+                        "text": "MEDIUM",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            100,
+                            180,
+                            100
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    }
+                },
+                {
+                    "type": "text",
+                    "z_index": 10,
+                    "mode": "static",
+                    "parallax_depth": 1.0,
+                    "text_config": {
+                        "text": "CLOSE",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            255,
+                            100,
+                            100
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 780
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,97 @@
+{
+    "_comment": "Demonstration of the 'erase_board' transition effect",
+    "scene_width": 1920,
+    "scene_height": 1080,
+    "background": "#FFFFFF",
+    "frame_rate": 30,
+    "slides": [
+        {
+            "index": 0,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "text_config": {
+                        "text": "Scene 1: The Problem",
+                        "font": "Arial",
+                        "size": 80,
+                        "color": [
+                            0,
+                            0,
+                            0
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 400
+                    },
+                    "z_index": 1,
+                    "entrance_animation": {
+                        "type": "draw_text",
+                        "duration": 2
+                    }
+                },
+                {
+                    "type": "text",
+                    "text_config": {
+                        "text": "This scene will be erased...",
+                        "font": "Arial",
+                        "size": 50,
+                        "color": [
+                            100,
+                            100,
+                            100
+                        ],
+                        "style": "italic",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 600
+                    },
+                    "z_index": 1,
+                    "entrance_animation": {
+                        "type": "fade_in",
+                        "duration": 1
+                    }
+                }
+            ],
+            "transition": {
+                "type": "erase_board",
+                "duration": 2.0
+            }
+        },
+        {
+            "index": 1,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "text_config": {
+                        "text": "Scene 2: The Solution",
+                        "font": "Arial",
+                        "size": 80,
+                        "color": [
+                            0,
+                            150,
+                            0
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    },
+                    "z_index": 1,
+                    "entrance_animation": {
+                        "type": "draw_text",
+                        "duration": 2
+                    }
+                }
+            ]
+        }
+    ]
+}

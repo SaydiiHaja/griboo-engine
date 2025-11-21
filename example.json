@@ -1,0 +1,17 @@
+{
+    "animation_type": "follow_svg_path",
+    "svg_path": "assets/example.svg",
+    "target_width": 800,
+    "target_height": 600,
+    "stroke_color": [
+        0,
+        0,
+        0
+    ],
+    "stroke_thickness": 3,
+    "fill_pattern": "diagonal",
+    "contour_duration_sec": 2.5,
+    "fill_duration_sec": 1.5,
+    "easing": "ease_in_out",
+    "loop": false
+}

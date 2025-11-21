@@ -1,0 +1,355 @@
+{
+    "slides": [
+        {
+            "index": 0,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "CLICK",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            37,
+                            99,
+                            235
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "click",
+                        "duration": 1.5,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "PINCH",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            124,
+                            58,
+                            237
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "pinch",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "GRASP",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            220,
+                            38,
+                            38
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "grasp",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 3,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "PULL DOWN",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            5,
+                            150,
+                            105
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "pull_down",
+                        "duration": 1.8,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 4,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "HAND FROM BOTTOM",
+                        "font": "DejaVuSans",
+                        "size": 80,
+                        "color": [
+                            234,
+                            88,
+                            12
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "hand_from_bottom",
+                        "duration": 1.8,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 5,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "PUSH DIAGONAL",
+                        "font": "DejaVuSans",
+                        "size": 90,
+                        "color": [
+                            8,
+                            145,
+                            178
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "push_diagonal",
+                        "duration": 1.5,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 6,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "PUSH HORIZONTALLY",
+                        "font": "DejaVuSans",
+                        "size": 70,
+                        "color": [
+                            190,
+                            24,
+                            93
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "push_horizontally",
+                        "duration": 1.5,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 7,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "SHAKING FINGER",
+                        "font": "DejaVuSans",
+                        "size": 90,
+                        "color": [
+                            185,
+                            28,
+                            28
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "shaking_finger",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 8,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "HOOK",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            67,
+                            56,
+                            202
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "hook",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 9,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "HAND GUN",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            30,
+                            64,
+                            175
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "hand_gun",
+                        "duration": 2.0,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 10,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "HAND HEART",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            225,
+                            29,
+                            72
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "hand_heart",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 11,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "OPEN HAND",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            13,
+                            148,
+                            136
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "open_hand",
+                        "duration": 2.0,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 12,
+            "duration": 3,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "EXTEND",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            147,
+                            51,
+                            234
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "extend",
+                        "duration": 1.8,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        }
+    ]
+}

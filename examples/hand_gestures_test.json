@@ -1,0 +1,88 @@
+{
+    "slides": [
+        {
+            "index": 0,
+            "duration": 10,
+            "layers": [
+                {
+                    "type": "image",
+                    "image_path": "demo/1.jpg",
+                    "position": {
+                        "x": 100,
+                        "y": 100
+                    },
+                    "z_index": 1,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "click",
+                        "duration": 1.5,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "duration": 10,
+            "layers": [
+                {
+                    "type": "image",
+                    "image_path": "demo/1.jpg",
+                    "position": {
+                        "x": 150,
+                        "y": 150
+                    },
+                    "z_index": 1,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "pinch",
+                        "duration": 2.0,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "duration": 10,
+            "layers": [
+                {
+                    "type": "image",
+                    "image_path": "demo/1.jpg",
+                    "position": {
+                        "x": 200,
+                        "y": 100
+                    },
+                    "z_index": 1,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "pull_down",
+                        "duration": 1.5,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 3,
+            "duration": 10,
+            "layers": [
+                {
+                    "type": "image",
+                    "image_path": "demo/1.jpg",
+                    "position": {
+                        "x": 100,
+                        "y": 200
+                    },
+                    "z_index": 1,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "hand_from_bottom",
+                        "duration": 1.5,
+                        "easing": "ease_out"
+                    }
+                }
+            ]
+        }
+    ]
+}

@@ -1,0 +1,200 @@
+{
+    "slides": [
+        {
+            "index": 0,
+            "duration": 6,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "FIRST TEXT",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            37,
+                            99,
+                            235
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "exit_animation": {
+                        "type": "fadeOut",
+                        "duration": 1.0
+                    },
+                    "start_time": 0,
+                    "end_time": 3.5
+                },
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "SECOND TEXT",
+                        "font": "DejaVuSans",
+                        "size": 100,
+                        "color": [
+                            220,
+                            38,
+                            38
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "start_time": 2.5,
+                    "end_time": 6
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "duration": 6,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "IMAGE TO TEXT",
+                        "font": "DejaVuSans",
+                        "size": 80,
+                        "color": [
+                            5,
+                            150,
+                            105
+                        ],
+                        "style": "bold"
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.5,
+                        "easing": "ease_in_out"
+                    },
+                    "start_time": 2,
+                    "end_time": 6
+                },
+                {
+                    "type": "image",
+                    "image_path": "demo/1.jpg",
+                    "scale": 0.3,
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    },
+                    "z_index": 2,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "exit_animation": {
+                        "type": "fadeOut",
+                        "duration": 1.5
+                    },
+                    "start_time": 0,
+                    "end_time": 3.5
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "duration": 8,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "LAYER 1",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            147,
+                            51,
+                            234
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 400,
+                        "y": 300
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "exit_animation": {
+                        "type": "fadeOut",
+                        "duration": 1.0
+                    },
+                    "start_time": 0,
+                    "end_time": 3
+                },
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "LAYER 2",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            234,
+                            88,
+                            12
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 540
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "exit_animation": {
+                        "type": "fadeOut",
+                        "duration": 1.0
+                    },
+                    "start_time": 2,
+                    "end_time": 5
+                },
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "LAYER 3",
+                        "font": "DejaVuSans",
+                        "size": 120,
+                        "color": [
+                            8,
+                            145,
+                            178
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 1500,
+                        "y": 800
+                    },
+                    "entrance_animation": {
+                        "type": "fadeIn",
+                        "duration": 1.0
+                    },
+                    "start_time": 4,
+                    "end_time": 8
+                }
+            ]
+        }
+    ]
+}

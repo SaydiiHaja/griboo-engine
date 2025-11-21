@@ -1,0 +1,168 @@
+{
+    "slides": [
+        {
+            "index": 0,
+            "duration": 6,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "Path Following Demo:\nHand follows wave path",
+                        "font": "DejaVuSans",
+                        "size": 60,
+                        "color": [
+                            50,
+                            50,
+                            50
+                        ],
+                        "style": "bold",
+                        "align": "center"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 150
+                    }
+                },
+                {
+                    "type": "image",
+                    "image_path": "demo/hand.png",
+                    "scale": 0.15,
+                    "z_index": 10,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "follow_svg_path",
+                        "svg_path": "examples/wave_path.svg",
+                        "duration": 4.0,
+                        "rotate_to_tangent": true,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 1,
+            "duration": 8,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "Circular Motion",
+                        "font": "DejaVuSans",
+                        "size": 70,
+                        "color": [
+                            37,
+                            99,
+                            235
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 900
+                    }
+                },
+                {
+                    "type": "shape",
+                    "shape_type": "rectangle",
+                    "width": 80,
+                    "height": 80,
+                    "fill_color": [
+                        220,
+                        38,
+                        38
+                    ],
+                    "z_index": 5,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "follow_svg_path",
+                        "svg_path": "examples/circle_path.svg",
+                        "duration": 6.0,
+                        "rotate_to_tangent": true,
+                        "easing": "linear"
+                    }
+                }
+            ]
+        },
+        {
+            "index": 2,
+            "duration": 5,
+            "layers": [
+                {
+                    "type": "text",
+                    "z_index": 1,
+                    "mode": "static",
+                    "text_config": {
+                        "text": "Direct Path Points",
+                        "font": "DejaVuSans",
+                        "size": 70,
+                        "color": [
+                            5,
+                            150,
+                            105
+                        ],
+                        "style": "bold"
+                    },
+                    "position": {
+                        "x": 960,
+                        "y": 100
+                    }
+                },
+                {
+                    "type": "image",
+                    "image_path": "demo/hand.png",
+                    "scale": 0.12,
+                    "z_index": 10,
+                    "mode": "static",
+                    "entrance_animation": {
+                        "type": "follow_svg_path",
+                        "svg_path": [
+                            [
+                                200,
+                                540
+                            ],
+                            [
+                                400,
+                                300
+                            ],
+                            [
+                                600,
+                                540
+                            ],
+                            [
+                                800,
+                                300
+                            ],
+                            [
+                                1000,
+                                540
+                            ],
+                            [
+                                1200,
+                                300
+                            ],
+                            [
+                                1400,
+                                540
+                            ],
+                            [
+                                1600,
+                                300
+                            ],
+                            [
+                                1720,
+                                540
+                            ]
+                        ],
+                        "duration": 4.0,
+                        "rotate_to_tangent": true,
+                        "easing": "ease_in_out"
+                    }
+                }
+            ]
+        }
+    ]
+}

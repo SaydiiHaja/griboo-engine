@@ -16,7 +16,12 @@ import urllib.request
 import urllib.error
 import tempfile
 import numpy as np
-
+from concurrent.futures import ThreadPoolExecutor
+import queue
+import multiprocessing
+import hashlib
+import functools
+import cairosvg  # Added for SVG rasterization
 # Helper function to convert hex color to BGR
 def parse_color(color_value):
     if isinstance(color_value, str) and color_value.startswith('#'):
@@ -233,7 +238,7 @@ PATH_FOLLOW_MASK_DILATION_BUFFER = 5  # OK
 PATH_FOLLOW_PROGRESS_INTERVAL = 500  # OK
 PATH_FOLLOW_DEFAULT_JITTER = 2.0  # OK
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # OK
-PATH_FOLLOW_DEFAULT_SAMPLING = 3  # ← RÉDUIS de 12 à 3 ou 4 max
+PATH_FOLLOW_DEFAULT_SAMPLING = 5  # Increased from 3 for faster rendering (skip more points)
 PATH_FOLLOW_DEFAULT_REVEAL_RADIUS = 15  # Rayon du cercle de révélation pour le mode reveal
 # Aspect ratio warning threshold for non-uniform scaling detection
 ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
@@ -1206,6 +1211,67 @@ def render_shape_to_image(shape_config, target_width, target_height):
             # Assume RGB, convert to BGR
             return (color_value[2], color_value[1], color_value[0])
         return color_value
+
+# ---------------------------------------------------------------------
+# Helper: rasterize an SVG to an RGBA numpy array (preserves colors)
+# ---------------------------------------------------------------------
+def _rasterize_svg(svg_path: str, width: int, height: int) -> np.ndarray:
+    """Convert an SVG file to an RGBA image of the requested size."""
+    png_bytes = cairosvg.svg2png(url=svg_path, output_width=width, output_height=height)
+    img = cv2.imdecode(np.frombuffer(png_bytes, np.uint8), cv2.IMREAD_UNCHANGED)
+    return img
+
+# ---------------------------------------------------------------------
+# Helper: draw progressive stroke of a polyline on a frame
+# ---------------------------------------------------------------------
+def _draw_progressive_stroke(frame: np.ndarray, points: list, progress: float,
+                             color=(0, 0, 0), thickness: int = 2) -> np.ndarray:
+    """Draw the portion of the path that has been traversed so far."""
+    if not points:
+        return frame
+    total_segments = len(points) - 1
+    if total_segments <= 0:
+        return frame
+    seg_idx = int(progress * total_segments)
+    seg_idx = max(0, seg_idx)
+    draw_pts = points[: seg_idx + 1]
+    if len(draw_pts) < 2:
+        return frame
+    overlay = frame.copy()
+    cv2.polylines(overlay, [np.int32(draw_pts)], isClosed=False,
+                  color=color, thickness=thickness, lineType=cv2.LINE_AA)
+    return overlay
+
+# ---------------------------------------------------------------------
+# Helper: composite an RGBA image onto a BGR canvas at given centre
+# ---------------------------------------------------------------------
+def _composite_rgba(canvas: np.ndarray, rgba: np.ndarray,
+                   centre_x: int, centre_y: int) -> np.ndarray:
+    """Alpha‑blend ``rgba`` onto ``canvas`` centred at (centre_x, centre_y)."""
+    h, w = rgba.shape[:2]
+    x = int(centre_x - w / 2)
+    y = int(centre_y - h / 2)
+
+    x1_obj = max(0, -x)
+    y1_obj = max(0, -y)
+    x2_obj = min(w, canvas.shape[1] - x)
+    y2_obj = min(h, canvas.shape[0] - y)
+
+    x1_can = max(0, x)
+    y1_can = max(0, y)
+    x2_can = min(canvas.shape[1], x + w)
+    y2_can = min(canvas.shape[0], y + h)
+
+    if x2_obj <= x1_obj or y2_obj <= y1_obj:
+        return canvas
+
+    result = canvas.copy()
+    obj_rgb = rgba[y1_obj:y2_obj, x1_obj:x2_obj, :3]
+    alpha = rgba[y1_obj:y2_obj, x1_obj:x2_obj, 3:4].astype(float) / 255.0
+    bg = result[y1_can:y2_can, x1_can:x2_can]
+    blended = (obj_rgb * alpha + bg * (1 - alpha)).astype(np.uint8)
+    result[y1_can:y2_can, x1_can:x2_can] = blended
+    return result
     
     # Extract configuration
     shape_type = shape_config.get('shape', 'circle')
@@ -1629,6 +1695,197 @@ def convert_glyph_paths_to_points(char_paths, font_size, text_config, target_wid
     return drawing_segments, char_boundaries
 
 
+
+
+def calculate_path_length(points):
+    """
+    Calculate total length of a path defined by points.
+    
+    Args:
+        points: List of (x, y) tuples
+    
+    Returns:
+        Total path length in pixels
+    """
+    if len(points) < 2:
+        return 0.0
+    
+    total_length = 0.0
+    for i in range(len(points) - 1):
+        dx = points[i + 1][0] - points[i][0]
+        dy = points[i + 1][1] - points[i][1]
+        total_length += math.sqrt(dx * dx + dy * dy)
+    
+    return total_length
+
+
+def get_point_on_path(points, progress, easing='linear'):
+    # Existing implementation unchanged
+    # ---------------------------------------------------
+    # Helper: compute angle between three points (in degrees)
+    def _angle_between(p1, p2, p3):
+        # vectors p1->p2 and p2->p3
+        v1 = (p2[0] - p1[0], p2[1] - p1[1])
+        v2 = (p3[0] - p2[0], p3[1] - p2[1])
+        dot = v1[0] * v2[0] + v1[1] * v2[1]
+        norm1 = (v1[0]**2 + v1[1]**2) ** 0.5
+        norm2 = (v2[0]**2 + v2[1]**2) ** 0.5
+        if norm1 == 0 or norm2 == 0:
+            return 0.0
+        cos_theta = max(-1.0, min(1.0, dot / (norm1 * norm2)))
+        return math.degrees(math.acos(cos_theta))
+
+    # Helper: Chaikin corner‑cutting smoothing (no external deps)
+    def _chaikin_smooth(pts, iterations=2):
+        for _ in range(iterations):
+            new_pts = []
+            n = len(pts)
+            if n < 2:
+                return pts
+            new_pts.append(pts[0])  # keep first point
+            for i in range(n - 1):
+                p0 = pts[i]
+                p1 = pts[i + 1]
+                q = (0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1])
+                r = (0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1])
+                new_pts.extend([q, r])
+            new_pts.append(pts[-1])  # keep last point
+            pts = new_pts
+        return pts
+
+    # Helper: automatically smooth when sharp corners are present
+    def _auto_smooth_path(pts, angle_threshold=150, iterations=2):
+        # Detect any angle larger than threshold (i.e., very sharp turn)
+        for i in range(1, len(pts) - 1):
+            ang = _angle_between(pts[i - 1], pts[i], pts[i + 1])
+            if ang > angle_threshold:
+                # Apply Chaikin smoothing to the whole path
+                return _chaikin_smooth(pts, iterations=iterations)
+        return pts
+
+    # ---------------------------------------------------
+    # End of helper definitions – the original body of get_point_on_path follows unchanged.
+
+    """
+    Get position and tangent angle at a specific progress along a path.
+    
+    Args:
+        points: List of (x, y) tuples defining the path
+        progress: Progress along path from 0.0 to 1.0
+        easing: Easing function name to apply to progress
+    
+    Returns:
+        Tuple of (x, y, angle_degrees) or None if path is invalid
+    """
+    if not points or len(points) < 2:
+        return None
+    
+    # Apply easing to progress
+    eased_progress = easing_function(progress, easing)
+    eased_progress = max(0.0, min(1.0, eased_progress))
+    
+    # Calculate total path length
+    total_length = calculate_path_length(points)
+    if total_length == 0:
+        # Path has no length, return first point
+        return (points[0][0], points[0][1], 0.0)
+    
+    # Find target position along path
+    target_length = total_length * eased_progress
+    current_length = 0.0
+    
+    # Handle start/end cases
+    if eased_progress <= 0.0:
+        dx = points[1][0] - points[0][0]
+        dy = points[1][1] - points[0][1]
+        angle = math.atan2(dy, dx) * 180 / math.pi
+        return (points[0][0], points[0][1], angle)
+    
+    if eased_progress >= 1.0:
+        dx = points[-1][0] - points[-2][0]
+        dy = points[-1][1] - points[-2][1]
+        angle = math.atan2(dy, dx) * 180 / math.pi
+        return (points[-1][0], points[-1][1], angle)
+    
+    # Find the segment containing the target position
+    for i in range(len(points) - 1):
+        p1 = points[i]
+        p2 = points[i + 1]
+        
+        dx = p2[0] - p1[0]
+        dy = p2[1] - p1[1]
+        segment_length = math.sqrt(dx * dx + dy * dy)
+        
+        if current_length + segment_length >= target_length:
+            # Found the segment
+            if segment_length > 0:
+                local_progress = (target_length - current_length) / segment_length
+                
+                # Interpolate position
+                x = p1[0] + dx * local_progress
+                y = p1[1] + dy * local_progress
+                
+                # Calculate tangent angle
+                angle = math.atan2(dy, dx) * 180 / math.pi
+                
+                return (x, y, angle)
+            else:
+                # Degenerate segment, return position without angle change
+                return (p1[0], p1[1], 0.0)
+        
+        current_length += segment_length
+    
+    # Fallback to last point
+    dx = points[-1][0] - points[-2][0]
+    dy = points[-1][1] - points[-2][1]
+    angle = math.atan2(dy, dx) * 180 / math.pi
+    return (points[-1][0], points[-1][1], angle)
+
+
+def rotate_image_around_center(image, angle):
+    """
+    Rotate an image around its center.
+    
+    Args:
+        image: Image to rotate (numpy array)
+        angle: Rotation angle in degrees (counter-clockwise)
+    
+    Returns:
+        Rotated image
+    """
+    if image is None or angle == 0:
+        return image
+    
+    h, w = image.shape[:2]
+    center = (w // 2, h // 2)
+    
+    # Get rotation matrix
+    rotation_matrix = cv2.getRotationMatrix2D(center, angle, 1.0)
+    
+    # Calculate new bounding box size to fit rotated image
+    abs_cos = abs(rotation_matrix[0, 0])
+    abs_sin = abs(rotation_matrix[0, 1])
+    
+    new_w = int(h * abs_sin + w * abs_cos)
+    new_h = int(h * abs_cos + w * abs_sin)
+    
+    # Adjust rotation matrix for new center
+    rotation_matrix[0, 2] += (new_w / 2) - center[0]
+    rotation_matrix[1, 2] += (new_h / 2) - center[1]
+    
+    # Rotate with transparent background
+    if image.shape[2] == 4:  # BGRA
+        rotated = cv2.warpAffine(image, rotation_matrix, (new_w, new_h), 
+                                  borderMode=cv2.BORDER_CONSTANT,
+                                  borderValue=(255, 255, 255, 0))
+    else:  # BGR
+        rotated = cv2.warpAffine(image, rotation_matrix, (new_w, new_h),
+                                  borderMode=cv2.BORDER_CONSTANT,
+                                  borderValue=(255, 255, 255))
+    
+    return rotated
+
+
 def draw_svg_path_handwriting(
     variables, skip_rate=5, mode='draw',
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0,
@@ -1830,7 +2087,7 @@ def draw_svg_path_handwriting(
     # This preserves previously drawn layers
     if mode != 'eraser':
         # Create a mask for pixels that belong to the current layer (non-white pixels)
-        content_mask = np.any(variables.img < 250, axis=2)
+        content_mask = get_content_mask(variables.img, 250)  # CACHING: Use cached mask computation
         # Apply the colored image only where there is content
         variables.drawn_frame[content_mask] = variables.img[content_mask]
 
@@ -1934,6 +2191,60 @@ def load_hand_from_paths(hand_path, hand_mask_path):
 
     hand_ht, hand_wd = hand.shape[0], hand.shape[1]
     return (hand, hand_mask, hand_mask_inv, hand_ht, hand_wd)
+
+
+def load_gesture_hand(gesture_type, images_path='data/images'):
+    """Load gesture-specific hand image if available, otherwise return None.
+    
+    Args:
+        gesture_type: Type of gesture (e.g., 'click', 'pinch', 'grasp')
+        images_path: Base path to images directory
+        
+    Returns:
+        tuple: (hand, hand_mask, hand_mask_inv, hand_ht, hand_wd) or (None, None, None, 0, 0)
+    """
+    gestures_dir = os.path.join(images_path, 'gestures')
+    
+    # Mapping of gesture types to hand file prefixes
+    gesture_map = {
+        'click': 'hand_click',
+        'pinch': 'hand_pinch',
+        'grasp': 'hand_grasp',
+        'pull_down': 'hand_pull',
+        'hand_from_bottom': 'hand_open',
+        'push_diagonal': 'hand_open',
+        'push_horizontally': 'hand_open',
+        'shaking_finger': 'hand_open',
+        'hook': 'hand_open',
+        'hand_gun': 'hand_gun',
+        'hand_heart': 'hand_heart',
+        'open_hand': 'hand_open',
+        'extend': 'hand_grasp'
+    }
+    
+    prefix = gesture_map.get(gesture_type)
+    if not prefix:
+        return (None, None, None, 0, 0)
+    
+    # Find the hand file with this prefix
+    if not os.path.exists(gestures_dir):
+        return (None, None, None, 0, 0)
+    
+    files = os.listdir(gestures_dir)
+    hand_file = None
+    mask_file = None
+    
+    for f in files:
+        if f.startswith(prefix) and f.endswith('.png') and '_mask' not in f:
+            hand_file = os.path.join(gestures_dir, f)
+        elif f.startswith(prefix) and f.endswith('_mask.png'):
+            mask_file = os.path.join(gestures_dir, f)
+    
+    if not hand_file or not mask_file:
+        return (None, None, None, 0, 0)
+    
+    # Use the existing load_hand_from_paths function
+    return load_hand_from_paths(hand_file, mask_file)
 
 
 def get_extreme_coordinates(mask):
@@ -2101,7 +2412,44 @@ def easing_function(progress, easing_type='linear'):
         return progress
 
 
-def apply_camera_transform(frame, camera_config, frame_width, frame_height, camera_size=None):
+def calculate_parallax_offset(camera_position, parallax_depth, canvas_width, canvas_height):
+    """
+    Calculate position offset based on parallax depth.
+    
+    Args:
+        camera_position: Dict with 'x' and 'y' (0.0-1.0)
+        parallax_depth: Depth value (0.0 = background, 1.0 = foreground)
+        canvas_width: Width of the canvas
+        canvas_height: Height of the canvas
+    
+    Returns:
+        Tuple of (offset_x, offset_y) in pixels
+    """
+    # Default camera position is center (0.5, 0.5)
+    # When camera moves, layers at different depths move differently
+    
+    # Calculate camera deviation from center
+    cam_x = camera_position.get('x', 0.5)
+    cam_y = camera_position.get('y', 0.5)
+    
+    # Deviation from center (0 at center, -0.5 to +0.5)
+    deviation_x = cam_x - 0.5
+    deviation_y = cam_y - 0.5
+    
+    # Parallax multiplier: lower depth = less movement
+    # depth 1.0 = no parallax offset (moves with camera)
+    # depth 0.0 = maximum parallax offset (doesn't move with camera)
+    parallax_factor = 1.0 - parallax_depth
+    
+    # Calculate offset in pixels
+    # Negative because we want background to move opposite to camera
+    offset_x = -deviation_x * canvas_width * parallax_factor
+    offset_y = -deviation_y * canvas_height * parallax_factor
+    
+    return int(offset_x), int(offset_y)
+
+
+def apply_camera_transform(frame, camera_config, frame_width, frame_height, camera_size=None, parallax_depth=1.0):
     """Apply camera zoom and position transformations to a frame.
     
     Args:
@@ -2110,6 +2458,7 @@ def apply_camera_transform(frame, camera_config, frame_width, frame_height, came
         frame_width: Target frame width
         frame_height: Target frame height
         camera_size: Optional dict with 'width' and 'height' for camera viewport size
+        parallax_depth: Depth value for parallax effect (0.0-1.0, default 1.0)
     
     Returns:
         Transformed frame
@@ -2119,6 +2468,9 @@ def apply_camera_transform(frame, camera_config, frame_width, frame_height, came
     
     zoom = camera_config.get('zoom', 1.0)
     position = camera_config.get('position', {'x': 0.5, 'y': 0.5})
+    
+    # Apply parallax depth to zoom (closer layers zoom more)
+    effective_zoom = 1.0 + (zoom - 1.0) * parallax_depth
     
     # Get camera size if specified (for advanced camera system)
     if camera_size is None:
@@ -2132,13 +2484,17 @@ def apply_camera_transform(frame, camera_config, frame_width, frame_height, came
         viewport_w = int(camera_size.get('width', w))
         viewport_h = int(camera_size.get('height', h))
     else:
-        # Calculate based on zoom
-        viewport_w = int(w / zoom)
-        viewport_h = int(h / zoom)
+        # Calculate based on effective zoom (with parallax)
+        viewport_w = int(w / effective_zoom)
+        viewport_h = int(h / effective_zoom)
     
-    # Calculate center position (0.5, 0.5 is center, 0.0, 0.0 is top-left)
-    center_x = int(w * position['x'])
-    center_y = int(h * position['y'])
+    # Calculate center position with parallax adjustment
+    # Lower depth layers move less with camera position changes
+    parallax_pos_x = 0.5 + (position['x'] - 0.5) * parallax_depth
+    parallax_pos_y = 0.5 + (position['y'] - 0.5) * parallax_depth
+    
+    center_x = int(w * parallax_pos_x)
+    center_y = int(h * parallax_pos_y)
     
     # Calculate crop region
     x1 = max(0, center_x - viewport_w // 2)
@@ -2631,6 +2987,369 @@ def apply_push_animation_with_hand(frame, animation_config, frame_index, total_f
     
     # Return both the animated frame and the final hand position
     return result, (hand_x, hand_y)
+
+
+def apply_gesture_entrance_animation(frame, animation_config, frame_index, total_frames, frame_rate,
+                                     hand, hand_mask_inv, hand_ht, hand_wd, canvas_w, canvas_h):
+    """Apply gesture-based entrance animations (click, pinch, pull_down, etc.) with hand overlay.
+    
+    Args:
+        frame: The frame to animate (numpy array)
+        animation_config: Dict with animation parameters (type, duration, etc.)
+        frame_index: Current frame index in the animation
+        total_frames: Total number of frames in the animation
+        frame_rate: Frame rate of the video
+        hand: Hand image (numpy array) - fallback if gesture hand not found
+        hand_mask_inv: Inverted hand mask (numpy array) - fallback
+        hand_ht: Hand height - fallback
+        hand_wd: Hand width - fallback
+        canvas_w: Canvas width
+        canvas_h: Canvas height
+        
+    Returns:
+        tuple: (Animated frame with hand overlay, (hand_x, hand_y))
+    """
+    anim_type = animation_config.get('type', 'none')
+    
+    if frame_index >= total_frames:
+        return frame, (-1, -1)
+    
+    # Try to load gesture-specific hand
+    gesture_hand, gesture_mask, gesture_mask_inv, gesture_ht, gesture_wd = load_gesture_hand(anim_type)
+    
+    # Use gesture-specific hand if available, otherwise fall back to default
+    if gesture_hand is not None:
+        hand = gesture_hand
+        hand_mask_inv = gesture_mask_inv
+        hand_ht = gesture_ht
+        hand_wd = gesture_wd
+        
+        # Scale down gesture hands (they are too large)
+        # Use a smaller scale for gesture hands compared to default hand
+        scale_factor = animation_config.get('hand_scale', 0.4)  # Default 40% of original size
+        new_wd = int(hand_wd * scale_factor)
+        new_ht = int(hand_ht * scale_factor)
+        
+        if new_wd > 0 and new_ht > 0:
+            hand = cv2.resize(hand, (new_wd, new_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_mask_inv = cv2.resize(hand_mask_inv, (new_wd, new_ht), interpolation=cv2.INTER_LANCZOS4)
+            hand_wd = new_wd
+            hand_ht = new_ht
+    
+    # Calculate progress with easing
+    raw_progress = frame_index / total_frames
+    easing_type = animation_config.get('easing', 'ease_in_out')
+    progress = easing_function(raw_progress, easing_type)
+    
+    h, w = frame.shape[:2]
+    result = np.ones_like(frame) * 255
+    
+    # Detect content bounding box
+    gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    content_mask = gray < 250
+    
+    if np.any(content_mask):
+        ys, xs = np.where(content_mask)
+        content_y1, content_y2 = ys.min(), ys.max()
+        content_x1, content_x2 = xs.min(), xs.max()
+        content_h = content_y2 - content_y1
+        content_w = content_x2 - content_x1
+        content_center_y = (content_y1 + content_y2) // 2
+        content_center_x = (content_x1 + content_x2) // 2
+    else:
+        content_y1, content_y2 = 0, h
+        content_x1, content_x2 = 0, w
+        content_h, content_w = h, w
+        content_center_y, content_center_x = h // 2, w // 2
+    
+    hand_x, hand_y = -1, -1
+    
+    # --- CLICK ---
+    if anim_type == 'click':
+        # Phase 1 (0-0.3): Hand moves in from bottom
+        # Phase 2 (0.3-0.7): Hand clicks and layer appears
+        # Phase 3 (0.7-1.0): Hand moves out
+        
+        if progress < 0.3:
+            # Move hand in from bottom
+            p = progress / 0.3
+            start_y = h + hand_ht
+            # Position hand to point at top-left corner of content
+            target_y = content_y1 - hand_ht
+            hand_x = content_x1 - hand_wd // 4  # Slightly to the left of corner
+            hand_y = int(start_y + (target_y - start_y) * p)
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+        elif progress < 0.7:
+            # Click and show layer - hand positioned at top-left corner
+            p = (progress - 0.3) / 0.4
+            hand_x = content_x1 - hand_wd // 4
+            hand_y = content_y1 - hand_ht
+            # Fade in the layer
+            alpha = p
+            result = cv2.addWeighted(result, 1 - alpha, frame, alpha, 0).astype(np.uint8)
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+        else:
+            # Hand moves out, layer fully visible
+            p = (progress - 0.7) / 0.3
+            start_y = content_y1 - hand_ht
+            target_y = h + hand_ht
+            hand_x = content_x1 - hand_wd // 4
+            hand_y = int(start_y + (target_y - start_y) * p)
+            result = frame.copy()
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- PINCH / GRASP ---
+    elif anim_type in ['pinch', 'grasp']:
+        # Hand moves in from bottom for pinch (pinching from below), top for grasp
+        if anim_type == 'pinch':
+            # Pinch: hand comes from bottom
+            if progress < 0.4:
+                # Move in from bottom
+                p = progress / 0.4
+                start_y = h + hand_ht
+                # Position hand below content
+                target_y = content_center_y + content_h // 2 + hand_ht // 2
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = int(start_y + (target_y - start_y) * p)
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+            elif progress < 0.7:
+                # Release/place with scale
+                p = (progress - 0.4) / 0.3
+                scale = 0.5 + 0.5 * p
+                layer_scaled_w = int(content_w * scale)
+                layer_scaled_h = int(content_h * scale)
+                if layer_scaled_w > 0 and layer_scaled_h > 0:
+                    content_region = frame[content_y1:content_y2, content_x1:content_x2]
+                    scaled = cv2.resize(content_region, (layer_scaled_w, layer_scaled_h), interpolation=cv2.INTER_LANCZOS4)
+                    
+                    # Center the scaled content
+                    offset_x = content_center_x - layer_scaled_w // 2
+                    offset_y = content_center_y - layer_scaled_h // 2
+                    
+                    if offset_y >= 0 and offset_x >= 0 and offset_y + layer_scaled_h <= h and offset_x + layer_scaled_w <= w:
+                        result[offset_y:offset_y+layer_scaled_h, offset_x:offset_x+layer_scaled_w] = scaled
+                
+                # Hand stays below content during placement
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = content_center_y + content_h // 2 + hand_ht // 2
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+            else:
+                # Hand moves out downwards
+                p = (progress - 0.7) / 0.3
+                start_y = content_center_y + content_h // 2 + hand_ht // 2
+                target_y = h + hand_ht
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = int(start_y + (target_y - start_y) * p)
+                result = frame.copy()
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+        else:
+            # Grasp: hand comes from top (original behavior)
+            if progress < 0.4:
+                # Move in from top
+                p = progress / 0.4
+                start_y = -hand_ht
+                # Position hand above content
+                target_y = content_center_y - content_h // 2 - hand_ht // 2
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = int(start_y + (target_y - start_y) * p)
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+            elif progress < 0.7:
+                # Release/place with scale
+                p = (progress - 0.4) / 0.3
+                scale = 0.5 + 0.5 * p
+                layer_scaled_w = int(content_w * scale)
+                layer_scaled_h = int(content_h * scale)
+                if layer_scaled_w > 0 and layer_scaled_h > 0:
+                    content_region = frame[content_y1:content_y2, content_x1:content_x2]
+                    scaled = cv2.resize(content_region, (layer_scaled_w, layer_scaled_h), interpolation=cv2.INTER_LANCZOS4)
+                    
+                    # Center the scaled content
+                    offset_x = content_center_x - layer_scaled_w // 2
+                    offset_y = content_center_y - layer_scaled_h // 2
+                    
+                    if offset_y >= 0 and offset_x >= 0 and offset_y + layer_scaled_h <= h and offset_x + layer_scaled_w <= w:
+                        result[offset_y:offset_y+layer_scaled_h, offset_x:offset_x+layer_scaled_w] = scaled
+                
+                # Hand stays above content during placement
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = content_center_y - content_h // 2 - hand_ht // 2
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+            else:
+                # Hand moves out upwards
+                p = (progress - 0.7) / 0.3
+                start_y = content_center_y - content_h // 2 - hand_ht // 2
+                target_y = -hand_ht
+                hand_x = content_center_x - hand_wd // 2
+                hand_y = int(start_y + (target_y - start_y) * p)
+                result = frame.copy()
+                result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- PULL DOWN ---
+    elif anim_type == 'pull_down':
+        # Hand pulls layer down from top
+        start_y = -content_h
+        curr_y = int(start_y + (content_y1 - start_y) * progress)
+        
+        # Copy layer at current position
+        if curr_y + content_h > 0 and curr_y < h:
+            src_y1 = max(0, -curr_y)
+            src_y2 = min(content_h, h - curr_y)
+            dst_y1 = max(0, curr_y)
+            dst_y2 = min(h, curr_y + content_h)
+            
+            if dst_y2 > dst_y1 and src_y2 > src_y1:
+                result[dst_y1:dst_y2, content_x1:content_x2] = frame[content_y1+src_y1:content_y1+src_y2, content_x1:content_x2]
+        
+        # Hand at bottom of layer
+        hand_x = content_center_x - hand_wd // 2
+        hand_y = curr_y + content_h - hand_ht // 4
+        result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- HAND FROM BOTTOM ---
+    elif anim_type == 'hand_from_bottom':
+        # Hand pushes up from bottom
+        start_y = h
+        curr_y = int(start_y + (content_y1 - start_y) * progress)
+        
+        # Gradually reveal layer from bottom
+        if curr_y < h:
+            visible_height = min(content_h, h - curr_y)
+            if visible_height > 0:
+                result[curr_y:curr_y+visible_height, content_x1:content_x2] = frame[content_y1:content_y1+visible_height, content_x1:content_x2]
+        
+        hand_x = content_center_x - hand_wd // 2
+        hand_y = curr_y + content_h
+        result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- PUSH DIAGONAL ---
+    elif anim_type == 'push_diagonal':
+        # Push diagonally from top-left
+        offset = int(min(w, h) * progress)
+        
+        # Shift content diagonally
+        for y in range(h):
+            for x in range(w):
+                src_x = x + (w - offset)
+                src_y = y + (h - offset)
+                if 0 <= src_x < w and 0 <= src_y < h:
+                    result[y, x] = frame[src_y, src_x]
+        
+        hand_x = content_center_x - hand_wd // 2 + (w - offset)
+        hand_y = content_center_y - hand_ht // 2 + (h - offset)
+        result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- PUSH HORIZONTALLY ---
+    elif anim_type == 'push_horizontally':
+        # Similar to push_from_left but centered
+        offset = int(w * progress)
+        if offset > 0:
+            result[:, :offset] = frame[:, w-offset:]
+        
+        hand_x = content_center_x - hand_wd // 2 - (w - offset)
+        hand_y = content_center_y - hand_ht // 2
+        result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- SHAKING FINGER / HOOK / HAND GUN / HAND HEART / OPEN HAND ---
+    # For gesture-specific animations, use similar pattern with unique motions
+    elif anim_type in ['shaking_finger', 'hook', 'hand_gun', 'hand_heart', 'open_hand']:
+        # Simple reveal with hand gesture
+        # Phase 1: Gesture moves in
+        # Phase 2: Layer fades in
+        # Phase 3: Gesture moves out
+        
+        if progress < 0.3:
+            p = progress / 0.3
+            start_x = -hand_wd
+            hand_x = int(start_x + (content_center_x - start_x) * p)
+            hand_y = content_center_y - hand_ht // 2
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+        elif progress < 0.7:
+            p = (progress - 0.3) / 0.4
+            alpha = p
+            result = cv2.addWeighted(result, 1 - alpha, frame, alpha, 0).astype(np.uint8)
+            hand_x = content_center_x - hand_wd // 2
+            hand_y = content_center_y - hand_ht // 2
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+        else:
+            p = (progress - 0.7) / 0.3
+            target_x = w + hand_wd
+            start_x = content_center_x
+            hand_x = int(start_x + (target_x - start_x) * p)
+            hand_y = content_center_y - hand_ht // 2
+            result = frame.copy()
+            result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    # --- EXTEND ---
+    elif anim_type == 'extend':
+        # Layer extends/stretches into place
+        scale = progress
+        if scale > 0:
+            layer_scaled_w = int(content_w * scale)
+            layer_scaled_h = int(content_h * scale)
+            if layer_scaled_w > 0 and layer_scaled_h > 0:
+                content_region = frame[content_y1:content_y2, content_x1:content_x2]
+                scaled = cv2.resize(content_region, (layer_scaled_w, layer_scaled_h), interpolation=cv2.INTER_LANCZOS4)
+                
+                offset_x = content_center_x - layer_scaled_w // 2
+                offset_y = content_center_y - layer_scaled_h // 2
+                
+                if offset_y >= 0 and offset_x >= 0 and offset_y + layer_scaled_h <= h and offset_x + layer_scaled_w <= w:
+                    result[offset_y:offset_y+layer_scaled_h, offset_x:offset_x+layer_scaled_w] = scaled
+        
+        hand_x = content_center_x + int(content_w * scale / 2)
+        hand_y = content_center_y
+        result = draw_hand_on_img(result, hand, hand_x, hand_y, hand_mask_inv, hand_ht, hand_wd, h, w)
+    
+    else:
+        # Fallback: simple fade
+        result = cv2.addWeighted(result, 1 - progress, frame, progress, 0).astype(np.uint8)
+        hand_x, hand_y = -1, -1
+    
+    return result, (hand_x, hand_y)
+
+
+def apply_crossfade(current_frame, previous_frame, progress, easing='linear'):
+    """
+    Apply crossfade blending between two frames.
+    
+    Args:
+        current_frame: The frame being faded in (numpy array)
+        previous_frame: The frame being faded out (numpy array)
+        progress: Blend progress from 0.0 (all previous) to 1.0 (all current)
+        easing: Easing function name for the blend
+    
+    Returns:
+        Blended frame (numpy array)
+    """
+    if current_frame is None or previous_frame is None:
+        return current_frame if current_frame is not None else previous_frame
+    
+    # Ensure both frames have same dimensions
+    h1, w1 = current_frame.shape[:2]
+    h2, w2 = previous_frame.shape[:2]
+    
+    if (h1, w1) != (h2, w2):
+        # Resize previous frame to match current
+        previous_frame = cv2.resize(previous_frame, (w1, h1), interpolation=cv2.INTER_LANCZOS4)
+    
+    # Apply easing to progress
+    eased_progress = easing_function(progress, easing)
+    
+    # Clamp progress
+    alpha = max(0.0, min(1.0, eased_progress))
+    
+    # Blend frames using weighted addition
+    # current_frame gets alpha weight, previous_frame gets (1-alpha) weight
+    blended = cv2.addWeighted(
+        current_frame, alpha,
+        previous_frame, 1.0 - alpha,
+        0
+    ).astype(np.uint8)
+    
+    return blended
+
+
+
 
 
 def apply_entrance_animation(frame, animation_config, frame_index, total_frames, frame_rate):
@@ -3715,6 +4434,171 @@ def apply_entrance_animation(frame, animation_config, frame_index, total_frames,
         return result
     
     return frame
+
+
+def apply_follow_svg_path_animation(frame, object_img, animation_config, frame_index, total_frames, frame_rate, width, height):
+    """
+    Apply a two-phase SVG animation:
+    1. Progressive contour drawing (stroke only).
+    2. Animated fill (reveal full color) with a pattern (diagonal, horizontal, vertical).
+    """
+    # 1. Configuration & Setup
+    svg_path = animation_config.get('svg_path')
+    if not svg_path:
+        return frame
+
+    # Resolve absolute path
+    full_svg_path = svg_path
+    if not os.path.isabs(svg_path) and 'base_path' in globals():
+        full_svg_path = os.path.join(base_path, svg_path)
+    elif not os.path.exists(svg_path):
+        full_svg_path = os.path.abspath(svg_path)
+
+    if not os.path.exists(full_svg_path):
+        return frame 
+
+    # 2. Rasterization (Cached)
+    if '_full_svg_rgba' not in animation_config:
+        try:
+            animation_config['_full_svg_rgba'] = _rasterize_svg(full_svg_path, width, height)
+        except Exception as e:
+            print(f"❌ Error rasterizing SVG: {e}")
+            return frame
+
+    full_rgba = animation_config['_full_svg_rgba']
+    
+    # 3. Path Points (Use preextracted if available, otherwise extract and cache)
+    if '_svg_points' not in animation_config:
+        # Check if we have preextracted points from layer's path_config
+        if '_preextracted_points' in animation_config:
+            raw_points = animation_config['_preextracted_points']
+            
+            points = []
+            if raw_points:
+                # Convert to simple (x, y) tuples for the animation
+                for p in raw_points:
+                    if isinstance(p, dict):
+                        points.append((int(p['x']), int(p['y'])))
+                    elif isinstance(p, (list, tuple)) and len(p) >= 2:
+                        points.append((int(p[0]), int(p[1])))
+            
+            # Points are already pre-processed, use them directly
+            animation_config['_svg_points'] = points
+        else:
+            # Extract from SVG file
+            try:
+                # Import locally to avoid issues
+                try:
+                    from path_extractor import extract_path_points
+                    raw_points, _ = extract_path_points(full_svg_path)
+                except ImportError:
+                    print("⚠️ path_extractor module not found")
+                    raw_points = []
+                
+                points = []
+                if raw_points:
+                    # Normalize and scale
+                    if raw_points and isinstance(raw_points[0], dict):
+                        xs = [p['x'] for p in raw_points]
+                        ys = [p['y'] for p in raw_points]
+                    else:
+                        xs = [p[0] for p in raw_points]
+                        ys = [p[1] for p in raw_points]
+                    if xs and ys:
+                        min_x, max_x = min(xs), max(xs)
+                        min_y, max_y = min(ys), max(ys)
+                        orig_w = max_x - min_x
+                        orig_h = max_y - min_y
+                        
+                        if orig_w > 0 and orig_h > 0:
+                            scale_x = width / orig_w
+                            scale_y = height / orig_h
+                            
+                            for p in raw_points:
+                                if isinstance(p, dict):
+                                    px = (p['x'] - min_x) * scale_x
+                                    py = (p['y'] - min_y) * scale_y
+                                else:
+                                    px = (p[0] - min_x) * scale_x
+                                    py = (p[1] - min_y) * scale_y
+                                points.append((int(px), int(py)))
+                
+                # Use extracted points directly
+                animation_config['_svg_points'] = points
+            except Exception as e:
+                print(f"❌ Error extracting SVG points: {e}")
+                animation_config['_svg_points'] = []
+
+    points = animation_config['_svg_points']
+
+    # 4. Animation Timing
+    contour_duration = animation_config.get('contour_duration_sec', 2.0)
+    fill_duration = animation_config.get('fill_duration_sec', 1.0)
+    
+    # Convert to frames
+    contour_frames = int(contour_duration * frame_rate)
+    fill_frames = int(fill_duration * frame_rate)
+    
+    if contour_frames < 1: contour_frames = 1
+    if fill_frames < 1: fill_frames = 1
+    
+    # 5. Render
+    if frame_index < contour_frames:
+        # Phase 1: Contour
+        progress = frame_index / contour_frames
+        stroke_color_raw = animation_config.get('stroke_color', (0, 0, 0))
+        # Handle list/tuple wrapped in list (e.g. ["#222222"] or [[0,0,0]])
+        if isinstance(stroke_color_raw, list) and len(stroke_color_raw) == 1:
+            stroke_color_raw = stroke_color_raw[0]
+        stroke_color = parse_color(stroke_color_raw)
+        
+        stroke_thickness = animation_config.get('stroke_thickness', 2)
+        
+        return _draw_progressive_stroke(frame, points, progress, stroke_color, stroke_thickness)
+    else:
+        # Phase 2: Fill
+        # Draw full contour first
+        stroke_color_raw = animation_config.get('stroke_color', (0, 0, 0))
+        if isinstance(stroke_color_raw, list) and len(stroke_color_raw) == 1:
+            stroke_color_raw = stroke_color_raw[0]
+        stroke_color = parse_color(stroke_color_raw)
+        
+        stroke_thickness = animation_config.get('stroke_thickness', 2)
+        frame_with_contour = _draw_progressive_stroke(frame, points, 1.0, stroke_color, stroke_thickness)
+        
+        # Fill progress
+        fill_idx = frame_index - contour_frames
+        fill_progress = fill_idx / fill_frames
+        if fill_progress > 1.0: fill_progress = 1.0
+        
+        # Easing
+        fill_progress = easing_function(fill_progress, animation_config.get('easing', 'ease_in_out'))
+        
+        # Create mask
+        fill_pattern = animation_config.get('fill_pattern', 'diagonal')
+        h, w = height, width
+        
+        mask = np.zeros((h, w), dtype=np.float32)
+        
+        if fill_pattern == 'horizontal':
+            limit = int(w * fill_progress)
+            if limit > 0:
+                mask[:, :limit] = 1.0
+        elif fill_pattern == 'vertical':
+            limit = int(h * fill_progress)
+            if limit > 0:
+                mask[:limit, :] = 1.0
+        elif fill_pattern == 'diagonal':
+            limit = int((w + h) * fill_progress)
+            # Vectorized grid creation
+            y, x = np.indices((h, w))
+            mask = ((x + y) < limit).astype(np.float32)
+            
+        # Composite
+        current_rgba = full_rgba.copy()
+        current_rgba[:, :, 3] = current_rgba[:, :, 3] * mask
+        
+        return _composite_rgba(frame_with_contour, current_rgba, width // 2, height // 2)
 
 
 def apply_transform_animation(frame, layer_img, animation_config, frame_index, 
@@ -5716,6 +6600,47 @@ def draw_flood_fill(
     print(f"  ✅ Flood fill terminé: {len(regions)} régions remplies, {NUM_FINAL_FRAMES} final frames written")
 
 
+def _process_coloriage_segment_batch(segment_batch, img, is_eraser, background_color):
+    """
+    Process a batch of coloriage segments in parallel.
+    Returns list of segment result dictionaries.
+    
+    This function is designed to be called by worker threads.
+    """
+    results = []
+    for segment in segment_batch:
+        if not segment:
+            continue
+            
+        # Convert segment to numpy arrays for vectorized operations
+        segment_array = np.array(segment)
+        y_coords = segment_array[:, 0]
+        x_coords = segment_array[:, 1]
+        
+        # Prepare color data
+        if is_eraser:
+            # Erase: use background color
+            colors = np.array([background_color] * len(segment), dtype=np.uint8)
+        else:
+            # Color: copy from source image
+            colors = img[y_coords, x_coords]
+        
+        # Calculate mid-point for hand position
+        mid_idx = len(segment) // 2
+        hand_y, hand_x = segment[mid_idx]
+        
+        results.append({
+            'y_coords': y_coords,
+            'x_coords': x_coords,
+            'colors': colors,
+            'pixel_count': len(segment),
+            'hand_pos': (hand_x, hand_y)
+        })
+    
+    return results
+
+
+
 def draw_coloriage(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, coloriage_pattern='diagonal',
     is_eraser=False, eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0
@@ -5843,54 +6768,67 @@ def draw_coloriage(
     total_pixels_colored = 0
     
     # IMPROVED: Balance between performance and visual quality
-    # For eraser mode, use very large segments for ultra-fast animation (~1 second)
-    # For coloring mode, use smaller segments for smoother animation
+    # Significantly increased segment sizes for much faster rendering
+    # while maintaining smooth, realistic animation
     if is_eraser:
-        COLORIAGE_MIN_SEGMENT_SIZE = 20   # Very small for ultra-smooth, natural motion
-        COLORIAGE_SEGMENTS_PER_BAND = 40  # Many segments for very fluid movement
+        COLORIAGE_MIN_SEGMENT_SIZE = 30   # Larger segments for faster erasing
+        COLORIAGE_SEGMENTS_PER_BAND = 25  # Fewer segments = faster rendering
     else:
-        COLORIAGE_MIN_SEGMENT_SIZE = 10  # Smaller for smoother animation
-        COLORIAGE_SEGMENTS_PER_BAND = 15  # More segments for better visual flow
+        COLORIAGE_MIN_SEGMENT_SIZE = 25  # Increased for faster coloring
+        COLORIAGE_SEGMENTS_PER_BAND = 10  # Significantly reduced for speed
     
-    for band_idx, band in enumerate(bands):
-        # Calculate how many segments to break this band into (for animation smoothness)
-        band_size = len(band)
-        segment_size = max(COLORIAGE_MIN_SEGMENT_SIZE, band_size // COLORIAGE_SEGMENTS_PER_BAND)
-        
-        for segment_start in range(0, band_size, segment_size):
-            segment_end = min(segment_start + segment_size, band_size)
-            segment = band[segment_start:segment_end]
+    # MULTI-THREADING: Determine optimal number of workers for coloriage
+    num_workers = min(4, multiprocessing.cpu_count())
+    print(f"  🚀 Multi-threading enabled: {num_workers} workers for coloriage")
+    
+    # Get background color for eraser mode
+    bg_color = getattr(variables, 'background_color', None)
+    if bg_color is None:
+        bg_color = [255, 255, 255]  # Default to white
+    
+    with ThreadPoolExecutor(max_workers=num_workers) as executor:
+        for band_idx, band in enumerate(bands):
+            # Calculate how many segments to break this band into
+            band_size = len(band)
+            segment_size = max(COLORIAGE_MIN_SEGMENT_SIZE, band_size // COLORIAGE_SEGMENTS_PER_BAND)
             
-            # OPTIMIZATION: Vectorized pixel coloring (much faster than loop)
-            if segment:
-                # Convert segment to numpy arrays for vectorized operations
-                segment_array = np.array(segment)
-                y_coords = segment_array[:, 0]
-                x_coords = segment_array[:, 1]
+            # Create all segments for this band
+            segments = []
+            for segment_start in range(0, band_size, segment_size):
+                segment_end = min(segment_start + segment_size, band_size)
+                segments.append(band[segment_start:segment_end])
+            
+            # Skip empty segments
+            segments = [s for s in segments if s]
+            
+            if not segments:
+                continue
+            
+            # Process segments in parallel
+            future = executor.submit(
+                _process_coloriage_segment_batch,
+                segments,
+                variables.img,
+                is_eraser,
+                bg_color
+            )
+            
+            # Get results (blocks until batch is complete)
+            batch_results = future.result()
+            
+            # Apply results to drawn_frame sequentially (thread-safe)
+            for result in batch_results:
+                # Apply colors
+                variables.drawn_frame[result['y_coords'], result['x_coords']] = result['colors']
+                total_pixels_colored += result['pixel_count']
                 
-                # Vectorized copy (single operation instead of loop)
-                if is_eraser:
-                    # Erase: set pixels to background color
-                    bg_color = getattr(variables, 'background_color', None)
-                    if bg_color is None:
-                        bg_color = [255, 255, 255]  # Default to white if not set
-                    variables.drawn_frame[y_coords, x_coords] = bg_color
-                else:
-                    # Color: copy from source image
-                    variables.drawn_frame[y_coords, x_coords] = variables.img[y_coords, x_coords]
-                
-                total_pixels_colored += len(segment)
-                
-                # Place hand at the middle of the segment
-                mid_idx = len(segment) // 2
-                hand_coord_y, hand_coord_x = segment[mid_idx]
+                # Get hand position
+                hand_coord_x, hand_coord_y = result['hand_pos']
                 
                 # Draw the hand (or eraser) at this position
                 if is_eraser and eraser is not None:
-                    # Position eraser so the tip (bottom center) is at the erase point
-                    # This mimics a real eraser where the tip does the erasing
                     eraser_draw_x = hand_coord_x - (eraser_wd // 2)
-                    eraser_draw_y = hand_coord_y - eraser_ht  # Tip at the bottom
+                    eraser_draw_y = hand_coord_y - eraser_ht
                     
                     drawn_frame_with_hand = draw_eraser_on_img(
                         variables.drawn_frame.copy(),
@@ -5918,14 +6856,14 @@ def draw_coloriage(
                 
                 counter += 1
                 # OPTIMIZATION: Write frames based on mode
-                # For eraser mode, write a frame every ~160 segments to limit to ~20 frames (~1 second)
-                # For coloring mode, keep standard frame rate
+                # Significantly reduced frame writes for faster rendering while maintaining realistic appearance
                 if is_eraser:
                     adjusted_skip_rate = 30  # Balance ultra-smooth motion with speed
                 else:
-                    adjusted_skip_rate = max(1, skip_rate // 2)  # Standard frame rate
+                    # Doubled skip rate for faster coloring (fewer frames = faster render)
+                    adjusted_skip_rate = max(2, skip_rate)  # Reduced frame frequency
                 # Write frame if skip_rate condition is met OR if this is the last band's last segment
-                is_last_segment = (band_idx == len(bands) - 1) and (segment_end >= band_size)
+                is_last_segment = (band_idx == len(bands) -1) and (result == batch_results[-1])
                 if counter % adjusted_skip_rate == 0 or is_last_segment:
                     # Apply watermark if specified
                     if variables.watermark_path:
@@ -5937,8 +6875,8 @@ def draw_coloriage(
                             variables.watermark_scale
                         )
                     
-                    variables.video_object.write(drawn_frame_with_hand)
-                    variables.frames_written += 1
+                    # CACHING: Use smart write to skip duplicate frames
+                    write_frame_smart(variables, drawn_frame_with_hand)
                     
                     # Update last hand position for exit animations
                     variables.last_hand_x = hand_coord_x
@@ -6237,7 +7175,8 @@ def draw_path_follow(
     reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
     final_fill_color=None,
     apply_final_fill=True,
-    stroke_color=(0, 0, 0)):
+    stroke_color=(0, 0, 0),
+    svg_path=None):
     """
     Anime le dessin en suivant les points du tracé séquentiellement avec un mouvement naturel de la main.
 
@@ -6922,7 +7861,27 @@ def draw_path_follow(
         # Mode révélation : afficher l'image SVG originale complète SANS les traits noirs
         # Remplacer la frame complète par l'image originale colorée
         if apply_final_fill:
-            variables.drawn_frame[:, :, :] = variables.img
+            # Si c'est un SVG, rasteriser pour obtenir les vraies couleurs
+            if svg_path and svg_path.lower().endswith('.svg'):
+                print(f"  🎨 Rasterisation SVG pour colorisation finale...")
+                try:
+                    # Rasteriser le SVG aux dimensions correctes
+                    svg_rgba = _rasterize_svg(svg_path, variables.resize_wd, variables.resize_ht)
+                    # Convertir RGBA -> BGR pour compatibilité
+                    svg_bgr = _composite_rgba(
+                        variables.drawn_frame.copy(),
+                        svg_rgba,
+                        variables.resize_wd // 2,
+                        variables.resize_ht // 2
+                    )
+                    variables.drawn_frame[:, :, :] = svg_bgr
+                    print(f"  ✅ SVG rasterisé et couplé appliqué")
+                except Exception as e:
+                    print(f"  ⚠️ Erreur de rasterisation SVG: {e}, utilisation de l'image originale")
+                    variables.drawn_frame[:, :, :] = variables.img
+            else:
+                # Pour les images non-SVG, utiliser l'image originale
+                variables.drawn_frame[:, :, :] = variables.img
     else:
         # Mode classique : appliquer le remplissage final selon la configuration
         if apply_final_fill:
@@ -6956,7 +7915,7 @@ def draw_path_follow(
             else:
                 # Sinon, utiliser l'image originale (comportement par défaut)
                 # Créer un masque de contenu: pixels non-blancs dans l'image originale
-                content_mask = np.any(variables.img < 255, axis=2)
+                content_mask = get_content_mask(variables.img, 255)  # CACHING: Use cached mask computation
                 # Copier uniquement les pixels qui sont À LA FOIS dans la zone dessinée ET qui ont du contenu
                 final_mask = (final_drawn_mask > 0) & content_mask
                 variables.drawn_frame[final_mask] = variables.img[final_mask]
@@ -7099,6 +8058,52 @@ def draw_path_follow_then_color(
         print(f"  ℹ️  No colors detected, skipping coloring phase")
     
     print(f"  ✅ Autonomous path follow with auto-coloring complete")
+
+
+def _process_tile_batch(tile_indices, grid_of_cuts, img_gray_bgr, split_len, black_pixel_threshold, mode):
+    """
+    Process a batch of tiles in parallel.
+    Returns list of tile result dictionaries.
+    
+    This function is designed to be called by worker threads.
+    """
+    results = []
+    for tile_idx in tile_indices:
+        i, j = tile_idx
+        tile_to_draw = grid_of_cuts[i][j]
+        tile_ht, tile_wd = tile_to_draw.shape
+        
+        # Calculate tile coordinates
+        range_v_start = i * split_len
+        range_v_end = range_v_start + tile_ht
+        range_h_start = j * split_len
+        range_h_end = range_h_start + tile_wd
+        
+        # Get gray tile
+        gray_tile_bgr = img_gray_bgr[range_v_start:range_v_end, range_h_start:range_h_end]
+        
+        # Prepare tile data
+        if mode == 'eraser':
+            tile_data = np.full((tile_ht, tile_wd, 3), 255, dtype=np.uint8)
+        else:
+            content_mask = tile_to_draw < black_pixel_threshold
+            tile_data = gray_tile_bgr.copy()
+            tile_data[~content_mask] = 0  # Mark non-content as 0 for masking
+        
+        # Hand coordinates (center of tile)
+        hand_coord_x = range_h_start + int(tile_wd / 2)
+        hand_coord_y = range_v_start + int(tile_ht / 2)
+        
+        results.append({
+            'tile_idx': (i, j),
+            'tile_data': tile_data,
+            'coords': (range_v_start, range_v_end, range_h_start, range_h_end),
+            'hand_pos': (hand_coord_x, hand_coord_y),
+            'content_mask': content_mask if mode != 'eraser' else None
+        })
+    
+    return results
+
 
 
 def draw_masked_object(
@@ -7257,127 +8262,122 @@ def draw_masked_object(
     counter = 0
     
     # OPTIMIZATION: Process tiles in batches for better performance
-    TILES_PER_BATCH = 5  # Process multiple tiles before writing frame (increased for speed)
+    # Increased batch size significantly reduces frame count while maintaining realistic appearance
+    TILES_PER_BATCH = 10  # Process multiple tiles before writing frame (doubled for faster rendering)
     tiles_in_current_batch = 0
     
     # OPTIMIZATION: Pre-convert grayscale image to BGR once (avoid repeated conversion)
     img_gray_bgr = cv2.cvtColor(variables.img_gray, cv2.COLOR_GRAY2BGR)
     
+    # MULTI-THREADING: Determine optimal number of workers
+    # Use CPU count but cap at 4 to avoid overhead
+    num_workers = min(4, multiprocessing.cpu_count())
+    
+    print(f"  🚀 Multi-threading enabled: {num_workers} workers for tile processing")
+    
     # Continue tant qu'il y a des tuiles à dessiner
-    while len(cut_black_indices) > 0:
-        if selected_ind >= len(cut_black_indices):
-            selected_ind = 0 
+    with ThreadPoolExecutor(max_workers=num_workers) as executor:
+        while len(cut_black_indices) > 0:
+            # Determine batch size for parallel processing
+            batch_size = min(TILES_PER_BATCH, len(cut_black_indices))
             
-        selected_ind_val = cut_black_indices[selected_ind].copy()
-        
-        # Récupérer la tuile à dessiner (peut être de taille variable)
-        tile_to_draw = grid_of_cuts[selected_ind_val[0]][selected_ind_val[1]]
-        tile_ht, tile_wd = tile_to_draw.shape
-        
-        # Calculer les coordonnées de la tuile sélectionnée
-        range_v_start = selected_ind_val[0] * variables.split_len
-        range_v_end = range_v_start + tile_ht
-        range_h_start = selected_ind_val[1] * variables.split_len
-        range_h_end = range_h_start + tile_wd
-
-        # OPTIMIZATION: Use pre-converted grayscale BGR image
-        gray_tile_bgr = img_gray_bgr[range_v_start:range_v_end, range_h_start:range_h_end]
-        
-        # Appliquer la tuile au cadre de dessin
-        if mode == 'eraser':
-            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end] = 255
-        else:
-            # OPTIMIZATION: Direct vectorized copy with mask (no intermediate variables)
-            content_mask = tile_to_draw < black_pixel_threshold
-            variables.drawn_frame[range_v_start:range_v_end, range_h_start:range_h_end][content_mask] = gray_tile_bgr[content_mask]
-
-        # Coordonnées pour le centre de la main/eraser
-        hand_coord_x = range_h_start + int(tile_wd / 2)
-        hand_coord_y = range_v_start + int(tile_ht / 2)
-        
-        tiles_in_current_batch += 1
-        
-        # Supprimer l'index sélectionné
-        cut_black_indices = np.delete(cut_black_indices, selected_ind, axis=0)
-
-        # OPTIMIZATION: Simple sequential selection instead of expensive distance calculation
-        # Just take the next tile in order (much faster)
-        if len(cut_black_indices) > 0:
-            selected_ind = 0  # Always take first remaining tile (sequential order)
-        else:
-            selected_ind = -1
-
-        counter += 1
-        
-        # OPTIMIZATION: Write frames less frequently (batch multiple tiles)
-        should_write_frame = (tiles_in_current_batch >= TILES_PER_BATCH) or (len(cut_black_indices) == 0) or (counter % skip_rate == 0)
-        
-        if should_write_frame:
-            # Reset batch counter
-            tiles_in_current_batch = 0
+            # Get next batch of tile indices
+            batch_tile_indices = [tuple(idx) for idx in cut_black_indices[:batch_size]]
             
-            # OPTIMIZATION: Only draw hand when writing frame (not for every tile)
-            # OPTIMIZATION: No .copy() on hand/eraser/masks - they're never modified
-            if mode == 'static':
-                drawn_frame_with_hand = variables.drawn_frame.copy()
-            elif mode == 'eraser' and eraser is not None:
-                drawn_frame_with_hand = draw_eraser_on_img(
-                    variables.drawn_frame.copy(),
-                    eraser,  # No copy needed
-                    hand_coord_x,
-                    hand_coord_y,
-                    eraser_mask_inv,  # No copy needed
-                    eraser_ht,
-                    eraser_wd,
-                    variables.resize_ht,
-                    variables.resize_wd,
-                )
-            else:
-                drawn_frame_with_hand = draw_hand_on_img(
-                    variables.drawn_frame.copy(),
-                    variables.hand,  # No copy needed
-                    hand_coord_x,
-                    hand_coord_y,
-                    variables.hand_mask_inv,  # No copy needed
-                    variables.hand_ht,
-                    variables.hand_wd,
-                    variables.resize_ht,
-                    variables.resize_wd,
-                )
+            # Process batch in parallel
+            future = executor.submit(
+                _process_tile_batch,
+                batch_tile_indices,
+                grid_of_cuts,
+                img_gray_bgr,
+                variables.split_len,
+                black_pixel_threshold,
+                mode
+            )
             
-            # Apply watermark if specified
-            if variables.watermark_path:
-                drawn_frame_with_hand = apply_watermark(
-                    drawn_frame_with_hand,
-                    variables.watermark_path,
-                    variables.watermark_position,
-                    variables.watermark_opacity,
-                    variables.watermark_scale
-                )
+            # Get results (this blocks until batch is complete)
+            batch_results = future.result()
             
-            variables.video_object.write(drawn_frame_with_hand)
-            variables.frames_written += 1
+            # Apply results to drawn_frame sequentially (thread-safe)
+            for result in batch_results:
+                v_start, v_end, h_start, h_end = result['coords']
+                
+                if mode == 'eraser':
+                    variables.drawn_frame[v_start:v_end, h_start:h_end] = result['tile_data']
+                else:
+                    content_mask = result['content_mask']
+                    variables.drawn_frame[v_start:v_end, h_start:h_end][content_mask] = result['tile_data'][content_mask]
+                
+                # Track last hand position for this batch
+                hand_coord_x, hand_coord_y = result['hand_pos']
             
-            # Capture animation data if JSON export is enabled
-            if variables.export_json:
-                frame_data = {
-                    "frame_number": len(variables.animation_data["frames_written"]),
-                    "tile_drawn": {
-                        "grid_position": [int(selected_ind_val[0]), int(selected_ind_val[1])],
-                        "pixel_coords": {
-                            "x_start": int(range_h_start),
-                            "x_end": int(range_h_end),
-                            "y_start": int(range_v_start),
-                            "y_end": int(range_v_end)
-                        }
-                    },
-                    "hand_position": {
-                        "x": int(hand_coord_x),
-                        "y": int(hand_coord_y)
-                    },
-                    "tiles_remaining": int(len(cut_black_indices))
-                }
-                variables.animation_data["frames_written"].append(frame_data)
+            # Remove processed tiles from queue
+            cut_black_indices = cut_black_indices[batch_size:]
+            
+            counter += batch_size
+            tiles_in_current_batch += batch_size
+            
+            # OPTIMIZATION: Write frames less frequently (batch multiple tiles)
+            should_write_frame = (tiles_in_current_batch >= TILES_PER_BATCH) or (len(cut_black_indices) == 0) or (counter % skip_rate == 0)
+            
+            if should_write_frame:
+                # Reset batch counter
+                tiles_in_current_batch = 0
+                
+                # OPTIMIZATION: Only draw hand when writing frame (not for every tile)
+                # OPTIMIZATION: No .copy() on hand/eraser/masks - they're never modified
+                if mode == 'static':
+                    drawn_frame_with_hand = variables.drawn_frame.copy()
+                elif mode == 'eraser' and eraser is not None:
+                    drawn_frame_with_hand = draw_eraser_on_img(
+                        variables.drawn_frame.copy(),
+                        eraser,  # No copy needed
+                        hand_coord_x,
+                        hand_coord_y,
+                        eraser_mask_inv,  # No copy needed
+                        eraser_ht,
+                        eraser_wd,
+                        variables.resize_ht,
+                        variables.resize_wd,
+                    )
+                else:
+                    drawn_frame_with_hand = draw_hand_on_img(
+                        variables.drawn_frame.copy(),
+                        variables.hand,  # No copy needed
+                        hand_coord_x,
+                        hand_coord_y,
+                        variables.hand_mask_inv,  # No copy needed
+                        variables.hand_ht,
+                        variables.hand_wd,
+                        variables.resize_ht,
+                        variables.resize_wd,
+                    )
+                
+                # Apply watermark if specified
+                if variables.watermark_path:
+                    drawn_frame_with_hand = apply_watermark(
+                        drawn_frame_with_hand,
+                        variables.watermark_path,
+                        variables.watermark_position,
+                        variables.watermark_opacity,
+                        variables.watermark_scale
+                    )
+                
+                # CACHING: Use smart write to skip duplicate frames
+                write_frame_smart(variables, drawn_frame_with_hand)
+                
+                # Capture animation data if JSON export is enabled
+                if variables.export_json:
+                    frame_data = {
+                        "frame_number": len(variables.animation_data["frames_written"]),
+                        "tiles_drawn": batch_size,
+                        "hand_position": {
+                            "x": int(hand_coord_x),
+                            "y": int(hand_coord_y)
+                        },
+                        "tiles_remaining": int(len(cut_black_indices))
+                    }
+                    variables.animation_data["frames_written"].append(frame_data)
 
         if counter % 40 == 0 and len(cut_black_indices) > 0:
             print(f"Tuiles restantes: {len(cut_black_indices)}")
@@ -7391,9 +8391,75 @@ def draw_masked_object(
             variables.drawn_frame[object_ind] = variables.img[object_ind]
         else:
             # Create a mask for pixels that belong to the current layer (non-white pixels)
-            content_mask = np.any(variables.img < 250, axis=2)
+            content_mask = get_content_mask(variables.img, 250)  # CACHING: Use cached mask computation
             # Apply the colored image only where there is content
             variables.drawn_frame[content_mask] = variables.img[content_mask]
+
+
+def create_fast_video_writer(output_path, width, height, fps, resize_factor=1.0):
+    """Creates a video writer optimized for speed using FFmpeg if available."""
+    # Calculate target dimensions
+    target_width = int(width * resize_factor)
+    target_height = int(height * resize_factor)
+    
+    # Ensure dimensions are even (required for some codecs)
+    if target_width % 2 != 0: target_width -= 1
+    if target_height % 2 != 0: target_height -= 1
+    
+    try:
+        # Try to use FFmpeg directly for ultrafast encoding
+        command = [
+            'ffmpeg',
+            '-y', # Overwrite output file
+            '-f', 'rawvideo',
+            '-vcodec', 'rawvideo',
+            '-s', f'{target_width}x{target_height}',
+            '-pix_fmt', 'bgr24',
+            '-r', str(fps),
+            '-i', '-', # Input from pipe
+            '-c:v', 'libx264',
+            '-preset', 'ultrafast',
+            '-crf', '28',
+            '-pix_fmt', 'yuv420p',
+            output_path
+        ]
+        
+        # Check if ffmpeg is available
+        subprocess.check_call(['ffmpeg', '-version'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        
+        class FFmpegWriter:
+            def __init__(self, process, resize_factor, target_size):
+                self.process = process
+                self.resize_factor = resize_factor
+                self.target_size = target_size
+                
+            def write(self, frame):
+                try:
+                    if self.resize_factor != 1.0:
+                        frame = cv2.resize(frame, self.target_size, interpolation=cv2.INTER_NEAREST)
+                    self.process.stdin.write(frame.tobytes())
+                except BrokenPipeError:
+                    pass
+                    
+            def release(self):
+                if self.process.stdin:
+                    self.process.stdin.close()
+                self.process.wait()
+                
+        print(f"  🚀 Using FFmpeg ultrafast encoder (Resolution: {target_width}x{target_height})")
+        return FFmpegWriter(process, resize_factor, (target_width, target_height))
+        
+    except (subprocess.CalledProcessError, FileNotFoundError):
+        print(f"  ⚠️ FFmpeg not found, falling back to OpenCV VideoWriter")
+        # Fallback to OpenCV
+        if platform == "android":
+            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+        else:
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+            
+        return cv2.VideoWriter(output_path, fourcc, fps, (target_width, target_height))
 
 
 def draw_whiteboard_animations(
@@ -7441,17 +8507,26 @@ def draw_whiteboard_animations(
     start_time = time.time()
 
     # 2. Définition de l'objet vidéo
-    if platform == "android":
-        fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+    if variables.fast_mode:
+        variables.video_object = create_fast_video_writer(
+            save_video_path,
+            variables.resize_wd,
+            variables.resize_ht,
+            variables.frame_rate,
+            resize_factor=0.5
+        )
     else:
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v") 
-        
-    variables.video_object = cv2.VideoWriter(
-        save_video_path,
-        fourcc,
-        variables.frame_rate,
-        (variables.resize_wd, variables.resize_ht),
-    )
+        if platform == "android":
+            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+        else:
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v") 
+            
+        variables.video_object = cv2.VideoWriter(
+            save_video_path,
+            fourcc,
+            variables.frame_rate,
+            (variables.resize_wd, variables.resize_ht),
+        )
 
     # 3. Création d'un cadre vide (fond blanc)
     variables.drawn_frame = np.zeros(variables.img.shape, np.uint8) + np.array(
@@ -7608,17 +8683,26 @@ def draw_layered_whiteboard_animations(
     start_time = time.time()
     
     # Créer l'objet vidéo
-    if platform == "android":
-        fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+    if variables.fast_mode:
+        variables.video_object = create_fast_video_writer(
+            save_video_path,
+            variables.resize_wd,
+            variables.resize_ht,
+            variables.frame_rate,
+            resize_factor=0.5
+        )
     else:
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-    
-    variables.video_object = cv2.VideoWriter(
-        save_video_path,
-        fourcc,
-        variables.frame_rate,
-        (variables.resize_wd, variables.resize_ht),
-    )
+        if platform == "android":
+            fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+        else:
+            fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        
+        variables.video_object = cv2.VideoWriter(
+            save_video_path,
+            fourcc,
+            variables.frame_rate,
+            (variables.resize_wd, variables.resize_ht),
+        )
     
     # Créer un canvas avec la couleur de fond spécifiée
     # Parse background color from slide_config
@@ -7910,7 +8994,7 @@ def draw_layered_whiteboard_animations(
                             
                             # Extract points if not in cache
                             if points is None:
-                                points = extract_path_points(svg_path, sampling_rate=sampling_rate, reverse=reverse)
+                                points, _ = extract_path_points(svg_path, sampling_rate=sampling_rate, reverse=reverse)
                                 
                                 # Store in cache for future use (before any modifications like num_points sampling)
                                 if SVG_CACHE_AVAILABLE and points:
@@ -8466,10 +9550,16 @@ def draw_layered_whiteboard_animations(
             combined_scale_x = layer_scale * scale_x
             combined_scale_y = layer_scale * scale_y
             
+            if layer_img_original is None:
+                # For modes like follow_svg_path where image might be generated dynamically or not needed
+                # Create a dummy transparent image to prevent errors
+                layer_img_original = np.zeros((variables.resize_ht, variables.resize_wd, 4), dtype=np.uint8)
+
             if layer_type not in ['text', 'shape', 'arrow'] and (combined_scale_x != 1.0 or combined_scale_y != 1.0):
                 new_width = int(layer_img_original.shape[1] * combined_scale_x)
                 new_height = int(layer_img_original.shape[0] * combined_scale_y)
-                layer_img_original = cv2.resize(layer_img_original, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
+                if new_width > 0 and new_height > 0:
+                    layer_img_original = cv2.resize(layer_img_original, (new_width, new_height), interpolation=cv2.INTER_LANCZOS4)
             
             # Obtenir position et opacité avec adaptation proportionnelle
             position_raw = layer.get('position', {'x': 0, 'y': 0})
@@ -8508,7 +9598,20 @@ def draw_layered_whiteboard_animations(
             ly2 = ly1 + (y2 - y1)
             
             if x2 > x1 and y2 > y1:
-                layer_full[y1:y2, x1:x2] = layer_img_original[ly1:ly2, lx1:lx2]
+                source_slice = layer_img_original[ly1:ly2, lx1:lx2]
+                target_slice = layer_full[y1:y2, x1:x2]
+                
+                if source_slice.shape[2] == 4:
+                    # Alpha blending for RGBA source
+                    alpha = source_slice[:, :, 3] / 255.0
+                    alpha = np.expand_dims(alpha, axis=2)
+                    
+                    # Blend: source * alpha + target * (1 - alpha)
+                    blended = (source_slice[:, :, :3] * alpha + target_slice * (1.0 - alpha)).astype(np.uint8)
+                    layer_full[y1:y2, x1:x2] = blended
+                else:
+                    # Direct assignment for BGR source
+                    layer_full[y1:y2, x1:x2] = source_slice
             
             # Pré-traiter cette couche pour l'animation
             layer_vars = AllVariables(
@@ -8592,12 +9695,7 @@ def draw_layered_whiteboard_animations(
                 if morph_frames:
                     variables.drawn_frame = morph_frames[-1].copy()
             
-            # Entrance animation (only for static mode)
-            entrance_frames = 0
-            if entrance_anim and entrance_anim.get('type') != 'none' and layer_mode == 'static':
-                entrance_duration = entrance_anim.get('duration', 0.5)
-                entrance_frames = int(entrance_duration * variables.frame_rate)
-                print(f"    ▶️  Entrance animation: {entrance_anim.get('type')} ({entrance_frames} frames)")
+            # Entrance animation (calculated later after mode determination)
             
             # Dessiner cette couche selon le mode
             if layer_mode == 'static':
@@ -8964,17 +10062,22 @@ def draw_layered_whiteboard_animations(
                             # Already in BGR format
                             stroke_color = tuple(shape_color)
                     
-                    draw_masked_object(
-                        variables=layer_vars,
-                        skip_rate=layer_skip_rate,
-                        mode=layer_mode,
-                        path_config=path_config,
-                        reveal_mode=reveal_mode,
-                        reveal_radius=reveal_radius,
-                        final_fill_color=final_fill_color,
-                        apply_final_fill=apply_final_fill,
-                        stroke_color=stroke_color
-                    )
+                    if layer_mode != 'follow_svg_path':
+                        draw_masked_object(
+                            variables=layer_vars,
+                            skip_rate=layer_skip_rate,
+                            mode=layer_mode,
+                            path_config=path_config,
+                            reveal_mode=reveal_mode,
+                            reveal_radius=reveal_radius,
+                            final_fill_color=final_fill_color,
+                            apply_final_fill=apply_final_fill,
+                            stroke_color=stroke_color
+                        )
+                    else:
+                        # For follow_svg_path, we skip the standard drawing as it's handled by the entrance animation
+                        # We just need to ensure the frame is initialized (it is, as drawn_frame copy)
+                        pass
             
             # Accumulate frame count from this layer
             variables.frames_written += layer_vars.frames_written
@@ -9001,22 +10104,55 @@ def draw_layered_whiteboard_animations(
                     layer_drawn_region = np.ones((1, 1, 3), dtype=np.uint8) * 255
                     layer_content_pos = {'x': 0, 'y': 0}
             else:
-                # For image layers, use the positioned region
-                layer_drawn_region = layer_vars.drawn_frame[y1:y2, x1:x2] if (y2 > y1 and x2 > x1) else np.ones((1, 1, 3), dtype=np.uint8) * 255
-                layer_content_pos = {'x': x1, 'y': y1}
+                # For image layers, use the original full image to allow off-screen movement
+                # This ensures that parts of the image that were initially off-screen
+                # are available during the transform animation
+                layer_drawn_region = layer_img_original
+                layer_content_pos = {'x': x_offset, 'y': y_offset}
             
             # Create mask for this layer's content (from the original layer image position)
             layer_mask = np.any(layer_full < 250, axis=2).astype(np.float32)
-            layer_mask_3d = np.stack([layer_mask] * 3, axis=2)
+            layer_mask_3d = layer_mask[:, :, np.newaxis]
             
             # Capture background before layer is permanently added (for transform animations)
             background_before_layer = variables.drawn_frame.copy()
 
             # Apply entrance animation only for static mode (not for draw modes with progressive animation)
             # In draw mode, the progressive drawing itself is the animation, so entrance_animation is not applied
-            if entrance_anim and entrance_anim.get('type') != 'none' and layer_mode == 'static':
-                entrance_duration = entrance_anim.get('duration', 0.5)
+            # EXCEPTION: follow_svg_path animation type is treated as an entrance animation but replaces the main drawing
+            if entrance_anim and entrance_anim.get('type') != 'none' and (layer_mode == 'static' or entrance_anim.get('type') == 'follow_svg_path'):
+                # For follow_svg_path, calculate total duration from contour + fill durations
+                if entrance_anim.get('type') == 'follow_svg_path':
+                    contour_dur = entrance_anim.get('contour_duration_sec', 2.0)
+                    fill_dur = entrance_anim.get('fill_duration_sec', 1.0)
+                    entrance_duration = contour_dur + fill_dur
+                else:
+                    entrance_duration = entrance_anim.get('duration', 0.5)
+                    
                 entrance_frames = int(entrance_duration * variables.frame_rate)
+                entrance_type = entrance_anim.get('type', 'none')
+                
+                print(f"    ▶️  Entrance animation: {entrance_type} ({entrance_frames} frames, {entrance_duration:.2f}s)")
+                
+                # Determine if this is a hand-based animation
+                hand_based_anims = ['click', 'pinch', 'grasp', 'pull_down', 'shaking_finger', 
+                                   'hook', 'hand_heart', 'open_hand', 'hand_gun', 'extend',
+                                   'push_diagonal', 'push_horizontally', 'hand_from_bottom', 'hands_from_bottom']
+                is_hand_based = is_push_animation or entrance_type in hand_based_anims
+                is_follow_path = entrance_type == 'follow_svg_path'
+                
+                # For follow_svg_path, copy svg_path and preextracted points from layer to entrance_anim
+                if is_follow_path and 'svg_path' in layer and 'svg_path' not in entrance_anim:
+                    entrance_anim['svg_path'] = layer['svg_path']
+                    
+                    # Also copy path_config if it was already extracted
+                    if 'path_config' in layer:
+                        path_cfg = layer['path_config']
+                        # Extract points from path_config (it can be a list of points or a dict with 'points' key)
+                        if isinstance(path_cfg, list):
+                            entrance_anim['_preextracted_points'] = path_cfg
+                        elif isinstance(path_cfg, dict) and 'points' in path_cfg:
+                            entrance_anim['_preextracted_points'] = path_cfg['points']
                 
                 # Generate entrance animation frames
                 for frame_idx in range(entrance_frames):
@@ -9054,6 +10190,36 @@ def draw_layered_whiteboard_animations(
                         # Store the final hand position for hand exit animation
                         if frame_idx == entrance_frames - 1:
                             variables.last_hand_x, variables.last_hand_y = hand_position
+                    elif is_hand_based:
+                        # Use hand-based gesture animations
+                        layer_animated, hand_position = apply_gesture_entrance_animation(
+                            layer_vars.drawn_frame,
+                            entrance_anim,
+                            frame_idx,
+                            entrance_frames,
+                            variables.frame_rate,
+                            hand,
+                            hand_mask_inv,
+                            hand_ht,
+                            hand_wd,
+                            variables.resize_wd,
+                            variables.resize_ht
+                        )
+                        # Store the final hand position for hand exit animation
+                        if frame_idx == entrance_frames - 1 and hand_position[0] >= 0:
+                            variables.last_hand_x, variables.last_hand_y = hand_position
+                    elif is_follow_path:
+                        # Use SVG path following animation
+                        layer_animated = apply_follow_svg_path_animation(
+                            variables.drawn_frame.copy(),
+                            layer_img_original,
+                            entrance_anim,
+                            frame_idx,
+                            entrance_frames,
+                            variables.frame_rate,
+                            variables.resize_wd,
+                            variables.resize_ht
+                        )
                     else:
                         # Use standard entrance animation
                         layer_animated = apply_entrance_animation(
@@ -9073,7 +10239,7 @@ def draw_layered_whiteboard_animations(
                     else:
                         # Composite only non-white pixels from the animated layer
                         anim_mask = np.any(layer_animated < 250, axis=2).astype(np.float32)
-                        anim_mask_3d = np.stack([anim_mask] * 3, axis=2)
+                        anim_mask_3d = anim_mask[:, :, np.newaxis]
                         anim_frame = np.where(anim_mask_3d > 0, layer_animated, anim_frame).astype(np.uint8)
                     
                     # Apply watermark and write frame
@@ -9210,9 +10376,9 @@ def draw_layered_whiteboard_animations(
                         orient_to_path
                     )
                     
-                    # Create mask for layer on path
+                    # Create mask for path layer content
                     path_layer_mask = np.any(layer_on_path < 250, axis=2).astype(np.float32)
-                    path_layer_mask_3d = np.stack([path_layer_mask] * 3, axis=2)
+                    path_layer_mask_3d = path_layer_mask[:, :, np.newaxis]
                     
                     # Blend layer on path with current frame
                     if opacity < 1.0:
@@ -9611,12 +10777,16 @@ def draw_layered_whiteboard_animations(
             # Apply camera transformation if specified
             camera_config = layer.get('camera', None)
             if camera_config:
-                print(f"    📷 Applying camera: zoom={camera_config.get('zoom', 1.0)}")
+                # Get parallax depth for this layer (default 1.0 = foreground, no parallax)
+                parallax_depth = layer.get('parallax_depth', 1.0)
+                print(f"    📷 Applying camera: zoom={camera_config.get('zoom', 1.0)}, parallax_depth={parallax_depth}")
+                
                 variables.drawn_frame = apply_camera_transform(
                     variables.drawn_frame,
                     camera_config,
                     variables.resize_wd,
-                    variables.resize_ht
+                    variables.resize_ht,
+                    parallax_depth=parallax_depth
                 )
             
             # Apply post-animation effects if specified
@@ -10091,6 +11261,8 @@ class AllVariables:
         watermark_position='bottom-right',
         watermark_opacity=0.5,
         watermark_scale=0.1,
+        enable_audio=True,
+        fast_mode=False,
     ):
         self.frame_rate = frame_rate
         self.resize_wd = resize_wd
@@ -10104,6 +11276,8 @@ class AllVariables:
         self.watermark_position = watermark_position
         self.watermark_opacity = watermark_opacity
         self.watermark_scale = watermark_scale
+        self.enable_audio = enable_audio
+        self.fast_mode = fast_mode
         
         # Variables qui seront ajoutées plus tard
         self.img_ht = None
@@ -10132,6 +11306,236 @@ class AllVariables:
         
         # Frame counter for tracking total frames written
         self.frames_written = 0
+        
+        # CACHING: Frame duplicate detection
+        self.prev_frame_hash = None
+        self.cached_frame_with_hand = None
+        self.duplicate_frames_skipped = 0
+        
+        # OPTIMIZATION: Reusable buffers to avoid repeated memory allocation
+        self.temp_frame_buffer = None  # Reused for frame operations
+        self.temp_mask_buffer = None   # Reused for mask operations
+        self.gray_conversion_cache = {}  # Cache for BGR->GRAY conversions
+
+
+def write_frame_smart(variables, frame_with_hand):
+    """
+    Intelligently write a frame to video, skipping duplicates.
+    
+    Uses hash-based comparison to detect if the current frame is identical
+    to the previous one. If it is, reuses the cached frame instead of
+    recomputing hand overlay + watermark.
+    
+    Args:
+        variables: AllVariables object
+        frame_with_hand: Frame with hand overlay applied
+    
+    Returns:
+        bool: True if frame was written, False if skipped as duplicate
+    """
+    # Compute hash of the base drawn_frame (before hand/watermark)
+    frame_hash = hashlib.md5(variables.drawn_frame.tobytes()).hexdigest()
+    
+    # Check if this is a duplicate of the previous frame
+    if frame_hash == variables.prev_frame_hash and variables.cached_frame_with_hand is not None:
+        # Frame is identical to previous, reuse cached version
+        variables.video_object.write(variables.cached_frame_with_hand)
+        variables.frames_written += 1
+        variables.duplicate_frames_skipped += 1
+        return False  # Skipped (used cache)
+    else:
+        # Frame is different, write normally
+        variables.video_object.write(frame_with_hand)
+        variables.frames_written += 1
+        
+        # Update cache (no need to copy, frame_with_hand is already a copy)
+        variables.prev_frame_hash = frame_hash
+        variables.cached_frame_with_hand = frame_with_hand
+        return True  # Written fresh
+
+
+
+# Global mask cache with LRU eviction
+_MASK_CACHE = {}
+_MASK_CACHE_ORDER = []
+_MASK_CACHE_MAX_SIZE = 64  # Store up to 64 masks in cache
+
+
+def get_content_mask(image, threshold=250):
+    """
+    Get content mask with intelligent caching.
+    
+    Computes np.any(image < threshold, axis=2) with caching to avoid
+    redundant calculations for the same image regions.
+    
+    Args:
+        image: Input image (numpy array)
+        threshold: Pixel intensity threshold (default: 250)
+    
+    Returns:
+        numpy array: Boolean mask of content pixels
+    """
+    global _MASK_CACHE, _MASK_CACHE_ORDER
+    
+    # Compute hash of the image for cache key
+    # Use a subset of the image for faster hashing on large images
+    h, w = image.shape[:2]
+    sample_step = max(1, min(h, w) // 32)  # Sample every Nth pixel
+    sample = image[::sample_step, ::sample_step]
+    image_hash = hashlib.md5(sample.tobytes()).hexdigest()
+    
+    cache_key = (image_hash, threshold, image.shape)
+    
+    # Check cache
+    if cache_key in _MASK_CACHE:
+        # Cache hit! Move to end (most recently used)
+        _MASK_CACHE_ORDER.remove(cache_key)
+        _MASK_CACHE_ORDER.append(cache_key)
+        return _MASK_CACHE[cache_key]
+    
+    # Cache miss - compute mask
+    result = np.any(image < threshold, axis=2)
+    
+    # Store in cache
+    _MASK_CACHE[cache_key] = result
+    _MASK_CACHE_ORDER.append(cache_key)
+    
+    # Evict oldest if cache is full
+    if len(_MASK_CACHE) > _MASK_CACHE_MAX_SIZE:
+        oldest_key = _MASK_CACHE_ORDER.pop(0)
+        del _MASK_CACHE[oldest_key]
+    
+    return result
+
+
+
+
+def get_gray_cached(variables, image):
+    """
+    Get grayscale version of image with caching to avoid repeated conversions.
+    
+    Args:
+        variables: AllVariables object (for cache access)
+        image: Input BGR image
+    
+    Returns:
+        Grayscale version of image
+    """
+    # Compute hash for cache key (sample for speed)
+    h, w = image.shape[:2]
+    sample_step = max(1, min(h, w) // 32)
+    sample = image[::sample_step, ::sample_step]
+    img_hash = hashlib.md5(sample.tobytes()).hexdigest()
+    
+    # Check cache
+    if img_hash in variables.gray_conversion_cache:
+        return variables.gray_conversion_cache[img_hash]
+    
+    # Convert and cache
+    gray = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    variables.gray_conversion_cache[img_hash] = gray
+    
+    # LRU eviction if cache too large
+    if len(variables.gray_conversion_cache) > 32:
+        # Remove oldest (first added)
+        oldest_key = next(iter(variables.gray_conversion_cache))
+        del variables.gray_conversion_cache[oldest_key]
+    
+    return gray
+
+
+# ============================================================
+# LAYER OUTPUT CACHING SYSTEM (Phase 3)
+# ============================================================
+
+# Cache directory
+_LAYER_CACHE_DIR = ".griboo_cache"
+
+def _ensure_cache_dir():
+    """Create cache directory if it doesn't exist."""
+    os.makedirs(_LAYER_CACHE_DIR, exist_ok=True)
+
+
+def _compute_layer_hash(image_path, layer_config):
+    """
+    Compute unique hash for a layer based on image content and configuration.
+    
+    Args:
+        image_path: Path to the layer image
+        layer_config: Dictionary of layer configuration (entrance animations, effects, etc.)
+    
+    Returns:
+        str: MD5 hash representing this layer's unique state
+    """
+    hash_components = []
+    
+    # 1. Image content hash
+    if os.path.exists(image_path):
+        with open(image_path, 'rb') as f:
+            image_hash = hashlib.md5(f.read()).hexdigest()
+        hash_components.append(image_hash)
+    else:
+        hash_components.append("no_image")
+    
+    # 2. Configuration hash (sorted for consistency)
+    config_str = json.dumps(layer_config, sort_keys=True)
+    config_hash = hashlib.md5(config_str.encode()).hexdigest()
+    hash_components.append(config_hash)
+    
+    # Combine all components
+    combined = "_".join(hash_components)
+    return hashlib.md5(combined.encode()).hexdigest()
+
+
+def save_layer_to_cache(layer_hash, frames_data, metadata):
+    """
+    Save rendered layer frames to cache.
+    
+    Args:
+        layer_hash: Unique hash for this layer
+        frames_data: List of numpy arrays (video frames)
+        metadata: Dict with frame_count, dimensions, etc.
+    """
+    _ensure_cache_dir()
+    
+    cache_file = os.path.join(_LAYER_CACHE_DIR, f"{layer_hash}.npz")
+    
+    # Save frames as compressed numpy archive
+    np.savez_compressed(
+        cache_file,
+        frames=np.array(frames_data),
+        metadata=json.dumps(metadata)
+    )
+    
+    print(f"  💾 Layer cached: {cache_file}")
+
+
+def load_layer_from_cache(layer_hash):
+    """
+    Load rendered layer frames from cache.
+    
+    Args:
+        layer_hash: Unique hash for this layer
+    
+    Returns:
+        tuple: (frames_list, metadata_dict) or (None, None) if not found
+    """
+    cache_file = os.path.join(_LAYER_CACHE_DIR, f"{layer_hash}.npz")
+    
+    if not os.path.exists(cache_file):
+        return None, None
+    
+    try:
+        data = np.load(cache_file, allow_pickle=True)
+        frames = list(data['frames'])
+        metadata = json.loads(str(data['metadata']))
+        
+        print(f"  ⚡ Layer loaded from cache: {len(frames)} frames")
+        return frames, metadata
+    except Exception as e:
+        print(f"  ⚠️  Cache load failed: {e}")
+        return None, None
+
 
 
 def common_divisors(num1, num2):
@@ -11703,6 +13107,123 @@ def generate_transition_frames(frame1, frame2, transition_type, num_frames, fps)
                 white = np.ones_like(frame2) * 255
                 blended = cv2.addWeighted(white, 1 - alpha, frame2, alpha, 0)
             transition_frames.append(blended)
+            
+    elif transition_type in ['erase_board', 'erase_scene', 'eraser']:
+        # Effacement du tableau avec la main
+        height, width = frame1.shape[:2]
+        
+        # Charger les images de la gomme
+        eraser_img_path = os.path.join(images_path, 'eraser.png')
+        eraser_mask_path = os.path.join(images_path, 'eraser-mask.png')
+        
+        # Fallback si les images n'existent pas
+        if not os.path.exists(eraser_img_path):
+            eraser_img_path = hand_path
+        if not os.path.exists(eraser_mask_path):
+            eraser_mask_path = hand_mask_path
+            
+        # Charger et redimensionner la main/gomme
+        eraser_img = cv2.imread(eraser_img_path, cv2.IMREAD_UNCHANGED)
+        eraser_mask = cv2.imread(eraser_mask_path, cv2.IMREAD_GRAYSCALE)
+        
+        # Redimensionner si nécessaire (taille raisonnable par rapport à l'écran)
+        target_hand_height = int(height * 0.4)  # 40% de la hauteur de l'écran
+        if eraser_img is not None:
+            scale = target_hand_height / eraser_img.shape[0]
+            new_size = (int(eraser_img.shape[1] * scale), int(eraser_img.shape[0] * scale))
+            eraser_img = cv2.resize(eraser_img, new_size)
+            if eraser_mask is not None:
+                eraser_mask = cv2.resize(eraser_mask, new_size)
+        
+        # Générer le chemin en zigzag pour couvrir l'écran
+        # De haut en bas, gauche à droite
+        points = []
+        rows = 5  # Nombre de passages horizontaux
+        
+        # Point de départ (hors écran en haut à gauche)
+        points.append((-width*0.1, -height*0.1))
+        
+        for r in range(rows):
+            y = int(height * (r + 0.5) / rows)
+            if r % 2 == 0:
+                # Gauche vers Droite
+                points.append((-width*0.1, y))
+                points.append((width*1.1, y))
+            else:
+                # Droite vers Gauche
+                points.append((width*1.1, y))
+                points.append((-width*0.1, y))
+        
+        # Point final (hors écran en bas)
+        points.append((width*1.1 if rows % 2 != 0 else -width*0.1, height*1.1))
+        
+        # Interpoler les points pour avoir une trajectoire fluide
+        path_points = []
+        for j in range(len(points) - 1):
+            p1 = points[j]
+            p2 = points[j+1]
+            dist = math.sqrt((p2[0]-p1[0])**2 + (p2[1]-p1[1])**2)
+            steps = int(dist / 20)  # Un point tous les 20 pixels
+            for k in range(steps):
+                t = k / steps
+                x = int(p1[0] + (p2[0] - p1[0]) * t)
+                y = int(p1[1] + (p2[1] - p1[1]) * t)
+                path_points.append((x, y))
+        
+        # Ajuster le nombre de frames au chemin généré
+        # Si la durée est fixe, on échantillonne le chemin
+        total_path_points = len(path_points)
+        if total_path_points == 0:
+            total_path_points = 1
+            path_points = [(width//2, height//2)]
+            
+        # Créer un masque d'effacement cumulatif
+        erase_mask_accum = np.zeros((height, width), dtype=np.uint8)
+        
+        # Rayon d'effacement (assez large pour tout couvrir)
+        erase_radius = int(height / rows * 0.8)
+        
+        for i in range(num_frames):
+            progress = i / num_frames
+            
+            # Position actuelle sur le chemin
+            idx = int(progress * (total_path_points - 1))
+            current_pos = path_points[idx]
+            
+            # Mettre à jour le masque d'effacement
+            # On efface là où la main est passée
+            cv2.circle(erase_mask_accum, current_pos, erase_radius, 255, -1)
+            
+            # Créer la frame : frame1 masquée par erase_mask_accum + fond blanc
+            # Inverse du masque : 0 = effacé (blanc), 255 = visible (frame1)
+            visible_mask = cv2.bitwise_not(erase_mask_accum)
+            
+            # Appliquer le masque à frame1
+            frame_masked = cv2.bitwise_and(frame1, frame1, mask=visible_mask)
+            
+            # Créer le fond blanc là où c'est effacé
+            white_bg = np.ones_like(frame1) * 255
+            white_part = cv2.bitwise_and(white_bg, white_bg, mask=erase_mask_accum)
+            
+            # Combiner
+            frame_combined = cv2.add(frame_masked, white_part)
+            
+            # Ajouter la main par dessus
+            if eraser_img is not None:
+                # Position de la main (centrée sur le point d'effacement)
+                hx = current_pos[0] - eraser_img.shape[1] // 2
+                hy = current_pos[1] - eraser_img.shape[0] // 2
+                
+                # Overlay de la main
+                frame_combined = overlay_image_alpha(frame_combined, eraser_img, hx, hy, eraser_mask)
+            
+            transition_frames.append(frame_combined)
+            
+        # Ajouter quelques frames de frame2 à la fin (fade in rapide ou cut)
+        # Pour l'instant, on finit sur du blanc, donc on peut faire un fade in rapide vers frame2
+        # ou juste laisser frame2 apparaître (comme un cut après effacement)
+        # Le système de transition s'attend à ce qu'on finisse, la suite sera gérée par le moteur
+
     
     elif transition_type in ['pan', 'camera_move']:
         # Panoramique - simple fondu (true pan would need scene context)
@@ -12394,7 +13915,7 @@ def concatenate_videos(video_paths, output_path, transition_type='none', transit
             return False
 
 
-def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal'):
+def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, callback, save_path_param=None, which_platform="linux", export_json=False, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, mode='draw', coloriage_pattern='diagonal', fast_mode=False, enable_audio=True):
     """Version synchrone de initiate_sketch pour l'exécution en ligne de commande (sans Kivy Clock).
     
     Args:
@@ -12452,8 +13973,28 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
             object_skip_rate=object_skip_rate, bg_object_skip_rate=bg_object_skip_rate, 
             end_gray_img_duration_in_sec=main_img_duration, export_json=export_json,
             watermark_path=watermark_path, watermark_position=watermark_position,
-            watermark_opacity=watermark_opacity, watermark_scale=watermark_scale
+            watermark_opacity=watermark_opacity, watermark_scale=watermark_scale,
+            enable_audio=enable_audio, fast_mode=fast_mode
         )
+        
+        # Apply fast mode settings if enabled
+        if fast_mode:
+            print("🚀 Mode rendu ultra-rapide activé!")
+            # Reduce frame rate
+            variables.frame_rate = 15
+            # Increase skip rate (faster drawing)
+            variables.object_skip_rate = max(1, variables.object_skip_rate * 2)
+            # Disable audio in fast mode
+            variables.enable_audio = False
+            print(f"   - Résolution: {variables.resize_wd}x{variables.resize_ht} (Inchangée pour préserver le layout)")
+            print(f"   - FPS: {variables.frame_rate}")
+            print(f"   - Skip rate: {variables.object_skip_rate}")
+            print(f"   - Audio: Désactivé")
+            
+        # Explicit no-audio flag overrides everything (already handled by enable_audio arg, but double check)
+        if not enable_audio:
+            variables.enable_audio = False
+
 
         draw_whiteboard_animations(
             image_bgr, mask_path, hand_path, hand_mask_path, save_video_path, variables,
@@ -12483,7 +14024,7 @@ def initiate_sketch_sync(image_path, split_len, frame_rate, object_skip_rate, bg
     callback(final_result)
 
 
-def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.7, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None, from_scene=None, to_scene=None):
+def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate, bg_object_skip_rate, main_img_duration, which_platform="linux", export_json=False, transition='none', transition_duration=0.7, per_slide_config=None, aspect_ratio='original', crf=DEFAULT_CRF, watermark_path=None, watermark_position='bottom-right', watermark_opacity=0.5, watermark_scale=0.1, audio_config=None, background_music=None, music_volume=0.5, music_fade_in=0, music_fade_out=0, enable_typewriter_sound=False, enable_drawing_sound=False, save_path_param=None, from_scene=None, to_scene=None, fast_mode=False, enable_audio=True):
     """Traite plusieurs images et génère une vidéo combinée.
     
     Args:
@@ -12884,7 +14425,12 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
             
             # Stocker la config de transition pour plus tard
             transition_config = {}
-            if per_slide_config and 'transitions' in per_slide_config:
+            
+            # Check for transition directly on the slide
+            if slide_config and 'transition' in slide_config:
+                transition_config = slide_config['transition']
+            # Fallback to global transitions list
+            elif per_slide_config and 'transitions' in per_slide_config:
                 # Chercher la config de transition après cette slide
                 for trans_cfg in per_slide_config['transitions']:
                     if trans_cfg.get('after_slide') == idx - 1:
@@ -12898,8 +14444,27 @@ def process_multiple_images(image_paths, split_len, frame_rate, object_skip_rate
                 object_skip_rate=slide_skip_rate, bg_object_skip_rate=bg_object_skip_rate,
                 end_gray_img_duration_in_sec=slide_duration, export_json=export_json,
                 watermark_path=watermark_path, watermark_position=watermark_position,
-                watermark_opacity=watermark_opacity, watermark_scale=watermark_scale
+                watermark_opacity=watermark_opacity, watermark_scale=watermark_scale,
+                enable_audio=enable_audio, fast_mode=fast_mode
             )
+            
+            # Apply fast mode settings if enabled
+            if fast_mode:
+                print("🚀 Mode rendu ultra-rapide activé!")
+                # Reduce frame rate
+                variables.frame_rate = 15
+                # Increase skip rate (faster drawing)
+                variables.object_skip_rate = max(1, variables.object_skip_rate * 2)
+                # Disable audio in fast mode
+                variables.enable_audio = False
+                print(f"   - Résolution: {variables.resize_wd}x{variables.resize_ht} (Inchangée pour préserver le layout)")
+                print(f"   - FPS: {variables.frame_rate}")
+                print(f"   - Skip rate: {variables.object_skip_rate}")
+                print(f"   - Audio: Désactivé")
+                
+            # Explicit no-audio flag overrides everything (already handled by enable_audio arg, but double check)
+            if not enable_audio:
+                variables.enable_audio = False
             
             # Générer l'animation (avec ou sans couches)
             if layers:
@@ -13290,8 +14855,8 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         '--transition',
         type=str,
         default='none',
-        choices=['none', 'fade', 'wipe', 'push_left', 'push_right', 'iris'],
-        help="Type de transition entre les slides (par défaut: none). Disponible: none, fade, wipe, push_left, push_right, iris."
+        choices=['none', 'fade', 'wipe', 'push_left', 'push_right', 'iris', 'erase_board', 'erase_scene', 'eraser'],
+        help="Type de transition entre les slides (par défaut: none). Disponible: none, fade, wipe, push_left, push_right, iris, erase_board."
     )
     
     parser.add_argument(
@@ -13571,6 +15136,18 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         type=str,
         default=None,
         help="Répertoire personnalisé pour sauvegarder les vidéos exportées (par défaut: save_videos)."
+    )
+    
+    parser.add_argument(
+        '--fast',
+        action='store_true',
+        help="Active le mode rendu ultra-rapide (basse résolution, FPS réduit, pas d'audio, encodage rapide)."
+    )
+    
+    parser.add_argument(
+        '--no-audio',
+        action='store_true',
+        help="Désactive complètement le traitement audio."
     )
     
     # SVG cache management arguments
@@ -13996,8 +15573,29 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             watermark_path=args.watermark,
             watermark_position=args.watermark_position,
             watermark_opacity=args.watermark_opacity,
-            watermark_scale=args.watermark_scale
+            watermark_scale=args.watermark_scale,
+            enable_audio=not args.no_audio, # Default to enabled unless --no-audio
+            fast_mode=args.fast
         )
+        
+        # Apply fast mode settings if enabled
+        if args.fast:
+            print("🚀 Mode rendu ultra-rapide activé!")
+            # Reduce frame rate
+            variables.frame_rate = 15
+            # Increase skip rate (faster drawing)
+            variables.object_skip_rate = max(1, variables.object_skip_rate * 2)
+            # Disable audio in fast mode
+            variables.enable_audio = False
+            print(f"   - Résolution: {variables.resize_wd}x{variables.resize_ht}")
+            print(f"   - FPS: {variables.frame_rate}")
+            print(f"   - Skip rate: {variables.object_skip_rate}")
+            print(f"   - Audio: Désactivé")
+            
+        # Explicit no-audio flag overrides everything
+        if args.no_audio:
+            variables.enable_audio = False
+            print("🔇 Audio désactivé par l'utilisateur")
         
         # Set additional attributes
         variables.img = canvas.copy()
@@ -14061,7 +15659,9 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             watermark_opacity=args.watermark_opacity,
             watermark_scale=args.watermark_scale,
             mode=args.mode,
-            coloriage_pattern=args.coloriage_pattern
+            coloriage_pattern=args.coloriage_pattern,
+            fast_mode=args.fast,
+            enable_audio=not args.no_audio
         )
     else:
         # Plusieurs images - utiliser la nouvelle méthode
@@ -14091,7 +15691,9 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
             enable_drawing_sound=args.enable_drawing_sound,
             save_path_param=save_path,
             from_scene=args.from_scene,
-            to_scene=args.to_scene
+            to_scene=args.to_scene,
+            fast_mode=args.fast,
+            enable_audio=not args.no_audio
         )
         
         print("\n" + "="*60)

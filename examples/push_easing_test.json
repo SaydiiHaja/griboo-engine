@@ -14,10 +14,10 @@
           "scale": 0.4,
           "mode": "static",
           "attention_animation": {
-              "type": "point_at",
-              "direction": "left",
-              "duration": 2.0,
-              "hand_scale": 0.6  // Adjust size here
+            "type": "point_at",
+            "direction": "left",
+            "duration": 2.0,
+            "hand_scale": 0.6
           }
         },
         {
@@ -33,7 +33,7 @@
             "type": "point_at",
             "direction": "left",
             "duration": 2.0,
-              "hand_scale": 0.5
+            "hand_scale": 0.5
           }
         },
         {
