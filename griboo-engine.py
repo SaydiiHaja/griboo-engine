@@ -1719,52 +1719,125 @@ def calculate_path_length(points):
     return total_length
 
 
+
+# ---------------------------------------------------
+# Path Smoothing Helpers
+# ---------------------------------------------------
+
+def _angle_between(p1, p2, p3):
+    """Compute angle between three points (in degrees)."""
+    # Handle both dicts and tuples/lists
+    x1, y1 = (p1['x'], p1['y']) if isinstance(p1, dict) else (p1[0], p1[1])
+    x2, y2 = (p2['x'], p2['y']) if isinstance(p2, dict) else (p2[0], p2[1])
+    x3, y3 = (p3['x'], p3['y']) if isinstance(p3, dict) else (p3[0], p3[1])
+    
+    # vectors p1->p2 and p2->p3
+    v1 = (x2 - x1, y2 - y1)
+    v2 = (x3 - x2, y3 - y2)
+    dot = v1[0] * v2[0] + v1[1] * v2[1]
+    norm1 = (v1[0]**2 + v1[1]**2) ** 0.5
+    norm2 = (v2[0]**2 + v2[1]**2) ** 0.5
+    if norm1 == 0 or norm2 == 0:
+        return 0.0
+    cos_theta = max(-1.0, min(1.0, dot / (norm1 * norm2)))
+    return math.degrees(math.acos(cos_theta))
+
+def _chaikin_smooth(pts, iterations=2):
+    """Apply Chaikin corner-cutting smoothing."""
+    for _ in range(iterations):
+        new_pts = []
+        n = len(pts)
+        if n < 2:
+            return pts
+        
+        # Helper to get coords
+        def get_coords(p):
+            return (p['x'], p['y']) if isinstance(p, dict) else (p[0], p[1])
+            
+        p0_coords = get_coords(pts[0])
+        new_pts.append(p0_coords)  # keep first point
+        
+        for i in range(n - 1):
+            p0 = get_coords(pts[i])
+            p1 = get_coords(pts[i + 1])
+            
+            q = (0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1])
+            r = (0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1])
+            new_pts.extend([q, r])
+            
+        pn_coords = get_coords(pts[-1])
+        new_pts.append(pn_coords)  # keep last point
+        pts = new_pts
+    return pts
+
+def _auto_smooth_path(pts, angle_threshold=150, iterations=2):
+    """Automatically smooth path when sharp corners are present."""
+    if len(pts) < 3:
+        return pts
+        
+    # Detect any angle larger than threshold (i.e., very sharp turn)
+    for i in range(1, len(pts) - 1):
+        ang = _angle_between(pts[i - 1], pts[i], pts[i + 1])
+        if ang > angle_threshold:
+            # Apply Chaikin smoothing to the whole path
+            return _chaikin_smooth(pts, iterations=iterations)
+    return pts
+
+def _smooth_path_config(path_config, angle_threshold=150, iterations=2):
+    """Smooth a path_config list (list of dicts with pen_up) handling segments."""
+    if not path_config:
+        return path_config
+    
+    # Check if it's a list of dicts or list of tuples
+    is_dict = isinstance(path_config[0], dict)
+    if not is_dict:
+        # Assume simple list of points, just smooth it
+        return _auto_smooth_path(path_config, angle_threshold, iterations)
+    
+    # It's a list of dicts, likely with pen_up
+    new_path_config = []
+    current_segment = []
+    
+    for pt in path_config:
+        current_segment.append((pt['x'], pt['y']))
+        if pt.get('pen_up', False):
+            # End of segment, smooth it
+            if len(current_segment) > 2:
+                smoothed_segment = _auto_smooth_path(current_segment, angle_threshold, iterations)
+            else:
+                smoothed_segment = current_segment
+            
+            # Add to new config
+            for i, p in enumerate(smoothed_segment):
+                new_pt = {'x': int(p[0]), 'y': int(p[1]), 'pen_up': False}
+                # Preserve pen_up for the last point of the segment
+                if i == len(smoothed_segment) - 1:
+                    new_pt['pen_up'] = True
+                new_path_config.append(new_pt)
+            
+            current_segment = []
+            
+    # Handle remaining segment if any
+    if current_segment:
+        if len(current_segment) > 2:
+            smoothed_segment = _auto_smooth_path(current_segment, angle_threshold, iterations)
+        else:
+            smoothed_segment = current_segment
+        
+        for i, p in enumerate(smoothed_segment):
+            new_pt = {'x': int(p[0]), 'y': int(p[1]), 'pen_up': False}
+            if i == len(smoothed_segment) - 1:
+                 new_pt['pen_up'] = True # Assume last point is pen up
+            new_path_config.append(new_pt)
+            
+    return new_path_config
+
+
 def get_point_on_path(points, progress, easing='linear'):
     # Existing implementation unchanged
     # ---------------------------------------------------
-    # Helper: compute angle between three points (in degrees)
-    def _angle_between(p1, p2, p3):
-        # vectors p1->p2 and p2->p3
-        v1 = (p2[0] - p1[0], p2[1] - p1[1])
-        v2 = (p3[0] - p2[0], p3[1] - p2[1])
-        dot = v1[0] * v2[0] + v1[1] * v2[1]
-        norm1 = (v1[0]**2 + v1[1]**2) ** 0.5
-        norm2 = (v2[0]**2 + v2[1]**2) ** 0.5
-        if norm1 == 0 or norm2 == 0:
-            return 0.0
-        cos_theta = max(-1.0, min(1.0, dot / (norm1 * norm2)))
-        return math.degrees(math.acos(cos_theta))
-
-    # Helper: Chaikin corner‑cutting smoothing (no external deps)
-    def _chaikin_smooth(pts, iterations=2):
-        for _ in range(iterations):
-            new_pts = []
-            n = len(pts)
-            if n < 2:
-                return pts
-            new_pts.append(pts[0])  # keep first point
-            for i in range(n - 1):
-                p0 = pts[i]
-                p1 = pts[i + 1]
-                q = (0.75 * p0[0] + 0.25 * p1[0], 0.75 * p0[1] + 0.25 * p1[1])
-                r = (0.25 * p0[0] + 0.75 * p1[0], 0.25 * p0[1] + 0.75 * p1[1])
-                new_pts.extend([q, r])
-            new_pts.append(pts[-1])  # keep last point
-            pts = new_pts
-        return pts
-
-    # Helper: automatically smooth when sharp corners are present
-    def _auto_smooth_path(pts, angle_threshold=150, iterations=2):
-        # Detect any angle larger than threshold (i.e., very sharp turn)
-        for i in range(1, len(pts) - 1):
-            ang = _angle_between(pts[i - 1], pts[i], pts[i + 1])
-            if ang > angle_threshold:
-                # Apply Chaikin smoothing to the whole path
-                return _chaikin_smooth(pts, iterations=iterations)
-        return pts
-
+    # Helpers moved to module level: _angle_between, _chaikin_smooth, _auto_smooth_path
     # ---------------------------------------------------
-    # End of helper definitions – the original body of get_point_on_path follows unchanged.
 
     """
     Get position and tangent angle at a specific progress along a path.
@@ -7867,15 +7940,39 @@ def draw_path_follow(
                 try:
                     # Rasteriser le SVG aux dimensions correctes
                     svg_rgba = _rasterize_svg(svg_path, variables.resize_wd, variables.resize_ht)
-                    # Convertir RGBA -> BGR pour compatibilité
-                    svg_bgr = _composite_rgba(
-                        variables.drawn_frame.copy(),
-                        svg_rgba,
-                        variables.resize_wd // 2,
-                        variables.resize_ht // 2
-                    )
-                    variables.drawn_frame[:, :, :] = svg_bgr
-                    print(f"  ✅ SVG rasterisé et couplé appliqué")
+                    
+                    # Debug: Check if SVG is valid
+                    if svg_rgba is None or svg_rgba.size == 0:
+                        print(f"  ⚠️ Rasterized SVG is empty")
+                        variables.drawn_frame[:, :, :] = variables.img
+                    else:
+                        # Check alpha channel
+                        if svg_rgba.shape[2] == 4:
+                            alpha_mean = np.mean(svg_rgba[:, :, 3])
+                            print(f"  🔍 SVG rasterized: shape={svg_rgba.shape}, mean_alpha={alpha_mean:.2f}")
+                            
+                            if alpha_mean < 1.0: # Very low opacity
+                                print(f"  ⚠️ Rasterized SVG is mostly transparent. Checking content...")
+                                # Check if there is ANY content
+                                max_alpha = np.max(svg_rgba[:, :, 3])
+                                if max_alpha == 0:
+                                    print(f"  ❌ SVG is fully transparent! Using original image instead.")
+                                    variables.drawn_frame[:, :, :] = variables.img
+                                    # Skip composition
+                                    svg_rgba = None
+                        
+                        if svg_rgba is not None:
+                            # Convert RGBA -> BGR for compatibility
+                            # Use drawn_frame (stroke) as background so we don't lose the stroke 
+                            # if the SVG has transparency (unless it's fully opaque)
+                            svg_bgr = _composite_rgba(
+                                variables.drawn_frame.copy(),
+                                svg_rgba,
+                                variables.resize_wd // 2,
+                                variables.resize_ht // 2
+                            )
+                            variables.drawn_frame[:, :, :] = svg_bgr
+                            print(f"  ✅ SVG rasterisé et couplé appliqué")
                 except Exception as e:
                     print(f"  ⚠️ Erreur de rasterisation SVG: {e}, utilisation de l'image originale")
                     variables.drawn_frame[:, :, :] = variables.img
@@ -7947,7 +8044,8 @@ def draw_path_follow_then_color(
     speed_variation=PATH_FOLLOW_DEFAULT_SPEED_VARIATION, 
     point_sampling=PATH_FOLLOW_DEFAULT_SAMPLING,
     coloriage_pattern='diagonal',
-    path_config=None
+    path_config=None,
+    svg_path=None
 ):
     """
     Autonomous path follow with automatic coloring.
@@ -7994,7 +8092,8 @@ def draw_path_follow_then_color(
         jitter_amount=jitter_amount,
         speed_variation=speed_variation,
         point_sampling=point_sampling,
-        path_config=path_config
+        path_config=path_config,
+        svg_path=svg_path
     )
     
     print(f"  ✅ Phase 1 complete: Outlines drawn")
@@ -8110,7 +8209,7 @@ def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
     reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
-    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0)
+    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0), svg_path=None
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -8154,7 +8253,8 @@ def draw_masked_object(
                         reveal_radius=reveal_radius,
                         final_fill_color=final_fill_color,
                         apply_final_fill=apply_final_fill,
-                        stroke_color=stroke_color)
+                        stroke_color=stroke_color,
+                        svg_path=svg_path)
         return
     
     # For path_follow_then_color mode, use the autonomous path follow with auto-coloring
@@ -8165,7 +8265,8 @@ def draw_masked_object(
             skip_rate=skip_rate,
             black_pixel_threshold=black_pixel_threshold,
             coloriage_pattern=coloriage_pattern,
-            path_config=path_config
+            path_config=path_config,
+            svg_path=svg_path
         )
         return
     
@@ -9882,7 +9983,8 @@ def draw_layered_whiteboard_animations(
                         skip_rate=layer_skip_rate,
                         mode='path_follow_then_color',
                         coloriage_pattern=coloriage_pattern,
-                        path_config=path_config
+                        path_config=path_config,
+                        svg_path=layer.get('svg_path')
                     )
             elif layer_mode == 'morph':
                 # Mode morphing: transition fluide entre couches
@@ -9996,6 +10098,12 @@ def draw_layered_whiteboard_animations(
                         
                         # Switch to path_follow mode for point-by-point animation
                         layer_mode = 'path_follow'
+                        
+                        # Apply smoothing to the path if it exists
+                        if path_config:
+                            print(f"    ✨ Smoothing path with {len(path_config)} points...")
+                            path_config = _smooth_path_config(path_config, angle_threshold=20)
+                            print(f"    ✅ Path smoothed, new length: {len(path_config)}")
                     
                     # For image layers with path_config, automatically use path_follow animation
                     # if mode is 'draw' (similar to shape layers)
@@ -10072,7 +10180,8 @@ def draw_layered_whiteboard_animations(
                             reveal_radius=reveal_radius,
                             final_fill_color=final_fill_color,
                             apply_final_fill=apply_final_fill,
-                            stroke_color=stroke_color
+                            stroke_color=stroke_color,
+                            svg_path=layer.get('svg_path')
                         )
                     else:
                         # For follow_svg_path, we skip the standard drawing as it's handled by the entrance animation
