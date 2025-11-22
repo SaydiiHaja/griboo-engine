@@ -1,0 +1,50 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "type": "shape",
+          "z_index": 0,
+          "mode": "draw",
+          "scale": 0.3517488406410201,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "skip_rate": 6,
+          "svg_path": "doodle/arrow.svg",
+          "svg_sampling_rate": 8,
+          "svg_reverse": false,
+          "width": 151.10848794865709,
+          "height": 151.10848794865709,
+          "shape_config": {
+            "color": "#222222",
+            "fill_color": "#222222",
+            "stroke_width": 5
+          },
+          "position": {
+            "x": 515.1044523964279,
+            "y": 161.4835120513428
+          }
+        },
+        {
+          "type": "image",
+          "z_index": 0,
+          "mode": "static",
+          "scale": 0.49944506104328523,
+          "source_width": 800,
+          "source_height": 450,
+          "opacity": 1,
+          "width": 1432.8,
+          "height": 2162.4,
+          "image_path": "http://localhost:9000/assets/a261d81c-c065-4a25-afa4-d2ccd026e554.png?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251102%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251102T051707Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=af822d0499295aeb5a5d65a02e02a147ef210a2114cf0b4c4b3bf5bd66c692ce",
+          "position": {
+            "x": 77.9156492785794,
+            "y": -1
+          }
+        }
+      ]
+    }
+  ]
+}

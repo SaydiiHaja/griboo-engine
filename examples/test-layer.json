@@ -20,11 +20,11 @@
           "svg_sampling_rate": 8,
           "svg_reverse": false,
           "reveal_radius": 1,
-          "apply_final_fill": true,
-          "final_fill_color": "#222222",
           "reveal_mode": true,
+          "final_fill_color": "#00CCFF",
           "shape_config": {
-            "color": "#222222",
+            "color": "#FFAA33",
+            "fill_color": "#00CCFF",
             "width": 693.6746178290847,
             "height": 693.6723072901575
           },
