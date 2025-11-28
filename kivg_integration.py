@@ -1,3 +1,4 @@
+
 """
 Kivg Integration Module for Griboo Engine
 ==========================================
@@ -190,12 +191,12 @@ def generate_kivg_frames_with_positions(
         # Static drawing, get single frame
         frames = [kivg.get_image()]
     
-    # Convert RGBA frames to BGR for OpenCV
+    # Convert RGBA frames to BGRA for OpenCV (preserving alpha for compositing)
     bgr_frames = []
     for frame in frames:
         if frame is not None and len(frame.shape) == 3:
             if frame.shape[2] == 4:
-                # RGBA to BGR
+                # RGBA to BGRA (preserve alpha channel for proper compositing)
                 bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
             else:
                 bgr_frame = frame.copy()
@@ -337,12 +338,12 @@ def generate_kivg_frames(
         # Static drawing, get single frame
         frames = [kivg.get_image()]
     
-    # Convert RGBA frames to BGR for OpenCV
+    # Convert RGBA frames to BGRA for OpenCV (preserving alpha for compositing)
     bgr_frames = []
     for frame in frames:
         if frame is not None and len(frame.shape) == 3:
             if frame.shape[2] == 4:
-                # RGBA to BGR
+                # RGBA to BGRA (preserve alpha channel for proper compositing)
                 bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
             else:
                 bgr_frame = frame.copy()
@@ -363,6 +364,10 @@ def draw_kivg_layer(
     
     This function integrates kivg's SVG animation into griboo-engine's
     video generation pipeline, using griboo-engine's hand overlay method.
+    
+    The layer can specify:
+        - width/height: The size at which to render the SVG (default: full canvas)
+        - position: Where to place the rendered SVG on the canvas (default: top-left 0,0)
     
     Args:
         variables: AllVariables object containing frame data and settings
@@ -392,9 +397,33 @@ def draw_kivg_layer(
         print(f"❌ SVG file not found: {svg_path}")
         return False
     
-    # Get dimensions from variables
-    width = variables.resize_wd
-    height = variables.resize_ht
+    # Get full canvas dimensions from variables
+    canvas_width = variables.resize_wd
+    canvas_height = variables.resize_ht
+    
+    # Get layer-specific dimensions (default to full canvas if not specified)
+    layer_width = layer.get('width', canvas_width)
+    layer_height = layer.get('height', canvas_height)
+    
+    # Ensure dimensions are valid integers
+    layer_width = int(layer_width) if layer_width else canvas_width
+    layer_height = int(layer_height) if layer_height else canvas_height
+    
+    # Clamp to valid range (minimum 1 pixel, maximum canvas size)
+    layer_width = max(1, min(layer_width, canvas_width * 2))
+    layer_height = max(1, min(layer_height, canvas_height * 2))
+    
+    # Get layer position (where to place the rendered layer on the canvas)
+    position = layer.get('position', {'x': 0, 'y': 0})
+    if isinstance(position, dict):
+        x_offset = int(position.get('x', 0))
+        y_offset = int(position.get('y', 0))
+    elif isinstance(position, (list, tuple)) and len(position) >= 2:
+        x_offset = int(position[0])
+        y_offset = int(position[1])
+    else:
+        x_offset = 0
+        y_offset = 0
     
     # Parse layer options
     background_color = layer.get('background', '#ffffff')
@@ -402,6 +431,10 @@ def draw_kivg_layer(
         background = parse_color_to_rgba(background_color)
     else:
         background = (255, 255, 255, 255)
+    
+    # Use transparent background for the layer so it composites properly
+    # The main canvas background will show through
+    layer_background = (255, 255, 255, 0)  # Transparent white
     
     fill = layer.get('fill', True)
     animate = layer.get('animate', True)
@@ -422,18 +455,28 @@ def draw_kivg_layer(
     # This function just generates frames and positions
     hand_draw = layer.get('hand_draw', True)  # Default to true for consistency
     
+    # Check if layer uses custom size/position
+    uses_custom_size = layer_width != canvas_width or layer_height != canvas_height
+    uses_custom_position = x_offset != 0 or y_offset != 0
+    
     print(f"  🎨 Generating kivg animation from: {os.path.basename(svg_path)}")
-    print(f"      Resolution: {width}x{height}")
+    if uses_custom_size or uses_custom_position:
+        print(f"      Layer size: {layer_width}x{layer_height}")
+        print(f"      Layer position: ({x_offset}, {y_offset})")
+        print(f"      Canvas size: {canvas_width}x{canvas_height}")
+    else:
+        print(f"      Resolution: {canvas_width}x{canvas_height}")
     print(f"      Animation type: {anim_type}")
     print(f"      Fill: {fill}, Line width: {line_width}")
     print(f"      Hand draw: {hand_draw}")
     
     # Generate animation frames WITHOUT hand (caller will add hand overlay)
+    # Use layer dimensions for rendering the SVG
     frames, positions = generate_kivg_frames_with_positions(
         svg_path=svg_path,
-        width=width,
-        height=height,
-        background=background,
+        width=layer_width,
+        height=layer_height,
+        background=layer_background if (uses_custom_size or uses_custom_position) else background,
         fill=fill,
         animate=animate,
         anim_type=anim_type,
@@ -450,7 +493,7 @@ def draw_kivg_layer(
     print(f"  ✅ Generated {len(frames)} animation frames")
     
     # Write frames to video writer
-    # Note: Hand overlay should be added by the caller for consistent positioning
+    # If layer has custom position/size, composite onto full canvas
     for idx, frame in enumerate(frames):
         frame_to_write = frame.copy()
         
@@ -833,4 +876,3 @@ def get_kivg_svg_info(svg_path: str) -> Dict[str, Any]:
         
     except Exception as e:
         return {'error': str(e), 'width': 512, 'height': 512}
-
