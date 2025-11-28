@@ -417,16 +417,18 @@ def draw_kivg_layer(
     fps = layer.get('fps', variables.frame_rate)
     duration = layer.get('duration', None)
     
-    # Whether to show hand during drawing (using griboo-engine's method)
+    # Whether to show hand during drawing
+    # Note: Hand overlay is handled by the caller (griboo-engine's draw_kivg_animation)
+    # This function just generates frames and positions
     hand_draw = layer.get('hand_draw', True)  # Default to true for consistency
     
     print(f"  🎨 Generating kivg animation from: {os.path.basename(svg_path)}")
     print(f"      Resolution: {width}x{height}")
     print(f"      Animation type: {anim_type}")
     print(f"      Fill: {fill}, Line width: {line_width}")
-    print(f"      Hand draw: {hand_draw} (using griboo-engine method)")
+    print(f"      Hand draw: {hand_draw}")
     
-    # Generate animation frames WITHOUT hand (we'll add it with griboo-engine's method)
+    # Generate animation frames WITHOUT hand (caller will add hand overlay)
     frames, positions = generate_kivg_frames_with_positions(
         svg_path=svg_path,
         width=width,
@@ -447,38 +449,10 @@ def draw_kivg_layer(
     
     print(f"  ✅ Generated {len(frames)} animation frames")
     
-    # Write frames to video writer, adding hand overlay if configured
+    # Write frames to video writer
+    # Note: Hand overlay should be added by the caller for consistent positioning
     for idx, frame in enumerate(frames):
         frame_to_write = frame.copy()
-        
-        # Add hand overlay using griboo-engine's method if hand_draw is enabled
-        if hand_draw and hasattr(variables, 'hand') and variables.hand is not None:
-            # Get position for this frame
-            if idx < len(positions):
-                hand_coord_x, hand_coord_y = positions[idx]
-            else:
-                hand_coord_x, hand_coord_y = width // 2, height // 2
-            
-            # Import draw_hand_on_img from griboo-engine
-            # This function overlays the hand at the specified coordinates
-            try:
-                # Use griboo-engine's draw_hand_on_img function
-                from griboo_engine import draw_hand_on_img
-                frame_to_write = draw_hand_on_img(
-                    frame_to_write,
-                    variables.hand,
-                    hand_coord_x,
-                    hand_coord_y,
-                    variables.hand_mask_inv,
-                    variables.hand_ht,
-                    variables.hand_wd,
-                    height,
-                    width
-                )
-            except ImportError:
-                # If import fails, try to access it from the module namespace
-                # This handles the case where we're running from within griboo-engine
-                pass
         
         if hasattr(variables, 'video_writer') and variables.video_writer is not None:
             variables.video_writer.write(frame_to_write)
@@ -712,9 +686,8 @@ def extract_kivg_path_points(svg_path: str, sampling: int = 1) -> List[Dict[str,
                 # Start of a new subpath
                 if segment_points:
                     # Mark the last point of previous segment as pen_up
-                    if segment_points:
-                        last_point = segment_points[-1]
-                        last_point['pen_up'] = True
+                    last_point = segment_points[-1]
+                    last_point['pen_up'] = True
                     points.extend(segment_points)
                 segment_points = []
                 
@@ -777,9 +750,8 @@ def extract_kivg_path_points(svg_path: str, sampling: int = 1) -> List[Dict[str,
         
         # Add any remaining segment points
         if segment_points:
-            if segment_points:
-                last_point = segment_points[-1]
-                last_point['pen_up'] = True
+            last_point = segment_points[-1]
+            last_point['pen_up'] = True
             points.extend(segment_points)
         
         # Apply sampling
