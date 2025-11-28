@@ -9,7 +9,10 @@ into the griboo-engine system as a 'kivg_draw' animation mode.
 Features:
 - Progressive SVG path drawing animation using kivg's rendering
 - Support for both sequential and parallel path animation
-- Hand overlay using griboo-engine's existing hand drawing method
+- Hand overlay with two rendering modes:
+  * 'griboo': Uses griboo-engine's existing hand drawing method (default)
+  * 'kivg': Uses kivg's native HandOverlay for a more authentic effect
+- Customizable hand image, scale, and offset
 - Frame-by-frame export for video generation
 - Integration with griboo-engine's layer system
 
@@ -28,10 +31,23 @@ Usage:
                 "line_color": [0, 0, 0, 255],
                 "fps": 30,
                 "duration": 2.0,
-                "hand_draw": true
+                "hand_draw": true,
+                "hand_render_mode": "kivg",
+                "hand_scale": 0.30,
+                "hand_offset": [-18, -140]
             }
         ]
     }
+
+Hand Rendering Modes:
+    - 'griboo' (default): Uses griboo-engine's hand overlay method.
+      Provides consistency with other griboo-engine animations.
+      Works with custom layer sizes and positions.
+    
+    - 'kivg': Uses kivg's native HandOverlay class.
+      Provides a more authentic whiteboard-style drawing effect.
+      Best for full-canvas animations without custom positioning.
+      Supports custom hand images via the 'hand_image' option.
 """
 
 import os
@@ -45,13 +61,32 @@ plugins_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plugins'
 if plugins_dir not in sys.path:
     sys.path.insert(0, plugins_dir)
 
-# Import kivg module
+# Import kivg module and HandOverlay
 KIVG_AVAILABLE = False
-try:
-    from kivg import Kivg
-    KIVG_AVAILABLE = True
-except ImportError:
-    print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
+KIVG_HAND_OVERLAY_AVAILABLE = False
+Kivg = None  # Will be set if available
+HandOverlay = None  # Will be set if available
+
+def _import_kivg_modules():
+    """Import kivg modules and set availability flags."""
+    global KIVG_AVAILABLE, KIVG_HAND_OVERLAY_AVAILABLE, Kivg, HandOverlay
+    
+    try:
+        from kivg import Kivg as KivgClass
+        Kivg = KivgClass
+        KIVG_AVAILABLE = True
+    except ImportError:
+        print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
+        return
+    
+    try:
+        from kivg.rendering.hand_overlay import HandOverlay as HO
+        HandOverlay = HO
+        KIVG_HAND_OVERLAY_AVAILABLE = True
+    except ImportError:
+        print("⚠️ Warning: kivg HandOverlay not available. Using fallback hand rendering.")
+
+_import_kivg_modules()
 
 # Hand positioning constants for kivg layer drawing
 # These offsets align the pen tip of the hand image with the drawing position
@@ -181,7 +216,7 @@ def generate_kivg_frames_with_positions(
             - frames: List of BGR numpy arrays (without hand)
             - positions: List of (x, y) tuples for hand positioning
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot generate frames")
         return [], []
     
@@ -326,7 +361,7 @@ def generate_kivg_frames(
     Returns:
         List of BGR numpy arrays representing animation frames
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot generate frames")
         return []
     
@@ -377,6 +412,200 @@ def generate_kivg_frames(
     return bgr_frames
 
 
+def generate_kivg_frames_with_hand_overlay(
+    svg_path: str,
+    width: int,
+    height: int,
+    background: Tuple[int, int, int, int] = (255, 255, 255, 255),
+    fill: bool = True,
+    animate: bool = True,
+    anim_type: str = "seq",
+    line_width: int = 2,
+    line_color: Tuple[int, int, int, int] = (0, 0, 0, 255),
+    fps: int = 30,
+    duration: Optional[float] = None,
+    hand_image: Optional[str] = None,
+    hand_scale: float = 0.30,
+    hand_offset: Tuple[int, int] = (-18, -140)
+) -> List[np.ndarray]:
+    """
+    Generate animation frames for an SVG using kivg with native HandOverlay.
+    
+    This function uses kivg's built-in HandOverlay for a more authentic
+    whiteboard-style drawing animation. The hand image follows the stroke
+    being drawn and provides a seamless drawing effect.
+    
+    Args:
+        svg_path: Path to the SVG file
+        width: Output frame width
+        height: Output frame height
+        background: RGBA background color (0-255)
+        fill: Whether to fill shapes after drawing
+        animate: Whether to animate the drawing
+        anim_type: Animation type ("seq" or "par")
+        line_width: Width of drawn lines
+        line_color: RGBA color for lines (0-255)
+        fps: Frames per second for animation
+        duration: Optional duration in seconds
+        hand_image: Path to custom hand image (uses default if None)
+        hand_scale: Scale factor for hand image (0.0-1.0, default 0.30)
+        hand_offset: Offset (x, y) from drawing point for hand positioning
+        
+    Returns:
+        List of BGRA numpy arrays representing animation frames with hand overlay
+    """
+    if not KIVG_AVAILABLE or Kivg is None:
+        print("❌ Kivg not available, cannot generate frames")
+        return []
+    
+    if not os.path.exists(svg_path):
+        print(f"❌ SVG file not found: {svg_path}")
+        return []
+    
+    # Create kivg renderer
+    kivg = Kivg(width=width, height=height, background=background)
+    
+    # Calculate duration based on animation step if not specified
+    if duration is not None:
+        dur = duration / fps if fps > 0 else 0.02
+    else:
+        dur = 0.02  # Default duration per step
+    
+    # Draw the SVG with animation using kivg's native hand_draw feature
+    frames = kivg.draw(
+        svg_path,
+        animate=animate,
+        anim_type=anim_type,
+        fill=fill,
+        line_width=line_width,
+        line_color=line_color,
+        dur=dur,
+        fps=fps,
+        hand_draw=True,  # Use kivg's native hand rendering
+        hand_image=hand_image,
+        hand_scale=hand_scale,
+        hand_offset=hand_offset
+    )
+    
+    if frames is None:
+        # Static drawing, get single frame
+        frames = [kivg.get_image()]
+    
+    # Convert RGBA frames to BGRA for OpenCV
+    bgr_frames = []
+    for frame in frames:
+        if frame is not None and len(frame.shape) == 3:
+            if frame.shape[2] == 4:
+                # RGBA to BGRA for OpenCV compatibility
+                bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGRA)
+            else:
+                bgr_frame = frame.copy()
+            bgr_frames.append(bgr_frame)
+    
+    return bgr_frames
+
+
+def create_hand_overlay(
+    hand_image_path: Optional[str] = None,
+    hand_scale: float = 0.30,
+    hand_offset: Tuple[int, int] = (-18, -140)
+) -> Optional[Any]:
+    """
+    Create a HandOverlay instance for use with kivg animations.
+    
+    This function provides a convenient way to create a HandOverlay
+    that can be used to overlay a drawing hand on animation frames.
+    
+    Args:
+        hand_image_path: Path to custom hand image (uses default if None)
+        hand_scale: Scale factor for hand image (0.0-1.0, default 0.30)
+        hand_offset: Offset (x, y) from drawing point for hand positioning
+        
+    Returns:
+        HandOverlay instance if available and creation succeeds, None otherwise
+    """
+    if not KIVG_HAND_OVERLAY_AVAILABLE or HandOverlay is None:
+        return None
+    
+    try:
+        return HandOverlay(
+            hand_image_path=hand_image_path,
+            scale=hand_scale,
+            offset=hand_offset
+        )
+    except Exception as e:
+        print(f"  ⚠️ Failed to create HandOverlay: {e}")
+        return None
+
+
+def overlay_hand_on_frame(
+    frame: np.ndarray,
+    x: int,
+    y: int,
+    hand_overlay: Optional[Any] = None,
+    hand_image_path: Optional[str] = None,
+    hand_scale: float = 0.30,
+    hand_offset: Tuple[int, int] = (-18, -140)
+) -> np.ndarray:
+    """
+    Overlay a drawing hand on a single frame using kivg's HandOverlay.
+    
+    This function can be used to add hand overlay to individual frames,
+    useful for custom animation workflows or post-processing.
+    
+    Args:
+        frame: The frame image (RGBA or BGR numpy array)
+        x: X coordinate of the drawing point
+        y: Y coordinate of the drawing point
+        hand_overlay: Existing HandOverlay instance (creates new one if None)
+        hand_image_path: Path to custom hand image (used if hand_overlay is None)
+        hand_scale: Scale factor for hand image (used if hand_overlay is None)
+        hand_offset: Offset (x, y) from drawing point (used if hand_overlay is None)
+        
+    Returns:
+        Frame with hand overlay applied, or original frame if overlay fails
+    """
+    if not KIVG_HAND_OVERLAY_AVAILABLE or HandOverlay is None:
+        return frame
+    
+    # Create or use existing hand overlay
+    if hand_overlay is None:
+        try:
+            hand_overlay = HandOverlay(
+                hand_image_path=hand_image_path,
+                scale=hand_scale,
+                offset=hand_offset
+            )
+        except Exception as e:
+            print(f"  ⚠️ Failed to create HandOverlay: {e}")
+            return frame
+    
+    if hand_overlay is None or not hand_overlay.is_loaded:
+        return frame
+    
+    # Ensure frame is in RGBA format for overlay
+    if len(frame.shape) == 3:
+        if frame.shape[2] == 3:
+            # BGR to RGBA
+            frame_rgba = cv2.cvtColor(frame, cv2.COLOR_BGR2RGBA)
+        elif frame.shape[2] == 4:
+            # Already BGRA or RGBA, check and convert if needed
+            frame_rgba = frame.copy()
+        else:
+            return frame
+    else:
+        return frame
+    
+    # Apply hand overlay
+    result = hand_overlay.overlay_at_position(frame_rgba, x, y)
+    
+    # Convert back to original format if needed
+    if frame.shape[2] == 3:
+        result = cv2.cvtColor(result, cv2.COLOR_RGBA2BGR)
+    
+    return result
+
+
 def draw_kivg_layer(
     variables: Any,
     layer: Dict[str, Any],
@@ -388,23 +617,44 @@ def draw_kivg_layer(
     Draw a kivg layer by generating animation frames and writing them.
     
     This function integrates kivg's SVG animation into griboo-engine's
-    video generation pipeline, using griboo-engine's hand overlay method.
+    video generation pipeline with support for hand overlay rendering.
     
     The layer can specify:
         - width/height: The size at which to render the SVG (default: full canvas)
         - position: Where to place the rendered SVG on the canvas (default: top-left 0,0)
+        - hand_draw: Whether to show a drawing hand (default: True)
+        - hand_render_mode: 'kivg' to use kivg's native HandOverlay, 'griboo' for 
+          griboo-engine's method (default: 'griboo')
+        - hand_image: Custom hand image path (for 'kivg' mode)
+        - hand_scale: Hand image scale factor 0.0-1.0 (for 'kivg' mode, default: 0.30)
+        - hand_offset: Hand offset as [x, y] tuple (for 'kivg' mode, default: [-18, -140])
     
     Args:
         variables: AllVariables object containing frame data and settings
-        layer: Layer configuration dictionary
+        layer: Layer configuration dictionary with options:
+            - svg_path: Path to the SVG file (required)
+            - width/height: Layer dimensions
+            - position: Layer position {'x': x, 'y': y}
+            - fill: Whether to fill shapes (default: True)
+            - animate: Whether to animate drawing (default: True)
+            - anim_type: Animation type 'seq' or 'par' (default: 'seq')
+            - line_width: Stroke width (default: 2)
+            - line_color: Stroke color as [R, G, B, A]
+            - fps: Frames per second
+            - duration: Animation duration in seconds
+            - hand_draw: Enable hand overlay (default: True)
+            - hand_render_mode: 'kivg' or 'griboo' (default: 'griboo')
+            - hand_image: Custom hand image path
+            - hand_scale: Hand scale factor (default: 0.30)
+            - hand_offset: Hand offset [x, y] (default: [-18, -140])
         base_path: Base path for resolving relative file paths
-        hand_path: Path to hand image for overlay
-        hand_mask_path: Path to hand mask for overlay
+        hand_path: Path to hand image for overlay (used with 'griboo' mode)
+        hand_mask_path: Path to hand mask for overlay (used with 'griboo' mode)
         
     Returns:
         True if successful, False otherwise
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot draw layer")
         return False
     
@@ -478,9 +728,33 @@ def draw_kivg_layer(
     # Whether to show hand during drawing
     hand_draw = layer.get('hand_draw', True)  # Default to true for consistency
     
+    # Hand rendering mode: 'kivg' uses kivg's native HandOverlay, 'griboo' uses griboo-engine's method
+    hand_render_mode = layer.get('hand_render_mode', 'griboo')
+    
+    # Hand customization options (used when hand_render_mode is 'kivg')
+    custom_hand_image = layer.get('hand_image', None)
+    custom_hand_scale = layer.get('hand_scale', 0.30)
+    custom_hand_offset = layer.get('hand_offset', (-18, -140))
+    if isinstance(custom_hand_offset, list):
+        custom_hand_offset = tuple(custom_hand_offset)
+    
     # Check if layer uses custom size/position
     uses_custom_size = layer_width != canvas_width or layer_height != canvas_height
     uses_custom_position = x_offset != 0 or y_offset != 0
+    
+    # Determine if we should use kivg's native hand rendering
+    # Requirements for kivg hand rendering:
+    # 1. Hand drawing is enabled
+    # 2. User requested 'kivg' render mode
+    # 3. HandOverlay is available from kivg module
+    # 4. Layer is full canvas size (no custom dimensions)
+    # 5. Layer is at origin (no custom position)
+    # Note: Custom size/position requires coordinate transformation which
+    #       kivg's internal hand rendering doesn't support
+    wants_kivg_hand = hand_draw and hand_render_mode == 'kivg'
+    kivg_hand_available = KIVG_HAND_OVERLAY_AVAILABLE and HandOverlay is not None
+    supports_kivg_hand = not uses_custom_size and not uses_custom_position
+    use_kivg_hand = wants_kivg_hand and kivg_hand_available and supports_kivg_hand
     
     print(f"  🎨 Generating kivg animation from: {os.path.basename(svg_path)}")
     if uses_custom_size or uses_custom_position:
@@ -492,22 +766,44 @@ def draw_kivg_layer(
     print(f"      Animation type: {anim_type}")
     print(f"      Fill: {fill}, Line width: {line_width}")
     print(f"      Hand draw: {hand_draw}")
+    if hand_draw:
+        print(f"      Hand render mode: {hand_render_mode} {'(using kivg HandOverlay)' if use_kivg_hand else '(using griboo-engine)'}")
     
-    # Generate animation frames WITHOUT hand (we'll add hand separately)
-    # Use layer dimensions for rendering the SVG
-    frames, positions = generate_kivg_frames_with_positions(
-        svg_path=svg_path,
-        width=layer_width,
-        height=layer_height,
-        background=layer_background if (uses_custom_size or uses_custom_position) else background,
-        fill=fill,
-        animate=animate,
-        anim_type=anim_type,
-        line_width=line_width,
-        line_color=line_color,
-        fps=fps,
-        duration=duration
-    )
+    # Generate animation frames
+    if use_kivg_hand:
+        # Use kivg's native hand rendering directly
+        frames = generate_kivg_frames_with_hand_overlay(
+            svg_path=svg_path,
+            width=layer_width,
+            height=layer_height,
+            background=background,
+            fill=fill,
+            animate=animate,
+            anim_type=anim_type,
+            line_width=line_width,
+            line_color=line_color,
+            fps=fps,
+            duration=duration,
+            hand_image=custom_hand_image,
+            hand_scale=custom_hand_scale,
+            hand_offset=custom_hand_offset
+        )
+        positions = []  # Not needed when using kivg's hand rendering
+    else:
+        # Generate frames WITHOUT hand (we'll add hand separately using griboo-engine's method)
+        frames, positions = generate_kivg_frames_with_positions(
+            svg_path=svg_path,
+            width=layer_width,
+            height=layer_height,
+            background=layer_background if (uses_custom_size or uses_custom_position) else background,
+            fill=fill,
+            animate=animate,
+            anim_type=anim_type,
+            line_width=line_width,
+            line_color=line_color,
+            fps=fps,
+            duration=duration
+        )
     
     if not frames:
         print("  ⚠️ No frames generated from kivg")
@@ -522,13 +818,14 @@ def draw_kivg_layer(
         # Create white canvas matching video writer dimensions
         base_canvas = np.ones((canvas_height, canvas_width, 3), dtype=np.uint8) * 255
     
-    # Get hand data from variables if hand_draw is enabled
+    # Get hand data from variables if hand_draw is enabled and NOT using kivg's native hand
     hand = None
     hand_mask_inv = None
     hand_ht = 0
     hand_wd = 0
     
-    if hand_draw and hasattr(variables, 'hand') and variables.hand is not None:
+    # Only load hand data if using griboo-engine's hand rendering method
+    if hand_draw and not use_kivg_hand and hasattr(variables, 'hand') and variables.hand is not None:
         hand = variables.hand
         hand_mask_inv = variables.hand_mask_inv
         hand_ht = variables.hand_ht
@@ -578,8 +875,9 @@ def draw_kivg_layer(
             else:
                 frame_to_write = frame.copy()
         
-        # Add hand overlay if enabled and hand data is available
-        if hand_draw and hand is not None and idx < len(positions):
+        # Add hand overlay if enabled using griboo-engine's method
+        # (Skip if using kivg's native hand rendering - already included in frames)
+        if hand_draw and not use_kivg_hand and hand is not None and idx < len(positions):
             # Get the drawing position for this frame
             pos_x, pos_y = positions[idx]
             
