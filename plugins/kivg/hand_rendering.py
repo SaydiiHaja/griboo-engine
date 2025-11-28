@@ -383,23 +383,22 @@ class HandRenderer:
         canvas_region = result[dst_y1:dst_y2, dst_x1:dst_x2]
         
         # Perform alpha blending with opacity support
-        if hand_region.shape[2] == 4 and len(canvas_region.shape) == 3:
+        if hand_region.shape[2] == 4 and len(canvas_region.shape) == 3 and canvas_region.shape[2] >= 3:
             # Apply opacity to alpha channel
             alpha = hand_region[:, :, 3:4].astype(float) / 255.0 * self.config.opacity
             
-            if canvas_region.shape[2] >= 3:
-                # Blend RGB channels
-                blended = (hand_region[:, :, :3].astype(float) * alpha + 
-                          canvas_region[:, :, :3].astype(float) * (1 - alpha))
-                
-                # Update result
-                result[dst_y1:dst_y2, dst_x1:dst_x2, :3] = blended.astype(np.uint8)
-                
-                # Blend alpha channel if canvas has alpha
-                if canvas_region.shape[2] == 4:
-                    blended_alpha = (hand_region[:, :, 3:4].astype(float) * self.config.opacity + 
-                                   canvas_region[:, :, 3:4].astype(float) * (1 - alpha))
-                    result[dst_y1:dst_y2, dst_x1:dst_x2, 3:4] = blended_alpha.astype(np.uint8)
+            # Blend RGB channels using standard alpha compositing: result = src * alpha + dst * (1 - alpha)
+            blended = (hand_region[:, :, :3].astype(float) * alpha + 
+                      canvas_region[:, :, :3].astype(float) * (1 - alpha))
+            
+            # Update result
+            result[dst_y1:dst_y2, dst_x1:dst_x2, :3] = blended.astype(np.uint8)
+            
+            # Blend alpha channel if canvas has alpha using Porter-Duff over: out_alpha = src_alpha + dst_alpha * (1 - src_alpha)
+            if canvas_region.shape[2] == 4:
+                canvas_alpha = canvas_region[:, :, 3:4].astype(float) / 255.0
+                blended_alpha = (alpha + canvas_alpha * (1 - alpha)) * 255.0
+                result[dst_y1:dst_y2, dst_x1:dst_x2, 3:4] = blended_alpha.astype(np.uint8)
         
         return result
     
@@ -465,7 +464,7 @@ def enable_hand_drawing(kivg_instance: Any,
         
     Example:
         from kivg import Kivg
-        from kivg.hand_renderer import enable_hand_drawing
+        from kivg.hand_rendering import enable_hand_drawing
         
         kivg = Kivg(my_widget)
         hand = enable_hand_drawing(kivg, 'path/to/hand.png')
