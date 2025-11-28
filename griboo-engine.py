@@ -253,6 +253,13 @@ PATH_FOLLOW_DEFAULT_JITTER = 2.0  # OK
 PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # OK
 PATH_FOLLOW_DEFAULT_SAMPLING = 5  # Increased from 3 for faster rendering (skip more points)
 PATH_FOLLOW_DEFAULT_REVEAL_RADIUS = 15  # Rayon du cercle de révélation pour le mode reveal
+
+# Hand/pen tip offset constants for proper alignment with SVG stroke paths
+# These ratios define where the pen tip is located within the cropped hand image
+# The hand is offset so that the pen tip aligns with the drawing point on the stroke
+HAND_PEN_TIP_OFFSET_X_RATIO = 0.56  # Pen tip X position: 56% from left edge of hand image
+HAND_PEN_TIP_OFFSET_Y_RATIO = 1.0   # Pen tip Y position: 100% from top (at bottom edge)
+
 # Aspect ratio warning threshold for non-uniform scaling detection
 ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
 
@@ -2789,13 +2796,27 @@ def draw_hand_on_img(
     img_ht,
     img_wd,
 ):
-    """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données."""
+    """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données.
+    
+    La main est positionnée de manière à ce que la pointe du stylo (située à environ 56% 
+    depuis le bord gauche et 100% depuis le haut de l'image de la main) s'aligne avec les 
+    coordonnées de dessin données. Cela garantit que le stylo suit correctement le tracé SVG.
+    """
+    # Apply pen tip offset to position the pen tip at the drawing coordinates
+    # The pen tip is located at approximately (56% from left, 100% from top) of the hand image
+    pen_tip_offset_x = int(hand_wd * HAND_PEN_TIP_OFFSET_X_RATIO)
+    pen_tip_offset_y = int(hand_ht * HAND_PEN_TIP_OFFSET_Y_RATIO)
+    
+    # Adjust coordinates so the pen tip aligns with the drawing point
+    adjusted_coord_x = drawing_coord_x - pen_tip_offset_x
+    adjusted_coord_y = drawing_coord_y - pen_tip_offset_y
+    
     # CACHE OPTIMIZATION: Use cached crop calculations if available
     if CACHE_AVAILABLE:
         cache = get_cache()
         crop_info = cache.get_hand_crop(
             hand, hand_mask_inv,
-            drawing_coord_x, drawing_coord_y,
+            adjusted_coord_x, adjusted_coord_y,
             hand_ht, hand_wd, img_ht, img_wd
         )
         hand_cropped = crop_info['hand_crop']
@@ -2806,20 +2827,20 @@ def draw_hand_on_img(
         # Fallback: compute without cache
         # Calculate intersection with image bounds
         # Handle negative coordinates (off-screen left/top)
-        x_start = max(0, drawing_coord_x)
-        y_start = max(0, drawing_coord_y)
+        x_start = max(0, adjusted_coord_x)
+        y_start = max(0, adjusted_coord_y)
         
         # Handle off-screen right/bottom
-        x_end = min(img_wd, drawing_coord_x + hand_wd)
-        y_end = min(img_ht, drawing_coord_y + hand_ht)
+        x_end = min(img_wd, adjusted_coord_x + hand_wd)
+        y_end = min(img_ht, adjusted_coord_y + hand_ht)
         
         # Check if there is any overlap
         if x_end <= x_start or y_end <= y_start:
             return drawing
             
         # Calculate crop coordinates within the hand image
-        hand_x_start = x_start - drawing_coord_x
-        hand_y_start = y_start - drawing_coord_y
+        hand_x_start = x_start - adjusted_coord_x
+        hand_y_start = y_start - adjusted_coord_y
         hand_x_end = hand_x_start + (x_end - x_start)
         hand_y_end = hand_y_start + (y_end - y_start)
         
