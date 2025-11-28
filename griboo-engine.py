@@ -2798,9 +2798,9 @@ def draw_hand_on_img(
 ):
     """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données.
     
-    The hand is positioned so that the pen tip (located at approximately 56% from left,
-    100% from top of the hand image) aligns with the given drawing coordinates.
-    This ensures the pen follows the SVG stroke path correctly.
+    La main est positionnée de manière à ce que la pointe du stylo (située à environ 56% 
+    depuis le bord gauche et 100% depuis le haut de l'image de la main) s'aligne avec les 
+    coordonnées de dessin données. Cela garantit que le stylo suit correctement le tracé SVG.
     """
     # Apply pen tip offset to position the pen tip at the drawing coordinates
     # The pen tip is located at approximately (56% from left, 100% from top) of the hand image
