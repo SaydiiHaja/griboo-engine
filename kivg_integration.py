@@ -61,20 +61,32 @@ plugins_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'plugins'
 if plugins_dir not in sys.path:
     sys.path.insert(0, plugins_dir)
 
-# Import kivg module
+# Import kivg module and HandOverlay
 KIVG_AVAILABLE = False
 KIVG_HAND_OVERLAY_AVAILABLE = False
-try:
-    from kivg import Kivg
-    KIVG_AVAILABLE = True
-    # Try to import HandOverlay from kivg's rendering module
+Kivg = None  # Will be set if available
+HandOverlay = None  # Will be set if available
+
+def _import_kivg_modules():
+    """Import kivg modules and set availability flags."""
+    global KIVG_AVAILABLE, KIVG_HAND_OVERLAY_AVAILABLE, Kivg, HandOverlay
+    
     try:
-        from kivg.rendering.hand_overlay import HandOverlay
+        from kivg import Kivg as KivgClass
+        Kivg = KivgClass
+        KIVG_AVAILABLE = True
+    except ImportError:
+        print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
+        return
+    
+    try:
+        from kivg.rendering.hand_overlay import HandOverlay as HO
+        HandOverlay = HO
         KIVG_HAND_OVERLAY_AVAILABLE = True
     except ImportError:
         print("⚠️ Warning: kivg HandOverlay not available. Using fallback hand rendering.")
-except ImportError:
-    print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
+
+_import_kivg_modules()
 
 # Hand positioning constants for kivg layer drawing
 # These offsets align the pen tip of the hand image with the drawing position
@@ -204,7 +216,7 @@ def generate_kivg_frames_with_positions(
             - frames: List of BGR numpy arrays (without hand)
             - positions: List of (x, y) tuples for hand positioning
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot generate frames")
         return [], []
     
@@ -349,7 +361,7 @@ def generate_kivg_frames(
     Returns:
         List of BGR numpy arrays representing animation frames
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot generate frames")
         return []
     
@@ -442,7 +454,7 @@ def generate_kivg_frames_with_hand_overlay(
     Returns:
         List of BGRA numpy arrays representing animation frames with hand overlay
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot generate frames")
         return []
     
@@ -510,16 +522,20 @@ def create_hand_overlay(
         hand_offset: Offset (x, y) from drawing point for hand positioning
         
     Returns:
-        HandOverlay instance if available, None otherwise
+        HandOverlay instance if available and creation succeeds, None otherwise
     """
-    if not KIVG_HAND_OVERLAY_AVAILABLE:
+    if not KIVG_HAND_OVERLAY_AVAILABLE or HandOverlay is None:
         return None
     
-    return HandOverlay(
-        hand_image_path=hand_image_path,
-        scale=hand_scale,
-        offset=hand_offset
-    )
+    try:
+        return HandOverlay(
+            hand_image_path=hand_image_path,
+            scale=hand_scale,
+            offset=hand_offset
+        )
+    except Exception as e:
+        print(f"  ⚠️ Failed to create HandOverlay: {e}")
+        return None
 
 
 def overlay_hand_on_frame(
@@ -547,18 +563,22 @@ def overlay_hand_on_frame(
         hand_offset: Offset (x, y) from drawing point (used if hand_overlay is None)
         
     Returns:
-        Frame with hand overlay applied
+        Frame with hand overlay applied, or original frame if overlay fails
     """
-    if not KIVG_HAND_OVERLAY_AVAILABLE:
+    if not KIVG_HAND_OVERLAY_AVAILABLE or HandOverlay is None:
         return frame
     
     # Create or use existing hand overlay
     if hand_overlay is None:
-        hand_overlay = HandOverlay(
-            hand_image_path=hand_image_path,
-            scale=hand_scale,
-            offset=hand_offset
-        )
+        try:
+            hand_overlay = HandOverlay(
+                hand_image_path=hand_image_path,
+                scale=hand_scale,
+                offset=hand_offset
+            )
+        except Exception as e:
+            print(f"  ⚠️ Failed to create HandOverlay: {e}")
+            return frame
     
     if hand_overlay is None or not hand_overlay.is_loaded:
         return frame
@@ -634,7 +654,7 @@ def draw_kivg_layer(
     Returns:
         True if successful, False otherwise
     """
-    if not KIVG_AVAILABLE:
+    if not KIVG_AVAILABLE or Kivg is None:
         print("❌ Kivg not available, cannot draw layer")
         return False
     
@@ -723,13 +743,18 @@ def draw_kivg_layer(
     uses_custom_position = x_offset != 0 or y_offset != 0
     
     # Determine if we should use kivg's native hand rendering
-    use_kivg_hand = (
-        hand_draw and 
-        hand_render_mode == 'kivg' and 
-        KIVG_HAND_OVERLAY_AVAILABLE and
-        not uses_custom_size and 
-        not uses_custom_position
-    )
+    # Requirements for kivg hand rendering:
+    # 1. Hand drawing is enabled
+    # 2. User requested 'kivg' render mode
+    # 3. HandOverlay is available from kivg module
+    # 4. Layer is full canvas size (no custom dimensions)
+    # 5. Layer is at origin (no custom position)
+    # Note: Custom size/position requires coordinate transformation which
+    #       kivg's internal hand rendering doesn't support
+    wants_kivg_hand = hand_draw and hand_render_mode == 'kivg'
+    kivg_hand_available = KIVG_HAND_OVERLAY_AVAILABLE and HandOverlay is not None
+    supports_kivg_hand = not uses_custom_size and not uses_custom_position
+    use_kivg_hand = wants_kivg_hand and kivg_hand_available and supports_kivg_hand
     
     print(f"  🎨 Generating kivg animation from: {os.path.basename(svg_path)}")
     if uses_custom_size or uses_custom_position:
