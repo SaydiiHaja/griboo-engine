@@ -312,24 +312,27 @@ class Kivg:
             # Get the current frame image
             frame_image = self.canvas.get_image()
             
-            # Get the current drawing position (even if hand is not enabled)
-            current_pos = self._get_current_drawing_position(
-                anim_list, current_anim_idx, anim_type
-            )
-            
-            # Store position for this frame
-            if current_pos is not None:
-                self._drawing_positions.append(current_pos)
-            else:
-                # Fallback to center if no position found
-                self._drawing_positions.append((self.width // 2, self.height // 2))
-            
-            # Add hand overlay if enabled and we're during stroke animation
-            if (self._hand_draw_enabled and self._hand_overlay is not None 
-                and self._hand_overlay.is_loaded and is_during_stroke and current_pos is not None):
-                frame_image = self._hand_overlay.overlay_at_position(
-                    frame_image, current_pos[0], current_pos[1]
+            # Store positions ONLY during stroke animation (not during fill)
+            if is_during_stroke:
+                # Get the current drawing position
+                current_pos = self._get_current_drawing_position(
+                    anim_list, current_anim_idx, anim_type
                 )
+                
+                # Store position for this frame (only if drawing stroke)
+                if current_pos is not None:
+                    self._drawing_positions.append(current_pos)
+                else:
+                    # Fallback to center if no position found
+                    self._drawing_positions.append((self.width // 2, self.height // 2))
+                
+                # Add hand overlay if enabled
+                if (self._hand_draw_enabled and self._hand_overlay is not None 
+                    and self._hand_overlay.is_loaded and current_pos is not None):
+                    frame_image = self._hand_overlay.overlay_at_position(
+                        frame_image, current_pos[0], current_pos[1]
+                    )
+            # During fill: don't store any positions (circle will disappear)
             
             frames.append(frame_image)
         

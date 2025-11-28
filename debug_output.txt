@@ -1,0 +1,92 @@
+✅ Configuration personnalisée chargée depuis: examples/kivg_draw_demo.json
+
+==================================================
+🎬 Lancement de l'animation Whiteboard
+Images sources: 0 image(s)
+Paramètres: Split=15, FPS=30, Skip=8
+Mode d'animation: draw
+Ratio d'aspect: original, Qualité (CRF): 18
+🔧 Configuration personnalisée par slide activée
+==================================================
+
+============================================================
+🎬 TRAITEMENT DE 1 SLIDE(S) DEPUIS LA CONFIGURATION
+============================================================
+
+============================================================
+🔍 [AUDIO_LOG] VÉRIFICATION DE LA CONFIGURATION AUDIO
+============================================================
+📊 [AUDIO_LOG] AUDIO_MODULE_AVAILABLE: True
+📊 [AUDIO_LOG] PYDUB_AVAILABLE: True
+📊 [AUDIO_LOG] audio_config: None
+📊 [AUDIO_LOG] background_music: None
+📊 [AUDIO_LOG] enable_typewriter_sound: False
+📊 [AUDIO_LOG] enable_drawing_sound: False
+📊 [AUDIO_LOG] has_embedded_audio: False
+
+⚪ [AUDIO_LOG] Aucune configuration audio fournie
+============================================================
+
+
+📝 Slide 1/1: Couches de texte/images
+------------------------------------------------------------
+  Résolution par défaut (texte uniquement): 1920x1080
+  🎨 Mode multi-couches détecté (1 couche(s))
+  Vitesse de dessin (skip-rate): 8
+  Durée de la slide: 5s
+  ✅ Pointing hand loaded successfully
+  🖌️ Dessin de la couche 1/1: z_index=1
+    🎨 Couche kivg: github.svg
+  🎨 Generating kivg animation from: github.svg
+      Layer size: 700x700
+      Layer position: (100, 100)
+      Canvas size: 1920x1080
+      Animation type: seq
+      Fill: True, Line width: 1
+      Hand draw: False
+  🔍 DEBUG: Got 42 actual drawing positions from kivg
+  🔍 Frame 0: pos=(273, 612)
+  🔍 Frame 1: pos=(273, 563)
+  🔍 Frame 2: pos=(177, 508)
+  🔍 Frame 3: pos=(155, 481)
+  🔍 Frame 4: pos=(153, 448)
+  ⚠️ Position count mismatch: 42 positions vs 55 frames
+  ✅ Generated 55 animation frames
+    ✅ Animation kivg générée avec succès
+  ⏱️ Animation: 1.83s (55 frames)
+  ⏱️ Final hold: 3.17s (95 frames)
+  ⏱️ Total duration: 5.00s
+  ⏱️ Temps de dessin des couches: 4.00 secondes
+
+📊 Cache Statistics:
+   Hits: 0
+   Misses: 0
+   Hit Rate: 0.0%
+   3-Channel Masks Cached: 0
+   Hand Crops Cached: 0
+   Tiles Cached: 0
+   Watermark Cached: False
+🧵 Multithreading Engine initialized: 11 workers (adaptive mode)
+
+🧵 Multithreading Statistics:
+   Mode: Adaptive
+   Max Workers: 11
+   Tasks Completed: 0
+   Thread Adaptations: 0
+   Parallel Operations: 0
+   Single-Thread Operations: 0
+   Parallelization Rate: 0.0%
+   Success Rate: 0.0%
+✅ Conversion FFmpeg réussie. Fichier: /home/armel/dev/griboo/griboo-engine/save_videos/vid_20251128_181607_img1_h264.mp4
+  ✅ Vidéo générée: vid_20251128_181607_img1_h264.mp4
+
+⚪ [AUDIO_LOG] No audio manager initialized, skipping audio addition
+
+============================================================
+✅ SUCCÈS!
+📊 Images traitées: 1
+🎬 Vidéos générées: 1
+
+🎥 Vidéo finale: /home/armel/dev/griboo/griboo-engine/save_videos/vid_20251128_181607_img1_h264.mp4
+============================================================
+

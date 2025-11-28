@@ -273,10 +273,8 @@ def generate_kivg_frames_with_positions(
     # Ensure we have positions for all frames (fallback if needed)
     if len(positions) < len(bgr_frames):
         print(f"  ⚠️ Position count mismatch: {len(positions)} positions vs {len(bgr_frames)} frames")
-        # Pad with center position
-        center_pos = (width // 2, height // 2)
-        while len(positions) < len(bgr_frames):
-            positions.append(center_pos)
+        # Don't pad with center position - let it be shorter so drawing loop stops drawing hand/circle
+        pass
     
     return bgr_frames, positions
 

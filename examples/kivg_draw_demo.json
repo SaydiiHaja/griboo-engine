@@ -11,7 +11,7 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/pie_chart.svg",
+          "svg_path": "demo/icons/github.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
