@@ -13179,6 +13179,13 @@ def ffmpeg_convert(source_vid, dest_vid, platform="linux", crf=18):
         import av
         src_path = Path(source_vid)
         input_container = av.open(src_path, mode="r")
+        
+        # Check if input video has any video streams
+        if not input_container.streams.video:
+            print(f"❌ Erreur: Aucun flux vidéo trouvé dans {source_vid}. Le fichier source peut être vide ou corrompu.")
+            input_container.close()
+            return False
+        
         output_container = av.open(dest_vid, mode="w")
         
         in_stream = input_container.streams.video[0]
