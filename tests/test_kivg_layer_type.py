@@ -230,6 +230,92 @@ def test_kivg_nonexistent_svg():
         os.unlink(config_path)
 
 
+def test_kivg_svg_via_http_url():
+    """Test that kivg can load an SVG via an HTTP URL (download to temp file)."""
+    print("\n" + "="*60)
+    print("🧪 Test 4: Kivg SVG via HTTP URL")
+    print("="*60)
+
+    # Use a simple HTTP server to serve examples/kivg_test.svg
+    from http.server import SimpleHTTPRequestHandler
+    import socketserver
+    import threading
+
+    examples_dir = str(parent_dir / 'examples')
+    handler = SimpleHTTPRequestHandler
+    httpd = None
+    server_thread = None
+    try:
+        # Start server on an ephemeral port
+        class TCPServerV6(socketserver.TCPServer):
+            allow_reuse_address = True
+
+        httpd = TCPServerV6(('127.0.0.1', 0), handler)
+        port = httpd.server_address[1]
+        server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        cwd_before = os.getcwd()
+        os.chdir(examples_dir)
+        server_thread.start()
+
+        svg_url = f'http://127.0.0.1:{port}/kivg_test.svg'
+        config = {
+            "scene_width": 800,
+            "scene_height": 600,
+            "background": "#ffffff",
+            "slides": [
+                {
+                    "duration": 1,
+                    "layers": [
+                        {
+                            "id": "test_kivg_layer_url",
+                            "type": "kivg",
+                            "svg_path": svg_url,
+                            "z_index": 1
+                        }
+                    ]
+                }
+            ]
+        }
+
+        with tempfile.NamedTemporaryFile(mode='w', suffix='.json', delete=False) as f:
+            json.dump(config, f)
+            config_path = f.name
+
+        import subprocess
+        result = subprocess.run(
+            [sys.executable, str(parent_dir / 'griboo-engine.py'), '--config', config_path, '--fast'],
+            capture_output=True, text=True, timeout=120, cwd=str(parent_dir)
+        )
+
+        output = result.stdout + result.stderr
+        print(output[:1000])
+
+        if "✅ SUCCÈS!" in output or "✅ Generated" in output or "Animation kivg générée avec succès" in output:
+            print("  ✅ Kivg SVG via HTTP URL succeeded")
+            return True
+        else:
+            print("  ❌ Kivg SVG via HTTP URL failed")
+            return False
+    except Exception as e:
+        print(f"  ❌ Error: {e}")
+        return False
+    finally:
+        # Clean up
+        try:
+            if httpd:
+                httpd.shutdown()
+                httpd.server_close()
+        except Exception:
+            pass
+        if server_thread and server_thread.is_alive():
+            server_thread.join(timeout=1)
+        try:
+            os.chdir(cwd_before)
+            os.unlink(config_path)
+        except Exception:
+            pass
+
+
 def main():
     """Run all tests"""
     print("\n" + "="*60)
@@ -250,6 +336,7 @@ def main():
     results.append(("Kivg layer type recognition", test_kivg_layer_type_recognition()))
     results.append(("Missing svg_path handling", test_kivg_missing_svg_path()))
     results.append(("Non-existent SVG handling", test_kivg_nonexistent_svg()))
+    results.append(("Kivg SVG via HTTP URL", test_kivg_svg_via_http_url()))
     
     # Summary
     print("\n" + "="*60)

@@ -10,7 +10,7 @@
           "fill": true,
           "animate": true,
           "anim_type": "seq",
-          "svg_path": "demo/icons/discord.svg",
+          "svg_path": "http://localhost:9000/general/shapes/fa30cbb7-2866-47c3-ab9d-b1c18e2b2479.svg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251128%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251128T173743Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=0792a94df63341d446fadca2894da6478f9360a3784e710e6049e7e21ff10f5f",
           "line_color": [
             0,
             0,
@@ -32,7 +32,7 @@
           "fill": true,
           "animate": true,
           "anim_type": "seq",
-          "svg_path": "demo/icons/facebook2.svg",
+          "svg_path": "http://localhost:9000/general/shapes/bfacbe27-265a-42a1-8b3f-123fac0e1ebe.svg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=admin%2F20251128%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20251128T174035Z&X-Amz-Expires=604800&X-Amz-SignedHeaders=host&X-Amz-Signature=6c0239212a121559c320880fad1f29cd76a1dfe891409d19b2264297a41042e1",
           "line_color": [
             0,
             0,
@@ -42,11 +42,11 @@
           "hand_draw": true,
           "fps": 30,
           "position": {
-            "x": 481.66533564667066,
-            "y": 120.66533564667117
+            "x": 499.6529539196533,
+            "y": 134.65295391965236
           },
-          "width": 216.52216435332815,
-          "height": 216.52216435332815
+          "width": 161.53454608034698,
+          "height": 161.53454608034698
         }
       ]
     }

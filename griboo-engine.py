@@ -662,13 +662,22 @@ def load_image_from_url_or_path(image_source):
                 print(f"    ✅ Image SVG chargée avec succès: {image_source}")
                 return img
             except Exception as e:
-                print(f"    ⚠️ Erreur lors de la conversion SVG: {e}")
-                return None
-        
+                svg_temp_file = None
+                # Sanitize the path string (strip spaces and quotes)
+                if isinstance(svg_path, str):
+                    svg_path = svg_path.strip().strip('"').strip("'")
+
+                # Resolve svg path: support both local paths and http/https URLs
+                try:
+                    from path_extractor import is_url, handle_file_or_url
+                except Exception:
+                    is_url = None
+                    handle_file_or_url = None
+
+                if is_url and isinstance(svg_path, str) and is_url(svg_path):
         # Load image with alpha channel if present
-        img = cv2.imread(image_source, cv2.IMREAD_UNCHANGED)
-        if img is None:
-            print(f"    ⚠️ Impossible de lire l'image: {image_source}")
+                        # Re-use path_extractor helper to download URL to temp file
+                        svg_local_path, is_temp = handle_file_or_url(svg_path)
             return None
         
         # Handle transparency (alpha channel) - convert to white background
@@ -9647,13 +9656,31 @@ def draw_layered_whiteboard_animations(
                     print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
                     continue
                 
-                # Resolve svg path
-                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
-                    if not os.path.isabs(svg_path):
-                        svg_path = os.path.join(base_path, svg_path)
-                
+                svg_temp_file = None
+                # Resolve svg path robustly: accept both local paths and http/https URLs
+                try:
+                    from path_extractor import handle_file_or_url
+                    svg_local_path, is_temp = handle_file_or_url(svg_path)
+                    svg_path = svg_local_path
+                    if is_temp:
+                        svg_temp_file = svg_local_path
+                except Exception as e:
+                    print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
+                    continue
+
                 if not os.path.exists(svg_path):
                     print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                    # Cleanup temp file if any
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
                     continue
                 
                 print(f"    🎨 Couche kivg: {os.path.basename(svg_path)}")
@@ -9684,14 +9711,34 @@ def draw_layered_whiteboard_animations(
                     # Temporarily set video_writer on variables for draw_kivg_layer
                     variables.video_writer = variables.video_object
                     
-                    success = draw_kivg_layer(
-                        variables=variables,
-                        layer=layer,
-                        base_path=base_path,
-                        hand_path=hand_path,
-                        hand_mask_path=hand_mask_path
-                    )
+                    try:
+                        # Update the layer's svg_path to the downloaded local path so
+                        # draw_kivg_layer uses a local file rather than the remote URL
+                        original_layer_svg_path = layer.get('svg_path', None)
+                        layer['svg_path'] = svg_path
+                        success = draw_kivg_layer(
+                            variables=variables,
+                            layer=layer,
+                            base_path=base_path,
+                            hand_path=hand_path,
+                            hand_mask_path=hand_mask_path
+                        )
                     
+                    finally:
+                        # Ensure we clean up any temp svg downloaded for kivg
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
+                        # Restore original svg_path on the layer to avoid side effects
+                        if original_layer_svg_path is not None:
+                            layer['svg_path'] = original_layer_svg_path
+                        else:
+                            # Remove the key if it wasn't present originally
+                            if 'svg_path' in layer:
+                                del layer['svg_path']
+
                     if success:
                         # kivg layer was drawn successfully, skip the standard drawing loop
                         # Update drawn_frame with the last frame for consistency
@@ -12057,12 +12104,41 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
                 if not svg_path:
                     print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
                     continue
-                # Resolve svg path
-                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
-                    if not os.path.isabs(svg_path):
+                # Resolve svg path: sanitize and handle both local and URL paths
+                svg_temp_file = None
+                if isinstance(svg_path, str):
+                    svg_path = svg_path.strip().strip('"').strip("'")
+                try:
+                    from path_extractor import is_url, handle_file_or_url
+                except Exception:
+                    is_url = None
+                    handle_file_or_url = None
+                if is_url and isinstance(svg_path, str) and is_url(svg_path):
+                    try:
+                        svg_local_path, is_temp = handle_file_or_url(svg_path)
+                        if is_temp:
+                            svg_temp_file = svg_local_path
+                        svg_path = svg_local_path
+                    except Exception as e:
+                        print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
+                        continue
+                else:
+                    # Not a URL - handle as file path
+                    if isinstance(svg_path, str) and not os.path.isabs(svg_path):
                         svg_path = os.path.join(base_path, svg_path)
                 if not os.path.exists(svg_path):
                     print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                    # Cleanup temp file if any
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
                     continue
                 print(f"    🎨 Génération de couche kivg pour composition: {os.path.basename(svg_path)}")
                 # Render SVG as a static image using cairosvg
@@ -12073,13 +12149,30 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
                                        output_width=target_width, 
                                        output_height=target_height)
                     layer_img = cv2.imread(tmp_path)
-                    os.unlink(tmp_path)
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
                     if layer_img is None:
                         print(f"    ⚠️ Impossible de lire l'image SVG convertie: {svg_path}")
+                        # Cleanup temp file if any (done in finally)
                         continue
                 except Exception as e:
                     print(f"    ⚠️ Erreur lors de la conversion SVG: {e}")
+                    # Cleanup temp file if any
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
                     continue
+                finally:
+                    # Cleanup downloaded SVG temp file if present
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
             else:
                 # Résoudre et charger l'image de la couche (URL ou chemin local)
                 image_path = layer.get('image_path', '')
@@ -12458,13 +12551,42 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 if not svg_path:
                     print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
                     continue
-                # Resolve svg path
-                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
-                    if not os.path.isabs(svg_path):
+                # Resolve svg path: sanitize and handle both local and URL paths
+                svg_temp_file = None
+                if isinstance(svg_path, str):
+                    svg_path = svg_path.strip().strip('"').strip("'")
+                try:
+                    from path_extractor import is_url, handle_file_or_url
+                except Exception:
+                    is_url = None
+                    handle_file_or_url = None
+                if is_url and isinstance(svg_path, str) and is_url(svg_path):
+                    try:
+                        svg_local_path, is_temp = handle_file_or_url(svg_path)
+                        if is_temp:
+                            svg_temp_file = svg_local_path
+                        svg_path = svg_local_path
+                    except Exception as e:
+                        print(f"    ⚠️ Erreur lors du téléchargement SVG: {e}")
+                        if svg_temp_file and os.path.exists(svg_temp_file):
+                            try:
+                                os.unlink(svg_temp_file)
+                            except OSError:
+                                pass
+                        continue
+                else:
+                    # Not a URL - handle as file path
+                    if isinstance(svg_path, str) and not os.path.isabs(svg_path):
                         svg_path = os.path.join(base_path, svg_path)
                 if not os.path.exists(svg_path):
                     print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
                     continue
+                    # Cleanup temp file if any
+                    if svg_temp_file and os.path.exists(svg_temp_file):
+                        try:
+                            os.unlink(svg_temp_file)
+                        except OSError:
+                            pass
                 # Render SVG as a static image using cairosvg
                 try:
                     with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
