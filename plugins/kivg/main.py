@@ -153,7 +153,7 @@ class Kivg:
             hand_draw: Whether to show a hand drawing the strokes (bool)
             hand_image: Path to custom hand image (str, optional)
             hand_scale: Scale factor for hand image (float, default 0.30)
-            hand_offset: Offset (x, y) from drawing point (tuple, default (-15, -140))
+            hand_offset: Offset (x, y) from drawing point (tuple, default (-18, -140))
             
         Returns:
             List of animation frames if animate=True, None otherwise
@@ -171,7 +171,7 @@ class Kivg:
         hand_draw = kwargs.get("hand_draw", False)
         hand_image = kwargs.get("hand_image", None)
         hand_scale = kwargs.get("hand_scale", 0.30)
-        hand_offset = kwargs.get("hand_offset", (-15, -140))
+        hand_offset = kwargs.get("hand_offset", (-18, -140))
         
         # Update instance attributes
         self._fill = fill
@@ -333,6 +333,9 @@ class Kivg:
         """
         Get the current drawing position (tip of the stroke being drawn).
         
+        For lines: returns the current animated end point (where the line is being drawn to)
+        For beziers: calculates the point ON the bezier curve based on animation progress
+        
         Args:
             anim_list: List of animations
             current_anim_idx: Index of the currently active animation
@@ -345,29 +348,75 @@ class Kivg:
             return None
         
         if anim_type == "seq":
-            # For sequential animation, get the end point of the current animation
+            # For sequential animation, get the current drawing point
             if current_anim_idx >= len(anim_list):
                 return None
             
             anim = anim_list[current_anim_idx]
             props = anim.animated_properties
             
-            # Check for line end points
+            # Check for line - for lines, the end point IS the drawing point
             for key in props:
-                if key.endswith("_end_x"):
+                if key.startswith("line") and key.endswith("_end_x"):
                     prefix = key[:-6]  # Remove "_end_x"
+                    # For lines, the animated end point is where we're drawing
                     x = getattr(self.widget, f"{prefix}_end_x", None)
                     y = getattr(self.widget, f"{prefix}_end_y", None)
                     if x is not None and y is not None:
                         return (int(x), int(y))
             
-            # Check for bezier end points
+            # Check for bezier - need to calculate point ON the curve
             for key in props:
-                if "bezier" in key and key.endswith("_end_x"):
+                if key.startswith("bezier") and key.endswith("_end_x"):
                     prefix = key[:-6]  # Remove "_end_x"
-                    x = getattr(self.widget, f"{prefix}_end_x", None)
-                    y = getattr(self.widget, f"{prefix}_end_y", None)
-                    if x is not None and y is not None:
+                    
+                    # Get the start point (fixed)
+                    start_x = getattr(self.widget, f"{prefix}_start_x", None)
+                    start_y = getattr(self.widget, f"{prefix}_start_y", None)
+                    
+                    # Get the current animated control and end points
+                    ctrl1_x = getattr(self.widget, f"{prefix}_control1_x", None)
+                    ctrl1_y = getattr(self.widget, f"{prefix}_control1_y", None)
+                    ctrl2_x = getattr(self.widget, f"{prefix}_control2_x", None)
+                    ctrl2_y = getattr(self.widget, f"{prefix}_control2_y", None)
+                    end_x = getattr(self.widget, f"{prefix}_end_x", None)
+                    end_y = getattr(self.widget, f"{prefix}_end_y", None)
+                    
+                    if all(v is not None for v in [start_x, start_y, end_x, end_y]):
+                        # Calculate progress based on how far the end point has moved
+                        # The animation moves end from start to target
+                        target_end_x = anim.animated_properties.get(f"{prefix}_end_x", end_x)
+                        target_end_y = anim.animated_properties.get(f"{prefix}_end_y", end_y)
+                        
+                        # Calculate the progress (0 to 1) of this animation
+                        dx = target_end_x - start_x
+                        dy = target_end_y - start_y
+                        
+                        if abs(dx) > 0.001 or abs(dy) > 0.001:
+                            # Use distance-based progress
+                            total_dist = ((dx) ** 2 + (dy) ** 2) ** 0.5
+                            current_dist = ((end_x - start_x) ** 2 + (end_y - start_y) ** 2) ** 0.5
+                            t = min(1.0, current_dist / total_dist) if total_dist > 0 else 1.0
+                        else:
+                            t = 1.0
+                        
+                        # Calculate point on cubic bezier at parameter t
+                        # B(t) = (1-t)³P0 + 3(1-t)²tP1 + 3(1-t)t²P2 + t³P3
+                        if ctrl1_x is not None and ctrl2_x is not None:
+                            # Use actual bezier calculation
+                            t2 = t * t
+                            t3 = t2 * t
+                            mt = 1 - t
+                            mt2 = mt * mt
+                            mt3 = mt2 * mt
+                            
+                            x = mt3 * start_x + 3 * mt2 * t * ctrl1_x + 3 * mt * t2 * ctrl2_x + t3 * target_end_x
+                            y = mt3 * start_y + 3 * mt2 * t * ctrl1_y + 3 * mt * t2 * ctrl2_y + t3 * target_end_y
+                        else:
+                            # Fallback to linear interpolation
+                            x = start_x + t * (target_end_x - start_x)
+                            y = start_y + t * (target_end_y - start_y)
+                        
                         return (int(x), int(y))
         else:
             # For parallel animation, find the most active animation

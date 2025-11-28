@@ -19,7 +19,7 @@ class HandOverlay:
     
     def __init__(self, hand_image_path: Optional[str] = None, 
                  scale: float = 0.30,
-                 offset: Tuple[int, int] = (-35, -15)):
+                 offset: Tuple[int, int] = (-18, -140)):
         """
         Initialize the hand overlay.
         
