@@ -44,6 +44,11 @@ class PathRenderer:
         """Draw a line element on the canvas."""
         from ..color_utils import color_0_1_to_0_255
         
+        # Check if this line has been set up with properties
+        # Some path elements may not have properties if they're outside Move...Close pairs
+        if not hasattr(widget, f"line{line_index}_start_x"):
+            return
+        
         start_x = int(getattr(widget, f"line{line_index}_start_x"))
         start_y = int(getattr(widget, f"line{line_index}_start_y"))
         end_x = int(getattr(widget, f"line{line_index}_end_x"))
@@ -74,6 +79,11 @@ class PathRenderer:
                      default_width: int) -> None:
         """Draw a bezier curve element on the canvas."""
         from ..color_utils import color_0_1_to_0_255
+        
+        # Check if this bezier has been set up with properties
+        # Some path elements may not have properties if they're outside Move...Close pairs
+        if not hasattr(widget, f"bezier{bezier_index}_start_x"):
+            return
         
         start_x = int(getattr(widget, f"bezier{bezier_index}_start_x"))
         start_y = int(getattr(widget, f"bezier{bezier_index}_start_y"))
