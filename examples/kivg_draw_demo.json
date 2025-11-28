@@ -10,7 +10,7 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/facebook2.svg",
+          "svg_path": "demo/icons/google3.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,

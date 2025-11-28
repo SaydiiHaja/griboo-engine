@@ -1,0 +1,54 @@
+{
+  "slides": [
+    {
+      "index": 0,
+      "skip_rate": 10,
+      "layers": [
+        {
+          "id": "kivg_demo_layer",
+          "type": "kivg",
+          "fill": true,
+          "animate": true,
+          "anim_type": "seq",
+          "svg_path": "demo/icons/discord.svg",
+          "line_color": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "hand_draw": true,
+          "fps": 30,
+          "position": {
+            "x": 141.52690782609204,
+            "y": 158.2534345495343
+          },
+          "width": 114.7465654504652,
+          "height": 114.7465654504652
+        },
+        {
+          "id": "kivg_demo_layer",
+          "type": "kivg",
+          "fill": true,
+          "animate": true,
+          "anim_type": "seq",
+          "svg_path": "demo/icons/facebook2.svg",
+          "line_color": [
+            0,
+            0,
+            0,
+            255
+          ],
+          "hand_draw": true,
+          "fps": 30,
+          "position": {
+            "x": 481.66533564667066,
+            "y": 120.66533564667117
+          },
+          "width": 216.52216435332815,
+          "height": 216.52216435332815
+        }
+      ]
+    }
+  ]
+}
