@@ -11,7 +11,7 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/github.svg",
+          "svg_path": "demo/icons/pie_chart.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
@@ -26,7 +26,7 @@
             255
           ],
           "fps": 30,
-          "hand_draw": true,
+          "hand_draw": false,
           "position": {
             "x": 100,
             "y": 100

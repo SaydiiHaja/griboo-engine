@@ -262,57 +262,21 @@ def generate_kivg_frames_with_positions(
                 bgr_frame = frame.copy()
             bgr_frames.append(bgr_frame)
     
-    # Extract drawing positions from kivg widget properties
-    # These are used to position the hand during drawing
-    positions = []
+    # Get the ACTUAL drawing positions from kivg (synchronized with animation)
+    positions = kivg.get_drawing_positions()
     
-    # Try to get positions from kivg's internal state
-    try:
-        # Get the widget that has the animation properties
-        widget = kivg.widget
-        
-        # For each frame, estimate the drawing position
-        # based on the animation progress
-        num_frames = len(bgr_frames)
-        
-        # Parse path points to get drawing trajectory
-        path_points = extract_kivg_path_points_simple(svg_path)
-        
-        if path_points:
-            for i in range(num_frames):
-                progress = i / max(1, num_frames - 1)
-                point_idx = min(int(progress * len(path_points)), len(path_points) - 1)
-                
-                # Scale point to output dimensions
-                point = path_points[point_idx]
-                
-                # Get SVG dimensions for scaling
-                svg_info = get_kivg_svg_info(svg_path)
-                svg_w = svg_info.get('width', width)
-                svg_h = svg_info.get('height', height)
-                
-                # Scale to output dimensions
-                scale_x = width / svg_w if svg_w > 0 else 1.0
-                scale_y = height / svg_h if svg_h > 0 else 1.0
-                
-                x = int(point.get('x', width // 2) * scale_x)
-                y = int(point.get('y', height // 2) * scale_y)
-                
-                # Clamp to bounds
-                x = max(0, min(x, width - 1))
-                y = max(0, min(y, height - 1))
-                
-                positions.append((x, y))
-        else:
-            # Fallback: center of frame
-            for _ in range(num_frames):
-                positions.append((width // 2, height // 2))
-                
-    except Exception as e:
-        print(f"  ⚠️ Could not extract positions: {e}")
-        # Fallback: center of frame for all frames
-        for _ in range(len(bgr_frames)):
-            positions.append((width // 2, height // 2))
+    print(f"  🔍 DEBUG: Got {len(positions)} actual drawing positions from kivg")
+    if positions and len(positions) > 0:
+        for i in range(min(5, len(positions))):
+            print(f"  🔍 Frame {i}: pos={positions[i]}")
+    
+    # Ensure we have positions for all frames (fallback if needed)
+    if len(positions) < len(bgr_frames):
+        print(f"  ⚠️ Position count mismatch: {len(positions)} positions vs {len(bgr_frames)} frames")
+        # Pad with center position
+        center_pos = (width // 2, height // 2)
+        while len(positions) < len(bgr_frames):
+            positions.append(center_pos)
     
     return bgr_frames, positions
 
@@ -901,6 +865,25 @@ def draw_kivg_layer(
                 canvas_height, canvas_width
             )
         
+        # NEW: Draw circle tracker at the drawing position for visualization
+        if idx < len(positions):
+            pos_x, pos_y = positions[idx]
+            
+            # Adjust position for layer offset
+            if uses_custom_size or uses_custom_position:
+                pos_x = pos_x + x_offset
+                pos_y = pos_y + y_offset
+            
+            # Draw a red circle at the current path position
+            frame_to_write = _draw_circle_tracker(
+                frame_to_write,
+                pos_x,
+                pos_y,
+                radius=15,  # Circle size
+                color=(0, 0, 255),  # BGR: Red
+                thickness=3  # Outline thickness
+            )
+        
         if hasattr(variables, 'video_writer') and variables.video_writer is not None:
             variables.video_writer.write(frame_to_write)
             variables.frames_written = getattr(variables, 'frames_written', 0) + 1
@@ -927,6 +910,33 @@ def draw_kivg_layer(
                     variables.drawn_frame = frame.copy()
     
     return True
+
+
+def _draw_circle_tracker(
+    frame: np.ndarray,
+    x: int,
+    y: int,
+    radius: int = 10,
+    color: Tuple[int, int, int] = (255, 0, 0),  # BGR: Red
+    thickness: int = 2
+) -> np.ndarray:
+    """
+    Draw a circle at the current drawing position to track the path.
+    
+    Args:
+        frame: The frame to draw on (BGR)
+        x: X coordinate of circle center
+        y: Y coordinate of circle center
+        radius: Circle radius in pixels
+        color: Circle color in BGR format
+        thickness: Line thickness (-1 for filled circle)
+        
+    Returns:
+        Frame with circle drawn
+    """
+    result = frame.copy()
+    cv2.circle(result, (int(x), int(y)), radius, color, thickness)
+    return result
 
 
 def _draw_hand_on_frame(
@@ -1030,7 +1040,6 @@ def extract_kivg_path_points_simple(svg_path: str) -> List[Dict[str, Any]]:
                 points.extend(path_points)
         
         doc.unlink()
-        
     except Exception as e:
         print(f"  ⚠️ Error parsing SVG: {e}")
     
