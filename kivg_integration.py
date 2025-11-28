@@ -53,6 +53,31 @@ try:
 except ImportError:
     print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
 
+# Hand positioning constants for kivg layer drawing
+# These offsets align the pen tip of the hand image with the drawing position
+HAND_OFFSET_X_RATIO = 0.3  # Move hand left (ratio of hand width)
+HAND_OFFSET_Y_RATIO = 0.9  # Move hand up (ratio of hand height)
+
+
+def _alpha_blend_region(
+    src_region: np.ndarray,
+    dst_region: np.ndarray
+) -> np.ndarray:
+    """
+    Alpha blend a source BGRA region onto a destination BGR region.
+    
+    Args:
+        src_region: Source region with 4 channels (BGRA)
+        dst_region: Destination region with 3 channels (BGR)
+        
+    Returns:
+        Blended BGR region
+    """
+    alpha = src_region[:, :, 3:4].astype(float) / 255.0
+    src_rgb = src_region[:, :, :3]
+    blended = (src_rgb * alpha + dst_region * (1 - alpha)).astype(np.uint8)
+    return blended
+
 
 def is_kivg_available() -> bool:
     """Check if kivg module is available."""
@@ -196,8 +221,8 @@ def generate_kivg_frames_with_positions(
     for frame in frames:
         if frame is not None and len(frame.shape) == 3:
             if frame.shape[2] == 4:
-                # RGBA to BGRA (preserve alpha channel for proper compositing)
-                bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
+                # RGBA to BGRA - keep alpha channel for compositing
+                bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGRA)
             else:
                 bgr_frame = frame.copy()
             bgr_frames.append(bgr_frame)
@@ -343,8 +368,8 @@ def generate_kivg_frames(
     for frame in frames:
         if frame is not None and len(frame.shape) == 3:
             if frame.shape[2] == 4:
-                # RGBA to BGRA (preserve alpha channel for proper compositing)
-                bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGR)
+                # RGBA to BGRA - keep alpha channel for compositing
+                bgr_frame = cv2.cvtColor(frame, cv2.COLOR_RGBA2BGRA)
             else:
                 bgr_frame = frame.copy()
             bgr_frames.append(bgr_frame)
@@ -451,8 +476,6 @@ def draw_kivg_layer(
     duration = layer.get('duration', None)
     
     # Whether to show hand during drawing
-    # Note: Hand overlay is handled by the caller (griboo-engine's draw_kivg_animation)
-    # This function just generates frames and positions
     hand_draw = layer.get('hand_draw', True)  # Default to true for consistency
     
     # Check if layer uses custom size/position
@@ -470,7 +493,7 @@ def draw_kivg_layer(
     print(f"      Fill: {fill}, Line width: {line_width}")
     print(f"      Hand draw: {hand_draw}")
     
-    # Generate animation frames WITHOUT hand (caller will add hand overlay)
+    # Generate animation frames WITHOUT hand (we'll add hand separately)
     # Use layer dimensions for rendering the SVG
     frames, positions = generate_kivg_frames_with_positions(
         svg_path=svg_path,
@@ -492,20 +515,181 @@ def draw_kivg_layer(
     
     print(f"  ✅ Generated {len(frames)} animation frames")
     
+    # Get base canvas from variables or create a white canvas
+    if hasattr(variables, 'drawn_frame') and variables.drawn_frame is not None:
+        base_canvas = variables.drawn_frame.copy()
+    else:
+        # Create white canvas matching video writer dimensions
+        base_canvas = np.ones((canvas_height, canvas_width, 3), dtype=np.uint8) * 255
+    
+    # Get hand data from variables if hand_draw is enabled
+    hand = None
+    hand_mask_inv = None
+    hand_ht = 0
+    hand_wd = 0
+    
+    if hand_draw and hasattr(variables, 'hand') and variables.hand is not None:
+        hand = variables.hand
+        hand_mask_inv = variables.hand_mask_inv
+        hand_ht = variables.hand_ht
+        hand_wd = variables.hand_wd
+    
     # Write frames to video writer
     # If layer has custom position/size, composite onto full canvas
     for idx, frame in enumerate(frames):
-        frame_to_write = frame.copy()
+        # Start with the current canvas state
+        frame_to_write = base_canvas.copy()
+        
+        # Composite the layer frame onto the canvas at the specified position
+        if uses_custom_size or uses_custom_position:
+            # Get layer frame dimensions (handle both 3 and 4 channel frames)
+            layer_h, layer_w = frame.shape[:2]
+            
+            # Calculate the region on the canvas where the layer will be placed
+            # Clamp coordinates to canvas bounds
+            dst_x1 = max(0, x_offset)
+            dst_y1 = max(0, y_offset)
+            dst_x2 = min(canvas_width, x_offset + layer_w)
+            dst_y2 = min(canvas_height, y_offset + layer_h)
+            
+            # Calculate the corresponding region in the source frame
+            src_x1 = max(0, -x_offset)
+            src_y1 = max(0, -y_offset)
+            src_x2 = src_x1 + (dst_x2 - dst_x1)
+            src_y2 = src_y1 + (dst_y2 - dst_y1)
+            
+            # Only composite if there's a valid region
+            if dst_x2 > dst_x1 and dst_y2 > dst_y1:
+                # Check if frame has alpha channel (4 channels: BGRA)
+                if len(frame.shape) == 3 and frame.shape[2] == 4:
+                    # Alpha blending with transparency
+                    src_region = frame[src_y1:src_y2, src_x1:src_x2]
+                    dst_region = frame_to_write[dst_y1:dst_y2, dst_x1:dst_x2]
+                    blended = _alpha_blend_region(src_region, dst_region)
+                    frame_to_write[dst_y1:dst_y2, dst_x1:dst_x2] = blended
+                else:
+                    # No alpha channel, simple copy (for 3-channel BGR frames)
+                    frame_to_write[dst_y1:dst_y2, dst_x1:dst_x2] = frame[src_y1:src_y2, src_x1:src_x2]
+        else:
+            # Frame matches canvas size
+            if len(frame.shape) == 3 and frame.shape[2] == 4:
+                # Convert BGRA to BGR
+                frame_to_write = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+            else:
+                frame_to_write = frame.copy()
+        
+        # Add hand overlay if enabled and hand data is available
+        if hand_draw and hand is not None and idx < len(positions):
+            # Get the drawing position for this frame
+            pos_x, pos_y = positions[idx]
+            
+            # Adjust position for layer offset (convert from layer coords to canvas coords)
+            if uses_custom_size or uses_custom_position:
+                pos_x = pos_x + x_offset
+                pos_y = pos_y + y_offset
+            
+            # Calculate hand position (hand is typically placed with pen tip at the drawing point)
+            # Use constants for offset ratios to align pen tip with drawing position
+            hand_offset_x = -int(hand_wd * HAND_OFFSET_X_RATIO)
+            hand_offset_y = -int(hand_ht * HAND_OFFSET_Y_RATIO)
+            
+            hand_x = pos_x + hand_offset_x
+            hand_y = pos_y + hand_offset_y
+            
+            # Draw hand on frame using the same method as griboo-engine
+            frame_to_write = _draw_hand_on_frame(
+                frame_to_write, hand, hand_x, hand_y,
+                hand_mask_inv, hand_ht, hand_wd,
+                canvas_height, canvas_width
+            )
         
         if hasattr(variables, 'video_writer') and variables.video_writer is not None:
             variables.video_writer.write(frame_to_write)
             variables.frames_written = getattr(variables, 'frames_written', 0) + 1
         
         # Update drawn_frame for compatibility with other parts of the engine
+        # Store the frame WITHOUT hand for the next layer to build upon
         if hasattr(variables, 'drawn_frame'):
-            variables.drawn_frame = frame_to_write.copy()
+            # Reconstruct the frame without hand
+            if uses_custom_size or uses_custom_position:
+                clean_frame = base_canvas.copy()
+                if dst_x2 > dst_x1 and dst_y2 > dst_y1:
+                    if len(frame.shape) == 3 and frame.shape[2] == 4:
+                        src_region = frame[src_y1:src_y2, src_x1:src_x2]
+                        dst_region = clean_frame[dst_y1:dst_y2, dst_x1:dst_x2]
+                        blended = _alpha_blend_region(src_region, dst_region)
+                        clean_frame[dst_y1:dst_y2, dst_x1:dst_x2] = blended
+                    else:
+                        clean_frame[dst_y1:dst_y2, dst_x1:dst_x2] = frame[src_y1:src_y2, src_x1:src_x2]
+                variables.drawn_frame = clean_frame
+            else:
+                if len(frame.shape) == 3 and frame.shape[2] == 4:
+                    variables.drawn_frame = cv2.cvtColor(frame, cv2.COLOR_BGRA2BGR)
+                else:
+                    variables.drawn_frame = frame.copy()
     
     return True
+
+
+def _draw_hand_on_frame(
+    drawing: np.ndarray,
+    hand: np.ndarray,
+    hand_x: int,
+    hand_y: int,
+    hand_mask_inv: np.ndarray,
+    hand_ht: int,
+    hand_wd: int,
+    img_ht: int,
+    img_wd: int
+) -> np.ndarray:
+    """
+    Draw hand overlay on a frame.
+    
+    This is a local implementation similar to griboo-engine's draw_hand_on_img
+    to avoid circular imports.
+    
+    Args:
+        drawing: The frame to draw on (BGR)
+        hand: Hand image (BGR, pre-processed)
+        hand_x: X coordinate for hand placement
+        hand_y: Y coordinate for hand placement
+        hand_mask_inv: Inverse mask for hand (normalized 0-1)
+        hand_ht: Hand image height
+        hand_wd: Hand image width
+        img_ht: Frame height
+        img_wd: Frame width
+        
+    Returns:
+        Frame with hand overlay
+    """
+    # Calculate intersection with image bounds
+    x_start = max(0, hand_x)
+    y_start = max(0, hand_y)
+    x_end = min(img_wd, hand_x + hand_wd)
+    y_end = min(img_ht, hand_y + hand_ht)
+    
+    # Check if there is any overlap
+    if x_end <= x_start or y_end <= y_start:
+        return drawing
+    
+    # Calculate crop coordinates within the hand image
+    hand_x_start = x_start - hand_x
+    hand_y_start = y_start - hand_y
+    hand_x_end = hand_x_start + (x_end - x_start)
+    hand_y_end = hand_y_start + (y_end - y_start)
+    
+    hand_cropped = hand[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
+    hand_mask_inv_cropped = hand_mask_inv[hand_y_start:hand_y_end, hand_x_start:hand_x_end]
+    
+    # Create 3-channel mask
+    hand_mask_inv_3ch = np.stack([hand_mask_inv_cropped] * 3, axis=2)
+    
+    # Blend hand onto drawing
+    drawing[y_start:y_end, x_start:x_end] = (
+        drawing[y_start:y_end, x_start:x_end] * hand_mask_inv_3ch + hand_cropped
+    ).astype(np.uint8)
+    
+    return drawing
 
 
 def extract_kivg_path_points_simple(svg_path: str) -> List[Dict[str, Any]]:
