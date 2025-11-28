@@ -1,12 +1,15 @@
 """
-Hand Renderer for Kivg - Drawing Hand Animation Support
+Hand Renderer for Kivg - Drawing Hand Animation Support (OpenCV-based)
 
 This module provides the drawing hand functionality for the Kivg SVG animation library.
 It renders a hand image that follows the drawing path, creating a realistic
 handwriting effect.
 
+This version uses OpenCV for image processing instead of Kivy, enabling headless
+rendering without a display server.
+
 Usage:
-    from kivg.hand_renderer import HandRenderer
+    from kivg.hand_rendering import HandRenderer
     
     # Initialize with hand image path
     hand_renderer = HandRenderer(
@@ -23,14 +26,10 @@ Usage:
 """
 
 import os
+import cv2
+import numpy as np
 from typing import Tuple, Optional, List, Any, Callable
 from dataclasses import dataclass
-
-from kivy.graphics import Rectangle, Color
-from kivy.graphics.texture import Texture
-from kivy.core.image import Image as CoreImage
-from kivy.clock import Clock
-from kivy.properties import NumericProperty, ObjectProperty
 
 
 # Maximum number of path elements to search when finding drawing position
@@ -53,7 +52,7 @@ class HandConfig:
 
 class HandRenderer:
     """
-    Renders a drawing hand that follows SVG path animation.
+    Renders a drawing hand that follows SVG path animation using OpenCV.
     
     This class manages the hand image display and updates its position
     based on the current drawing progress in Kivg animations.
@@ -83,35 +82,44 @@ class HandRenderer:
             offset_y=offset_y
         )
         
-        self._texture: Optional[Texture] = None
-        self._mask_texture: Optional[Texture] = None
-        self._hand_size: Tuple[int, int] = (0, 0)
+        # OpenCV-based image storage (replaces Kivy textures)
+        self._hand_image: Optional[np.ndarray] = None  # RGBA numpy array
+        self._original_hand: Optional[np.ndarray] = None  # Original unscaled image
+        self._mask_image: Optional[np.ndarray] = None  # Alpha mask
+        self._hand_size: Tuple[int, int] = (0, 0)  # (width, height)
         self._current_pos: Tuple[float, float] = (0, 0)
         self._kivg_instance: Optional[Any] = None
         self._widget: Optional[Any] = None
-        self._hand_instruction: Optional[Rectangle] = None
-        self._color_instruction: Optional[Color] = None
         self._is_visible: bool = False
         self._original_update_canvas: Optional[Callable] = None
         self._original_track_progress: Optional[Callable] = None
         
-        # Load textures
-        self._load_textures()
+        # Load images using OpenCV
+        self._load_images()
     
-    def _load_textures(self) -> None:
-        """Load hand and mask textures from files."""
+    def _load_images(self) -> None:
+        """Load hand and mask images from files using OpenCV."""
         if os.path.exists(self.config.hand_image_path):
             try:
-                hand_image = CoreImage(self.config.hand_image_path)
-                self._texture = hand_image.texture
-                
-                # Calculate scaled size
-                original_width = self._texture.width
-                original_height = self._texture.height
-                self._hand_size = (
-                    int(original_width * self.config.scale),
-                    int(original_height * self.config.scale)
-                )
+                # Load with alpha channel using OpenCV
+                img = cv2.imread(self.config.hand_image_path, cv2.IMREAD_UNCHANGED)
+                if img is not None:
+                    # Handle different image formats
+                    if len(img.shape) == 2:
+                        # Grayscale to RGBA
+                        img = cv2.cvtColor(img, cv2.COLOR_GRAY2RGBA)
+                    elif len(img.shape) == 3:
+                        if img.shape[2] == 3:
+                            # BGR to RGBA
+                            img = cv2.cvtColor(img, cv2.COLOR_BGR2RGBA)
+                        elif img.shape[2] == 4:
+                            # BGRA to RGBA
+                            img = cv2.cvtColor(img, cv2.COLOR_BGRA2RGBA)
+                    
+                    self._original_hand = img
+                    self._apply_scale()
+                else:
+                    print(f"[HandRenderer] Failed to load hand image: {self.config.hand_image_path}")
             except Exception as e:
                 print(f"[HandRenderer] Failed to load hand image: {e}")
         else:
@@ -119,10 +127,31 @@ class HandRenderer:
         
         if self.config.hand_mask_path and os.path.exists(self.config.hand_mask_path):
             try:
-                mask_image = CoreImage(self.config.hand_mask_path)
-                self._mask_texture = mask_image.texture
+                mask = cv2.imread(self.config.hand_mask_path, cv2.IMREAD_UNCHANGED)
+                if mask is not None:
+                    # Convert to grayscale if needed
+                    if len(mask.shape) == 3:
+                        mask = cv2.cvtColor(mask, cv2.COLOR_BGR2GRAY)
+                    self._mask_image = mask
             except Exception as e:
                 print(f"[HandRenderer] Failed to load hand mask: {e}")
+    
+    def _apply_scale(self) -> None:
+        """Apply scaling to the hand image."""
+        if self._original_hand is None:
+            return
+        
+        h, w = self._original_hand.shape[:2]
+        new_w = int(w * self.config.scale)
+        new_h = int(h * self.config.scale)
+        
+        if new_w > 0 and new_h > 0:
+            self._hand_image = cv2.resize(
+                self._original_hand,
+                (new_w, new_h),
+                interpolation=cv2.INTER_AREA
+            )
+            self._hand_size = (new_w, new_h)
     
     def attach_to_kivg(self, kivg_instance: Any) -> 'HandRenderer':
         """
@@ -276,57 +305,108 @@ class HandRenderer:
         """
         Show the drawing hand at the specified position.
         
+        Note: In OpenCV mode, this method just updates the position.
+        The actual overlay happens in overlay_on_image().
+        
         Args:
             x: X coordinate (pen tip position)
             y: Y coordinate (pen tip position)
         """
-        if not self._texture or not self._widget:
+        if self._hand_image is None:
             return
         
         self._current_pos = (x, y)
         self._is_visible = True
-        
-        # Calculate hand position with offset (pen tip adjustment)
-        hand_x = x + self.config.offset_x
-        hand_y = y + self.config.offset_y
-        
-        # Update or create hand graphics instruction
-        if self._hand_instruction:
-            self._hand_instruction.pos = (hand_x, hand_y)
-            self._hand_instruction.size = self._hand_size
-        else:
-            with self._widget.canvas:
-                self._color_instruction = Color(1, 1, 1, self.config.opacity)
-                self._hand_instruction = Rectangle(
-                    texture=self._texture,
-                    pos=(hand_x, hand_y),
-                    size=self._hand_size
-                )
     
     def hide_hand(self) -> None:
         """Hide the drawing hand."""
         self._is_visible = False
+    
+    def overlay_on_image(self, canvas_image: np.ndarray, 
+                         x: Optional[float] = None, 
+                         y: Optional[float] = None) -> np.ndarray:
+        """
+        Overlay the hand image on a canvas image using OpenCV.
         
-        if self._widget and self._hand_instruction:
-            try:
-                self._widget.canvas.remove(self._hand_instruction)
-                if self._color_instruction:
-                    self._widget.canvas.remove(self._color_instruction)
-            except (ValueError, AttributeError):
-                # Instruction might already be removed or canvas state changed
-                pass
+        This is the core rendering method that composites the hand image
+        onto the canvas at the specified position (or the last known position).
+        
+        Args:
+            canvas_image: The canvas image (RGBA format)
+            x: X coordinate of the drawing point (uses last position if None)
+            y: Y coordinate of the drawing point (uses last position if None)
             
-            self._hand_instruction = None
-            self._color_instruction = None
+        Returns:
+            New canvas image with hand overlaid
+        """
+        if self._hand_image is None or not self._is_visible:
+            return canvas_image
+        
+        # Use provided position or fall back to last known position
+        pos_x = x if x is not None else self._current_pos[0]
+        pos_y = y if y is not None else self._current_pos[1]
+        
+        # Update current position
+        self._current_pos = (pos_x, pos_y)
+        
+        # Create a copy to avoid modifying original
+        result = canvas_image.copy()
+        
+        hand_h, hand_w = self._hand_image.shape[:2]
+        canvas_h, canvas_w = result.shape[:2]
+        
+        # Calculate hand position with offset (pen tip adjustment)
+        hand_x = int(pos_x + self.config.offset_x)
+        hand_y = int(pos_y + self.config.offset_y)
+        
+        # Calculate the region to overlay
+        # Handle cases where hand extends beyond canvas boundaries
+        src_x1 = max(0, -hand_x)
+        src_y1 = max(0, -hand_y)
+        src_x2 = min(hand_w, canvas_w - hand_x)
+        src_y2 = min(hand_h, canvas_h - hand_y)
+        
+        dst_x1 = max(0, hand_x)
+        dst_y1 = max(0, hand_y)
+        dst_x2 = dst_x1 + (src_x2 - src_x1)
+        dst_y2 = dst_y1 + (src_y2 - src_y1)
+        
+        # Check if there's any valid region to overlay
+        if src_x2 <= src_x1 or src_y2 <= src_y1:
+            return result
+        
+        if dst_x2 <= dst_x1 or dst_y2 <= dst_y1:
+            return result
+        
+        # Extract the regions
+        hand_region = self._hand_image[src_y1:src_y2, src_x1:src_x2]
+        canvas_region = result[dst_y1:dst_y2, dst_x1:dst_x2]
+        
+        # Perform alpha blending with opacity support
+        if hand_region.shape[2] == 4 and len(canvas_region.shape) == 3:
+            # Apply opacity to alpha channel
+            alpha = hand_region[:, :, 3:4].astype(float) / 255.0 * self.config.opacity
+            
+            if canvas_region.shape[2] >= 3:
+                # Blend RGB channels
+                blended = (hand_region[:, :, :3].astype(float) * alpha + 
+                          canvas_region[:, :, :3].astype(float) * (1 - alpha))
+                
+                # Update result
+                result[dst_y1:dst_y2, dst_x1:dst_x2, :3] = blended.astype(np.uint8)
+                
+                # Blend alpha channel if canvas has alpha
+                if canvas_region.shape[2] == 4:
+                    blended_alpha = (hand_region[:, :, 3:4].astype(float) * self.config.opacity + 
+                                   canvas_region[:, :, 3:4].astype(float) * (1 - alpha))
+                    result[dst_y1:dst_y2, dst_x1:dst_x2, 3:4] = blended_alpha.astype(np.uint8)
+        
+        return result
     
     def set_scale(self, scale: float) -> None:
-        """Set the hand image scale."""
-        self.config.scale = scale
-        if self._texture:
-            self._hand_size = (
-                int(self._texture.width * scale),
-                int(self._texture.height * scale)
-            )
+        """Set the hand image scale and resize the image."""
+        self.config.scale = max(0.01, min(2.0, scale))  # Clamp between 0.01 and 2.0
+        self._apply_scale()
     
     def set_offset(self, offset_x: int, offset_y: int) -> None:
         """Set the pen tip offset."""
@@ -336,13 +416,16 @@ class HandRenderer:
     def set_opacity(self, opacity: float) -> None:
         """Set the hand opacity (0.0 to 1.0)."""
         self.config.opacity = max(0.0, min(1.0, opacity))
-        if self._color_instruction:
-            self._color_instruction.a = self.config.opacity
     
     @property
     def is_visible(self) -> bool:
         """Check if the hand is currently visible."""
         return self._is_visible
+    
+    @property
+    def is_loaded(self) -> bool:
+        """Check if hand image is loaded successfully."""
+        return self._hand_image is not None
     
     @property
     def position(self) -> Tuple[float, float]:
@@ -353,6 +436,11 @@ class HandRenderer:
     def size(self) -> Tuple[int, int]:
         """Get the current hand size (width, height)."""
         return self._hand_size
+    
+    @property
+    def hand_image(self) -> Optional[np.ndarray]:
+        """Get the scaled hand image (RGBA format)."""
+        return self._hand_image
 
 
 def enable_hand_drawing(kivg_instance: Any, 
