@@ -1,0 +1,43 @@
+{
+  "description": "Demo of kivg_draw animation mode for SVG line animation using kivg plugin",
+  "scene_width": 800,
+  "scene_height": 600,
+  "background": "#ffffff",
+  "slides": [
+    {
+      "duration": 5,
+      "background": "#ffffff",
+      "layers": [
+        {
+          "id": "kivg_demo_layer",
+          "type": "kivg",
+          "svg_path": "examples/kivg_test.svg",
+          "mode": "kivg_draw",
+          "fill": true,
+          "animate": true,
+          "anim_type": "seq",
+          "line_width": 2,
+          "line_color": [0, 0, 0, 255],
+          "fps": 30,
+          "hand_draw": true,
+          "position": "center",
+          "z_index": 1
+        }
+      ]
+    }
+  ],
+  "notes": {
+    "kivg_draw_mode": "This mode uses the kivg plugin for SVG line animation with griboo-engine's hand overlay for consistent positioning.",
+    "parameters": {
+      "svg_path": "Path to the SVG file to animate",
+      "mode": "Set to 'kivg_draw' to use kivg animation",
+      "fill": "Whether to fill shapes after drawing (default: true)",
+      "animate": "Whether to animate the drawing (default: true)",
+      "anim_type": "Animation type - 'seq' for sequential, 'par' for parallel",
+      "line_width": "Width of drawn lines",
+      "line_color": "RGBA color array for lines",
+      "fps": "Frames per second for animation",
+      "hand_draw": "Whether to show drawing hand (uses griboo-engine's hand overlay)"
+    }
+  }
+}
