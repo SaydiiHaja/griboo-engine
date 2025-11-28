@@ -222,6 +222,72 @@ print("✓ Sauvegardé: test_main_custom.mp4")
 print("\n✅ Tests terminés!")
 ```
 
+## Intégration avec Griboo Engine
+
+Le module `kivg_integration.py` permet d'utiliser les fonctionnalités de main qui dessine dans griboo-engine via la configuration JSON.
+
+### Configuration de Layer Kivg avec Main
+
+```json
+{
+    "layers": [
+        {
+            "type": "kivg",
+            "svg_path": "path/to/your.svg",
+            "mode": "kivg_draw",
+            "fill": true,
+            "animate": true,
+            "hand_draw": true,
+            "hand_render_mode": "kivg",
+            "hand_scale": 0.30,
+            "hand_offset": [-18, -140]
+        }
+    ]
+}
+```
+
+### Modes de Rendu de Main
+
+| Mode | Description |
+|------|-------------|
+| `griboo` (défaut) | Utilise la méthode de rendu de main de griboo-engine. Compatible avec les positions et tailles de layer personnalisées. |
+| `kivg` | Utilise le HandOverlay natif de kivg. Offre un effet plus authentique de tableau blanc. Meilleur pour les animations plein écran. |
+
+### Paramètres de Main
+
+| Paramètre | Type | Défaut | Description |
+|-----------|------|--------|-------------|
+| `hand_draw` | bool | `true` | Active/désactive la main |
+| `hand_render_mode` | string | `"griboo"` | Mode de rendu: `"kivg"` ou `"griboo"` |
+| `hand_image` | string | `null` | Chemin vers image de main personnalisée |
+| `hand_scale` | float | `0.30` | Échelle de la main (0.0-1.0) |
+| `hand_offset` | array | `[-18, -140]` | Décalage [x, y] de la pointe du stylo |
+
+### Exemple avec Personnalisation
+
+```json
+{
+    "layers": [
+        {
+            "type": "kivg",
+            "svg_path": "logo.svg",
+            "animate": true,
+            "anim_type": "seq",
+            "fill": true,
+            "hand_draw": true,
+            "hand_render_mode": "kivg",
+            "hand_image": "data/images/custom-hand.png",
+            "hand_scale": 0.35,
+            "hand_offset": [-20, -150],
+            "line_width": 2,
+            "line_color": [0, 0, 0, 255],
+            "fps": 30,
+            "duration": 3.0
+        }
+    ]
+}
+```
+
 ## Résumé
 
 **Pour activer la main qui écrit** :
