@@ -9619,6 +9619,65 @@ def draw_layered_whiteboard_animations(
                 # Create a white canvas for the arrow
                 layer_img_original = np.ones((variables.resize_ht, variables.resize_wd, 3), dtype=np.uint8) * 255
                 # Arrow will be drawn progressively in the drawing loop below
+            elif layer_type == 'kivg':
+                # Handle kivg layer type (SVG animation using kivg plugin)
+                svg_path = layer.get('svg_path', '')
+                if not svg_path:
+                    print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
+                    continue
+                
+                # Resolve svg path
+                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                    if not os.path.isabs(svg_path):
+                        svg_path = os.path.join(base_path, svg_path)
+                
+                if not os.path.exists(svg_path):
+                    print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                    continue
+                
+                print(f"    🎨 Couche kivg: {os.path.basename(svg_path)}")
+                
+                # Check if kivg integration is available
+                if not KIVG_INTEGRATION_AVAILABLE:
+                    print(f"    ⚠️ Module kivg_integration non disponible. Utilisation du rendu SVG standard.")
+                    # Fallback: render SVG as a static image using cairosvg
+                    try:
+                        with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
+                            tmp_path = tmp_file.name
+                            cairosvg.svg2png(url=svg_path, write_to=tmp_path, 
+                                           output_width=variables.resize_wd, 
+                                           output_height=variables.resize_ht)
+                        layer_img_original = cv2.imread(tmp_path)
+                        os.unlink(tmp_path)
+                        if layer_img_original is None:
+                            print(f"    ⚠️ Impossible de lire l'image SVG convertie")
+                            continue
+                    except Exception as e:
+                        print(f"    ⚠️ Erreur lors de la conversion SVG: {e}")
+                        continue
+                else:
+                    # Use kivg integration to draw the layer with animation
+                    # This will generate frames directly to the video writer
+                    from kivg_integration import draw_kivg_layer
+                    
+                    # Temporarily set video_writer on variables for draw_kivg_layer
+                    variables.video_writer = variables.video_object
+                    
+                    success = draw_kivg_layer(
+                        variables=variables,
+                        layer=layer,
+                        base_path=base_path,
+                        hand_path=hand_path,
+                        hand_mask_path=hand_mask_path
+                    )
+                    
+                    if success:
+                        # kivg layer was drawn successfully, skip the standard drawing loop
+                        # Update drawn_frame with the last frame for consistency
+                        print(f"    ✅ Animation kivg générée avec succès")
+                    else:
+                        print(f"    ⚠️ Échec de la génération de l'animation kivg")
+                    continue  # Skip to next layer (kivg handles its own frame writing)
             else:
                 # Charger l'image de la couche (URL ou chemin local)
                 image_path = layer.get('image_path', '')
@@ -11970,6 +12029,36 @@ def compose_layers(layers_config, target_width, target_height, base_path="."):
                     target_width,
                     target_height
                 )
+            elif layer_type == 'kivg':
+                # Handle kivg layer type (SVG animation using kivg plugin)
+                # For static composition, render the SVG as a final image
+                svg_path = layer.get('svg_path', '')
+                if not svg_path:
+                    print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
+                    continue
+                # Resolve svg path
+                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                    if not os.path.isabs(svg_path):
+                        svg_path = os.path.join(base_path, svg_path)
+                if not os.path.exists(svg_path):
+                    print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                    continue
+                print(f"    🎨 Génération de couche kivg pour composition: {os.path.basename(svg_path)}")
+                # Render SVG as a static image using cairosvg
+                try:
+                    with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
+                        tmp_path = tmp_file.name
+                        cairosvg.svg2png(url=svg_path, write_to=tmp_path, 
+                                       output_width=target_width, 
+                                       output_height=target_height)
+                    layer_img = cv2.imread(tmp_path)
+                    os.unlink(tmp_path)
+                    if layer_img is None:
+                        print(f"    ⚠️ Impossible de lire l'image SVG convertie: {svg_path}")
+                        continue
+                except Exception as e:
+                    print(f"    ⚠️ Erreur lors de la conversion SVG: {e}")
+                    continue
             else:
                 # Résoudre et charger l'image de la couche (URL ou chemin local)
                 image_path = layer.get('image_path', '')
@@ -12340,6 +12429,36 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                             pt1 = (int(points[i]['x']), int(points[i]['y']))
                             pt2 = (int(points[i+1]['x']), int(points[i+1]['y']))
                             cv2.line(layer_img, pt1, pt2, stroke_color, int(stroke_width), cv2.LINE_AA)
+                
+            elif layer_type == 'kivg':
+                # Handle kivg layer type (SVG animation using kivg plugin)
+                # For static composition, render the SVG as a final image
+                svg_path = layer.get('svg_path', '')
+                if not svg_path:
+                    print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
+                    continue
+                # Resolve svg path
+                if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
+                    if not os.path.isabs(svg_path):
+                        svg_path = os.path.join(base_path, svg_path)
+                if not os.path.exists(svg_path):
+                    print(f"    ⚠️ Fichier SVG introuvable: {svg_path}")
+                    continue
+                # Render SVG as a static image using cairosvg
+                try:
+                    with tempfile.NamedTemporaryFile(delete=False, suffix='.png') as tmp_file:
+                        tmp_path = tmp_file.name
+                        cairosvg.svg2png(url=svg_path, write_to=tmp_path, 
+                                       output_width=scene_width, 
+                                       output_height=scene_height)
+                    layer_img = cv2.imread(tmp_path)
+                    os.unlink(tmp_path)
+                    if layer_img is None:
+                        print(f"    ⚠️ Impossible de lire l'image SVG convertie: {svg_path}")
+                        continue
+                except Exception as e:
+                    print(f"    ⚠️ Erreur lors de la conversion SVG: {e}")
+                    continue
                 
             else:
                 # Image layer
