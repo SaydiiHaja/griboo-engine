@@ -10,14 +10,13 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/github.svg",
+          "svg_path": "demo/icons/facebook2.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
           "anim_type": "seq",
           "width": 500,
           "height": 500,
-          "duration": 3,
           "line_width": 1,
           "line_color": [
             0,
