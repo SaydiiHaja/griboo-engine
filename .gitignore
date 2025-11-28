@@ -1,5 +1,6 @@
 save_videos/
 __pycache__/
+.cache/
 *.pyc
 *.pyo
 *.pyd

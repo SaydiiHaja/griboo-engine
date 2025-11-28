@@ -12435,6 +12435,7 @@ def compose_scene_with_camera(scene_config, camera_config=None, scene_width=1920
                 # For static composition, render the SVG as a final image
                 svg_path = layer.get('svg_path', '')
                 if not svg_path:
+                    print(f"    ⚠️ Configuration kivg manquante: svg_path requis")
                     continue
                 # Resolve svg path
                 if not (svg_path.startswith('http://') or svg_path.startswith('https://')):
