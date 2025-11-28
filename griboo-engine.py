@@ -254,11 +254,11 @@ PATH_FOLLOW_DEFAULT_SPEED_VARIATION = 0.2  # OK
 PATH_FOLLOW_DEFAULT_SAMPLING = 5  # Increased from 3 for faster rendering (skip more points)
 PATH_FOLLOW_DEFAULT_REVEAL_RADIUS = 15  # Rayon du cercle de révélation pour le mode reveal
 
-# Hand/pen tip offset constants for proper alignment
-# These ratios define where the pen tip is located within the hand image
-# The hand is offset so that the pen tip aligns with the drawing point
-HAND_PEN_TIP_OFFSET_X_RATIO = 0.56  # Move hand left by 56% of hand width (pen tip is center-right)
-HAND_PEN_TIP_OFFSET_Y_RATIO = 1.0   # Move hand up by 100% of hand height (pen tip is at bottom)
+# Hand/pen tip offset constants for proper alignment with SVG stroke paths
+# These ratios define where the pen tip is located within the cropped hand image
+# The hand is offset so that the pen tip aligns with the drawing point on the stroke
+HAND_PEN_TIP_OFFSET_X_RATIO = 0.56  # Pen tip X position: 56% from left edge of hand image
+HAND_PEN_TIP_OFFSET_Y_RATIO = 1.0   # Pen tip Y position: 100% from top (at bottom edge)
 
 # Aspect ratio warning threshold for non-uniform scaling detection
 ASPECT_RATIO_WARNING_THRESHOLD = 0.05  # Warn if aspect ratios differ by more than 5%
@@ -2798,11 +2798,12 @@ def draw_hand_on_img(
 ):
     """Dessine (superpose) l'image de la main sur l'image 'drawing' aux coordonnées données.
     
-    The hand is positioned so that the pen tip (located at the bottom-left area of the hand image)
-    aligns with the given drawing coordinates (drawing_coord_x, drawing_coord_y).
+    The hand is positioned so that the pen tip (located at approximately 56% from left,
+    100% from top of the hand image) aligns with the given drawing coordinates.
+    This ensures the pen follows the SVG stroke path correctly.
     """
     # Apply pen tip offset to position the pen tip at the drawing coordinates
-    # The pen tip is located at approximately (5% from left, 95% from top) of the hand image
+    # The pen tip is located at approximately (56% from left, 100% from top) of the hand image
     pen_tip_offset_x = int(hand_wd * HAND_PEN_TIP_OFFSET_X_RATIO)
     pen_tip_offset_y = int(hand_ht * HAND_PEN_TIP_OFFSET_Y_RATIO)
     
