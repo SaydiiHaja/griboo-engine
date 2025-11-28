@@ -745,8 +745,8 @@ class Kivg:
         # Hand drawing parameters
         hand_draw = kwargs.get('hand_draw', False)
         hand_image = kwargs.get('hand_image', None)
-        hand_scale = kwargs.get('hand_scale', 0.30)
-        hand_offset = kwargs.get('hand_offset', (-15, -140))
+        hand_scale = kwargs.get('hand_scale', 1)
+        hand_offset = kwargs.get('hand_offset', (0, 0))
         
         # Parse text elements from SVG
         svg_size, text_elements = parse_text_elements(svg_file)

@@ -840,47 +840,23 @@ def draw_kivg_layer(
         # Add hand overlay if enabled using griboo-engine's method
         # (Skip if using kivg's native hand rendering - already included in frames)
         if hand_draw and not use_kivg_hand and hand is not None and idx < len(positions):
-            # Get the drawing position for this frame
-            pos_x, pos_y = positions[idx]
+            # NEW: Draw circle tracker at the drawing position for visualization
+            if idx < len(positions):
+                pos_x, pos_y = positions[idx]
+                
+                # Adjust position for layer offset
+                if uses_custom_size or uses_custom_position:
+                    pos_x = pos_x + x_offset
+                    pos_y = pos_y + y_offset
+                
+
+                frame_to_write = _draw_hand_on_frame(
+                    frame_to_write, hand, pos_x, pos_y,
+                    hand_mask_inv, hand_ht, hand_wd,
+                    canvas_height, canvas_width
+                )
             
-            # Adjust position for layer offset (convert from layer coords to canvas coords)
-            if uses_custom_size or uses_custom_position:
-                pos_x = pos_x + x_offset
-                pos_y = pos_y + y_offset
-            
-            # Calculate hand position (hand is typically placed with pen tip at the drawing point)
-            # Use constants for offset ratios to align pen tip with drawing position
-            hand_offset_x = -int(hand_wd * HAND_OFFSET_X_RATIO)
-            hand_offset_y = -int(hand_ht * HAND_OFFSET_Y_RATIO)
-            
-            hand_x = pos_x + hand_offset_x
-            hand_y = pos_y + hand_offset_y
-            
-            # Draw hand on frame using the same method as griboo-engine
-            frame_to_write = _draw_hand_on_frame(
-                frame_to_write, hand, hand_x, hand_y,
-                hand_mask_inv, hand_ht, hand_wd,
-                canvas_height, canvas_width
-            )
         
-        # NEW: Draw circle tracker at the drawing position for visualization
-        if idx < len(positions):
-            pos_x, pos_y = positions[idx]
-            
-            # Adjust position for layer offset
-            if uses_custom_size or uses_custom_position:
-                pos_x = pos_x + x_offset
-                pos_y = pos_y + y_offset
-            
-            # Draw a red circle at the current path position
-            frame_to_write = _draw_circle_tracker(
-                frame_to_write,
-                pos_x,
-                pos_y,
-                radius=15,  # Circle size
-                color=(0, 0, 255),  # BGR: Red
-                thickness=3  # Outline thickness
-            )
         
         if hasattr(variables, 'video_writer') and variables.video_writer is not None:
             variables.video_writer.write(frame_to_write)

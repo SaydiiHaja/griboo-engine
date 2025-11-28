@@ -11,13 +11,14 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/github.svg",
+          "svg_path": "demo/icons/pie_chart.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
           "anim_type": "seq",
-          "width": 700,
-          "height": 700,
+          "width": 1000,
+          "height": 1000,
+          "duration": 5,
           "line_width": 1,
           "line_color": [
             0,
@@ -26,7 +27,7 @@
             255
           ],
           "fps": 30,
-          "hand_draw": false,
+          "hand_draw": true,
           "position": {
             "x": 100,
             "y": 100
