@@ -11,13 +11,13 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/github.svg",
+          "svg_path": "demo/icons/tiger.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
           "anim_type": "seq",
-          "width": 100,
-          "height": 100,
+          "width": 700,
+          "height": 700,
           "line_width": 1,
           "line_color": [
             0,
