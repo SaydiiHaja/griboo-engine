@@ -172,6 +172,19 @@ except ImportError:
     LAYER_MORPHING_AVAILABLE = False
     print("⚠️ Warning: layer_morphing module not available. Layer morphing features disabled.")
 
+# Import kivg integration module for SVG line animation
+try:
+    from kivg_integration import (
+        is_kivg_available, generate_kivg_frames, draw_kivg_layer,
+        extract_kivg_path_points, get_kivg_svg_info,
+        parse_color_to_rgba, parse_color_to_bgr,
+        generate_kivg_frames_with_positions
+    )
+    KIVG_INTEGRATION_AVAILABLE = is_kivg_available()
+except ImportError:
+    KIVG_INTEGRATION_AVAILABLE = False
+    print("⚠️ Warning: kivg_integration module not available. Kivg draw features disabled.")
+
 # from kivy.clock import Clock # COMMENTÉ: Remplacé par un appel direct pour CLI
 
 # --- Variables Globales ---
@@ -8204,12 +8217,175 @@ def _process_tile_batch(tile_indices, grid_of_cuts, img_gray_bgr, split_len, bla
     return results
 
 
+def draw_kivg_animation(variables, svg_path, kivg_config=None):
+    """
+    Draw SVG animation using kivg integration.
+    
+    This function uses the kivg plugin to generate SVG line animation frames
+    and writes them to the video writer. The hand is added using griboo-engine's
+    existing draw_hand_on_img function for consistent positioning.
+    
+    Args:
+        variables: AllVariables object containing frame data and settings
+        svg_path: Path to the SVG file
+        kivg_config: Optional dict with kivg-specific configuration:
+            - fill: Whether to fill shapes after drawing (default: True)
+            - animate: Whether to animate (default: True)
+            - anim_type: 'seq' or 'par' (default: 'seq')
+            - line_width: Width of lines (default: 2)
+            - line_color: RGBA color for lines (default: black)
+            - fps: Frames per second (default: from variables)
+            - duration: Total animation duration in seconds
+            - hand_draw: Whether to show hand during drawing (default: True)
+            - background: Background color (default: white)
+            
+    Returns:
+        True if successful, False otherwise
+    """
+    if not KIVG_INTEGRATION_AVAILABLE:
+        print("  ⚠️ Kivg integration not available")
+        return False
+    
+    if not svg_path:
+        print("  ⚠️ No SVG path provided for kivg_draw mode")
+        return False
+    
+    # Resolve SVG path
+    if not os.path.isabs(svg_path):
+        svg_path = os.path.join(base_path, svg_path)
+    
+    if not os.path.exists(svg_path):
+        print(f"  ⚠️ SVG file not found: {svg_path}")
+        return False
+    
+    # Default configuration
+    config = kivg_config or {}
+    
+    # Parse configuration
+    fill = config.get('fill', True)
+    animate = config.get('animate', True)
+    anim_type = config.get('anim_type', 'seq')
+    line_width = config.get('line_width', config.get('stroke_width', 2))
+    
+    # Parse line color
+    line_color = config.get('line_color', config.get('stroke_color', (0, 0, 0, 255)))
+    if isinstance(line_color, (list, tuple)):
+        if len(line_color) == 3:
+            line_color = tuple(line_color) + (255,)
+        else:
+            line_color = tuple(line_color)
+    else:
+        line_color = parse_color_to_rgba(line_color)
+    
+    fps = config.get('fps', variables.frame_rate)
+    duration = config.get('duration', None)
+    
+    # Whether to show hand during drawing (using griboo-engine's method)
+    hand_draw = config.get('hand_draw', True)  # Default to True for consistency
+    
+    # Parse background color
+    background_color = config.get('background', '#ffffff')
+    if isinstance(background_color, str):
+        background = parse_color_to_rgba(background_color)
+    elif isinstance(background_color, (list, tuple)):
+        if len(background_color) == 3:
+            background = tuple(background_color) + (255,)
+        else:
+            background = tuple(background_color)
+    else:
+        background = (255, 255, 255, 255)
+    
+    print(f"  🎨 Generating kivg animation from: {os.path.basename(svg_path)}")
+    print(f"      Resolution: {variables.resize_wd}x{variables.resize_ht}")
+    print(f"      Animation type: {anim_type}")
+    print(f"      Fill: {fill}, Line width: {line_width}")
+    print(f"      Hand draw: {hand_draw} (using griboo-engine method)")
+    
+    # Import the function that generates frames with positions
+    from kivg_integration import generate_kivg_frames_with_positions
+    
+    # Generate animation frames WITHOUT hand (we'll add it with griboo-engine's method)
+    frames, positions = generate_kivg_frames_with_positions(
+        svg_path=svg_path,
+        width=variables.resize_wd,
+        height=variables.resize_ht,
+        background=background,
+        fill=fill,
+        animate=animate,
+        anim_type=anim_type,
+        line_width=line_width,
+        line_color=line_color,
+        fps=fps,
+        duration=duration
+    )
+    
+    if not frames:
+        print("  ⚠️ No frames generated from kivg")
+        return False
+    
+    print(f"  ✅ Generated {len(frames)} animation frames")
+    
+    # Check if hand is available for drawing
+    has_hand = (hand_draw and 
+                hasattr(variables, 'hand') and variables.hand is not None and
+                hasattr(variables, 'hand_mask_inv') and variables.hand_mask_inv is not None)
+    
+    if hand_draw and not has_hand:
+        print("  ⚠️ Hand images not available, drawing without hand")
+    
+    # Write frames to video writer, adding hand overlay if configured
+    for idx, frame in enumerate(frames):
+        frame_to_write = frame.copy()
+        
+        # Add hand overlay using griboo-engine's method if hand_draw is enabled
+        if has_hand and idx < len(positions):
+            hand_coord_x, hand_coord_y = positions[idx]
+            
+            # Use griboo-engine's draw_hand_on_img function for consistent positioning
+            frame_to_write = draw_hand_on_img(
+                frame_to_write,
+                variables.hand,
+                hand_coord_x,
+                hand_coord_y,
+                variables.hand_mask_inv,
+                variables.hand_ht,
+                variables.hand_wd,
+                variables.resize_ht,
+                variables.resize_wd
+            )
+        
+        # Write frame to video
+        if hasattr(variables, 'video_writer') and variables.video_writer is not None:
+            variables.video_writer.write(frame_to_write)
+            variables.frames_written = getattr(variables, 'frames_written', 0) + 1
+        elif hasattr(variables, 'video_object') and variables.video_object is not None:
+            variables.video_object.write(frame_to_write)
+            variables.frames_written = getattr(variables, 'frames_written', 0) + 1
+        
+        # Update drawn_frame for compatibility with other parts of the engine
+        if hasattr(variables, 'drawn_frame'):
+            variables.drawn_frame = frame_to_write.copy()
+    
+    # Store animation data for export if needed
+    if variables.export_json:
+        variables.animation_data = {
+            "type": "kivg_draw",
+            "svg_path": svg_path,
+            "frames_generated": len(frames),
+            "anim_type": anim_type,
+            "fill": fill,
+            "hand_positions": [{"x": p[0], "y": p[1]} for p in positions]
+        }
+    
+    return True
+
 
 def draw_masked_object(
     variables, object_mask=None, skip_rate=5, black_pixel_threshold=10, mode='draw', 
     eraser=None, eraser_mask_inv=None, eraser_ht=0, eraser_wd=0, path_config=None, coloriage_pattern='diagonal',
     reveal_mode=False, reveal_radius=PATH_FOLLOW_DEFAULT_REVEAL_RADIUS,
-    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0), svg_path=None
+    final_fill_color=None, apply_final_fill=True, stroke_color=(0, 0, 0), svg_path=None,
+    kivg_config=None
 ):
     """
     Implémente la logique de dessin en quadrillage.
@@ -8225,12 +8401,14 @@ def draw_masked_object(
             - 'coloriage': progressive coloring with patterns
             - 'path_follow': point-by-point path animation
             - 'path_follow_then_color': autonomous path follow with auto-coloring
+            - 'kivg_draw': SVG line animation using kivg plugin
             - 'static': no animation
         eraser: Eraser image (deprecated, not used in zigzag mode)
         eraser_mask_inv: Inverted eraser mask (deprecated, not used in zigzag mode)
         eraser_ht, eraser_wd: Eraser dimensions (deprecated, not used in zigzag mode)
         path_config: Optional dict with predefined path points for path_follow mode
         coloriage_pattern: Pattern for coloriage mode ('diagonal', 'horizontal', or 'vertical')
+        kivg_config: Optional dict with kivg-specific configuration for kivg_draw mode
     """
     # print("Skip Rate: ", skip_rate)
     
@@ -8243,6 +8421,20 @@ def draw_masked_object(
     if mode == 'coloriage':
         draw_coloriage(variables, object_mask, skip_rate, black_pixel_threshold, coloriage_pattern)
         return
+    
+    # For kivg_draw mode, use the kivg integration for SVG line animation
+    if mode == 'kivg_draw':
+        if not KIVG_INTEGRATION_AVAILABLE:
+            print("  ⚠️ Kivg integration not available, falling back to path_follow")
+            mode = 'path_follow'
+        else:
+            print("  🎨 Mode kivg_draw: utilisation de kivg pour l'animation SVG...")
+            success = draw_kivg_animation(variables, svg_path, kivg_config)
+            if success:
+                return
+            else:
+                print("  ⚠️ Kivg animation failed, falling back to path_follow")
+                mode = 'path_follow'
     
     # For path_follow mode, use the dedicated path follow function
     if mode == 'path_follow':
@@ -14948,8 +15140,8 @@ Voir SVG_CONVERSION_BEST_PRACTICES.md pour le guide détaillé.
         '--mode',
         type=str,
         default='draw',
-        choices=['draw', 'coloriage', 'eraser', 'eraser_smart', 'flood_fill', 'path_follow', 'path_follow_then_color', 'morph'],
-        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, eraser_smart, flood_fill, path_follow, path_follow_then_color, morph."
+        choices=['draw', 'coloriage', 'eraser', 'eraser_smart', 'flood_fill', 'path_follow', 'path_follow_then_color', 'morph', 'kivg_draw'],
+        help="Mode d'animation (par défaut: draw). Choix: draw, coloriage, eraser, eraser_smart, flood_fill, path_follow, path_follow_then_color, morph, kivg_draw."
     )
     
     parser.add_argument(
