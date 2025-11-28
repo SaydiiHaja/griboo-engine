@@ -5,20 +5,19 @@
   "background": "#ffffff",
   "slides": [
     {
-      "duration": 5,
       "background": "#ffffff",
       "layers": [
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "demo/icons/pie_chart.svg",
+          "svg_path": "demo/icons/github.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
           "anim_type": "seq",
-          "width": 1000,
-          "height": 1000,
-          "duration": 5,
+          "width": 500,
+          "height": 500,
+          "duration": 3,
           "line_width": 1,
           "line_color": [
             0,

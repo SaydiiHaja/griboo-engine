@@ -840,21 +840,19 @@ def draw_kivg_layer(
         # Add hand overlay if enabled using griboo-engine's method
         # (Skip if using kivg's native hand rendering - already included in frames)
         if hand_draw and not use_kivg_hand and hand is not None and idx < len(positions):
-            # NEW: Draw circle tracker at the drawing position for visualization
-            if idx < len(positions):
-                pos_x, pos_y = positions[idx]
-                
-                # Adjust position for layer offset
-                if uses_custom_size or uses_custom_position:
-                    pos_x = pos_x + x_offset
-                    pos_y = pos_y + y_offset
-                
+            pos_x, pos_y = positions[idx]
+            
+            # Adjust position for layer offset
+            if uses_custom_size or uses_custom_position:
+                pos_x = pos_x + x_offset
+                pos_y = pos_y + y_offset
+            
 
-                frame_to_write = _draw_hand_on_frame(
-                    frame_to_write, hand, pos_x, pos_y,
-                    hand_mask_inv, hand_ht, hand_wd,
-                    canvas_height, canvas_width
-                )
+            frame_to_write = _draw_hand_on_frame(
+                frame_to_write, hand, pos_x, pos_y,
+                hand_mask_inv, hand_ht, hand_wd,
+                canvas_height, canvas_width
+            )
             
         
         

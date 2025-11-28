@@ -277,6 +277,39 @@ class Kivg:
                 if key not in initial_values:
                     initial_values[key] = getattr(self.widget, key, 0)
         
+        # PRE-CALCULATE ALL POSITIONS FOR BETTER PERFORMANCE
+        # This avoids recalculating positions for each frame
+        position_cache = []
+        for frame_idx in range(num_frames + 1):
+            progress = frame_idx / num_frames if num_frames > 0 else 1.0
+            current_time = progress * total_duration
+            
+            # Check if we're during stroke animation
+            is_during_stroke = current_time < stroke_duration
+            
+            if is_during_stroke:
+                # Temporarily update animation state to get position
+                current_anim_idx = self._update_animation_state(
+                    anim_list, current_time, anim_type, initial_values
+                )
+                
+                # Get the current drawing position
+                current_pos = self._get_current_drawing_position(
+                    anim_list, current_anim_idx, anim_type
+                )
+                
+                if current_pos is not None:
+                    position_cache.append(current_pos)
+                else:
+                    # Fallback to center if no position found
+                    position_cache.append((self.width // 2, self.height // 2))
+            else:
+                position_cache.append(None)  # No position during fill
+        
+        # Reset animation state for actual frame generation
+        for key in initial_values:
+            setattr(self.widget, key, initial_values[key])
+        
         # Generate frames by interpolating animation states
         for frame_idx in range(num_frames + 1):
             progress = frame_idx / num_frames if num_frames > 0 else 1.0
@@ -312,23 +345,16 @@ class Kivg:
             # Get the current frame image
             frame_image = self.canvas.get_image()
             
+            # Use pre-calculated position from cache
+            current_pos = position_cache[frame_idx]
+            
             # Store positions ONLY during stroke animation (not during fill)
-            if is_during_stroke:
-                # Get the current drawing position
-                current_pos = self._get_current_drawing_position(
-                    anim_list, current_anim_idx, anim_type
-                )
-                
-                # Store position for this frame (only if drawing stroke)
-                if current_pos is not None:
-                    self._drawing_positions.append(current_pos)
-                else:
-                    # Fallback to center if no position found
-                    self._drawing_positions.append((self.width // 2, self.height // 2))
+            if current_pos is not None:
+                self._drawing_positions.append(current_pos)
                 
                 # Add hand overlay if enabled
                 if (self._hand_draw_enabled and self._hand_overlay is not None 
-                    and self._hand_overlay.is_loaded and current_pos is not None):
+                    and self._hand_overlay.is_loaded):
                     frame_image = self._hand_overlay.overlay_at_position(
                         frame_image, current_pos[0], current_pos[1]
                     )
