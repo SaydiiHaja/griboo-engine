@@ -53,6 +53,31 @@ try:
 except ImportError:
     print("⚠️ Warning: kivg module not available. Kivg draw features disabled.")
 
+# Hand positioning constants for kivg layer drawing
+# These offsets align the pen tip of the hand image with the drawing position
+HAND_OFFSET_X_RATIO = 0.3  # Move hand left (ratio of hand width)
+HAND_OFFSET_Y_RATIO = 0.9  # Move hand up (ratio of hand height)
+
+
+def _alpha_blend_region(
+    src_region: np.ndarray,
+    dst_region: np.ndarray
+) -> np.ndarray:
+    """
+    Alpha blend a source BGRA region onto a destination BGR region.
+    
+    Args:
+        src_region: Source region with 4 channels (BGRA)
+        dst_region: Destination region with 3 channels (BGR)
+        
+    Returns:
+        Blended BGR region
+    """
+    alpha = src_region[:, :, 3:4].astype(float) / 255.0
+    src_rgb = src_region[:, :, :3]
+    blended = (src_rgb * alpha + dst_region * (1 - alpha)).astype(np.uint8)
+    return blended
+
 
 def is_kivg_available() -> bool:
     """Check if kivg module is available."""
@@ -539,12 +564,8 @@ def draw_kivg_layer(
                 if len(frame.shape) == 3 and frame.shape[2] == 4:
                     # Alpha blending with transparency
                     src_region = frame[src_y1:src_y2, src_x1:src_x2]
-                    alpha = src_region[:, :, 3:4].astype(float) / 255.0
-                    src_rgb = src_region[:, :, :3]
                     dst_region = frame_to_write[dst_y1:dst_y2, dst_x1:dst_x2]
-                    
-                    # Blend: result = src * alpha + dst * (1 - alpha)
-                    blended = (src_rgb * alpha + dst_region * (1 - alpha)).astype(np.uint8)
+                    blended = _alpha_blend_region(src_region, dst_region)
                     frame_to_write[dst_y1:dst_y2, dst_x1:dst_x2] = blended
                 else:
                     # No alpha channel, simple copy (for 3-channel BGR frames)
@@ -568,10 +589,9 @@ def draw_kivg_layer(
                 pos_y = pos_y + y_offset
             
             # Calculate hand position (hand is typically placed with pen tip at the drawing point)
-            # The hand image has its drawing point somewhere in the lower right area
-            # Adjust these offsets based on hand image characteristics
-            hand_offset_x = -int(hand_wd * 0.3)  # Move hand left so pen tip aligns
-            hand_offset_y = -int(hand_ht * 0.9)  # Move hand up so pen tip aligns
+            # Use constants for offset ratios to align pen tip with drawing position
+            hand_offset_x = -int(hand_wd * HAND_OFFSET_X_RATIO)
+            hand_offset_y = -int(hand_ht * HAND_OFFSET_Y_RATIO)
             
             hand_x = pos_x + hand_offset_x
             hand_y = pos_y + hand_offset_y
@@ -590,17 +610,14 @@ def draw_kivg_layer(
         # Update drawn_frame for compatibility with other parts of the engine
         # Store the frame WITHOUT hand for the next layer to build upon
         if hasattr(variables, 'drawn_frame'):
-            # Remove hand from the stored frame by storing before hand was added
+            # Reconstruct the frame without hand
             if uses_custom_size or uses_custom_position:
-                # Reconstruct the frame without hand
                 clean_frame = base_canvas.copy()
                 if dst_x2 > dst_x1 and dst_y2 > dst_y1:
                     if len(frame.shape) == 3 and frame.shape[2] == 4:
                         src_region = frame[src_y1:src_y2, src_x1:src_x2]
-                        alpha = src_region[:, :, 3:4].astype(float) / 255.0
-                        src_rgb = src_region[:, :, :3]
                         dst_region = clean_frame[dst_y1:dst_y2, dst_x1:dst_x2]
-                        blended = (src_rgb * alpha + dst_region * (1 - alpha)).astype(np.uint8)
+                        blended = _alpha_blend_region(src_region, dst_region)
                         clean_frame[dst_y1:dst_y2, dst_x1:dst_x2] = blended
                     else:
                         clean_frame[dst_y1:dst_y2, dst_x1:dst_x2] = frame[src_y1:src_y2, src_x1:src_x2]
