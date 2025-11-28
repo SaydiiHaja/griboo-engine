@@ -11,7 +11,7 @@
         {
           "id": "kivg_demo_layer",
           "type": "kivg",
-          "svg_path": "examples/kivg_test.svg",
+          "svg_path": "demo/icons/github.svg",
           "mode": "kivg_draw",
           "fill": true,
           "animate": true,
@@ -20,7 +20,7 @@
           "line_color": [0, 0, 0, 255],
           "fps": 30,
           "hand_draw": true,
-          "position": "center",
+          "position": {"x": 100, "y": 100},
           "z_index": 1
         }
       ]
